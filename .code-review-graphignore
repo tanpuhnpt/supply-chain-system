@@ -1,0 +1,5 @@
+# Không đưa vào graph: skill của Claude, file build, client Prisma sinh tự động, file upload
+.claude/**
+**/dist/**
+backend/src/generated/**
+backend/uploads/**
