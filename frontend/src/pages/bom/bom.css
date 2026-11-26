@@ -1,0 +1,575 @@
+/* BOM Coordinator — toàn bộ luật được giới hạn trong .bomapp để không đụng tới giao diện chung của hệ thống. */
+/* Vô hiệu hoá các luật chung của hệ thống (styles.css) rò vào bên trong (độ ưu tiên thấp, luật BOM bên dưới ghi đè) */
+.bomapp button { display: inline-block; min-height: 0; font-weight: inherit; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit }
+.bomapp :is(input, select, textarea) { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; max-width: none }
+.bomapp textarea { width: auto }
+.bomapp :is(h1, h2, p) { margin: 0 }
+.bomapp .row { margin: 0; gap: 8px }
+.bomapp .note { padding: 0; border: 0; background: none }
+.bomapp .tag { margin: 0 }
+
+/* Biến màu lấy từ bộ màu chung của hệ thống (styles.css) để khu BOM cùng một giao diện. */
+.bomapp {
+  --ink: var(--color-ink);
+  --ink-soft: var(--color-mute);
+  --paper: var(--color-page);
+  --panel: #ffffff;
+  --line: var(--color-line);
+  --accent: var(--color-brand);
+  --accent-soft: var(--color-brand-soft);
+  --stage: #e4f1ee;
+  --good: var(--color-ok);
+  --warn: var(--color-warn);
+  --danger: var(--color-danger);
+  --shadow: var(--shadow-pop);
+  --display: var(--font-sans);
+  --body: var(--display);
+  color-scheme: light;
+}
+
+
+.bomapp, .bomapp * { box-sizing: border-box }
+
+.bomapp [hidden] { display: none !important }
+
+.bomapp { height: 100% }
+
+.bomapp {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.bomapp button { font: inherit; color: inherit; cursor: pointer }
+
+.bomapp input,
+.bomapp select,
+.bomapp textarea { font: inherit; color: inherit }
+
+.bomapp :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+
+.bomapp { display: flex; height: 100%; width: 100% }
+
+
+.bomapp #toast {
+  position: fixed; left: 50%; bottom: 22px; z-index: 99;
+  transform: translate(-50%, 16px);
+  background: var(--ink); color: var(--paper);
+  padding: 9px 16px; border-radius: 8px; font-size: 12.5px;
+  opacity: 0; pointer-events: none; box-shadow: var(--shadow);
+  transition: opacity .18s, transform .18s;
+}
+
+.bomapp #toast.on { opacity: 1; transform: translate(-50%, 0) }
+
+
+@media (max-width: 860px) {
+  .bomapp { overflow: auto }
+
+  .bomapp { flex-direction: column; height: auto; min-height: 100% }
+
+}
+
+
+/* Khu vẽ: thanh tiêu đề, thanh công cụ, thước, lưới, bản vẽ, marker. */
+.bomapp #stageCol { flex: 1; min-width: 0; display: flex; flex-direction: column }
+
+.bomapp #banner {
+  height: 36px; flex: none;
+  display: flex; align-items: center; padding: 0 14px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+  font-size: 13px; font-weight: 600;
+  justify-content: space-between; gap: 8px; white-space: nowrap;
+}
+
+
+/* ---------- thanh công cụ ---------- */
+.bomapp #toolbar {
+  height: 42px; flex: none;
+  display: flex; align-items: center; gap: 4px; padding: 0 10px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+  overflow-x: auto; white-space: nowrap;
+}
+
+.bomapp .tbtn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px;
+  background: transparent; border: 1px solid transparent; border-radius: 999px;
+  color: var(--ink-soft); font-size: 12px; font-weight: 500;
+}
+
+.bomapp .tbtn:hover { background: var(--accent-soft); color: var(--color-brand-strong) }
+
+.bomapp .tbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--color-brand-strong); border-color: var(--accent) }
+
+.bomapp .tbtn.primary { background: var(--accent); color: #fff }
+
+.bomapp .tbtn.primary:hover { background: var(--accent); filter: brightness(1.08) }
+
+.bomapp .tbtn svg { width: 15px; height: 15px; flex: none }
+
+.bomapp .tbtn.danger:hover { background: var(--paper); color: var(--danger) }
+
+.bomapp .tbtn:disabled { opacity: .35; pointer-events: none }
+
+.bomapp .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; flex: none }
+
+.bomapp #zoomLabel {
+  min-width: 48px; text-align: center;
+  font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums;
+}
+
+.bomapp .cellSize { display: inline-flex; align-items: center; gap: 5px; padding: 0 4px; font-size: 12px; color: var(--ink-soft) }
+
+.bomapp .cellSize input {
+  width: 62px; height: 26px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ---------- khung vẽ + thước ---------- */
+.bomapp #stageWrap { flex: 1; position: relative; overflow: hidden; background: var(--stage); user-select: none }
+
+.bomapp #corner {
+  position: absolute; left: 0; top: 0; z-index: 6;
+  width: 34px; height: 26px;
+  background: var(--panel); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+
+.bomapp .ruler { position: absolute; z-index: 5; overflow: hidden; background: var(--panel) }
+
+.bomapp #rulerTop { left: 34px; top: 0; right: 0; height: 26px; border-bottom: 1px solid var(--line) }
+
+.bomapp #rulerLeft { left: 0; top: 26px; bottom: 0; width: 34px; border-right: 1px solid var(--line) }
+
+.bomapp .tick {
+  position: absolute; overflow: hidden; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-size: 11px; font-weight: 600; letter-spacing: .03em;
+  color: var(--ink-soft);
+}
+
+.bomapp .tick.hl { background: var(--accent-soft); color: var(--color-brand-strong) }
+
+.bomapp #rulerTop .tick { top: 0; height: 26px; border-right: 1px solid var(--line) }
+
+.bomapp #rulerLeft .tick { left: 0; width: 34px; border-bottom: 1px solid var(--line) }
+
+
+.bomapp #viewport { position: absolute; left: 34px; top: 26px; right: 0; bottom: 0; overflow: hidden; cursor: grab }
+
+.bomapp #viewport.panning { cursor: grabbing }
+
+.bomapp .world { position: absolute; left: 0; top: 0; transform-origin: 0 0 }
+
+.bomapp #canvasLayer { z-index: 1 }
+
+.bomapp #markerLayer { z-index: 3; pointer-events: none }
+
+.bomapp #gridLayer { position: absolute; inset: 0; z-index: 2; pointer-events: none }
+
+.bomapp #gridLayer line { stroke: var(--ink); stroke-opacity: .14; stroke-width: 1 }
+
+.bomapp #gridLayer line.major { stroke-opacity: .34 }
+
+
+/* ---------- bản vẽ ---------- */
+.bomapp .imgBox { position: absolute; cursor: pointer }
+
+.bomapp .imgBox.sel {
+  cursor: move;
+  outline: calc(2px * var(--inv, 1)) solid var(--accent);
+}
+
+/* Tay nắm đổi kích thước ở 4 góc (chỉ co giãn theo đường chéo, giữ tỉ lệ) */
+.bomapp .imgBox .rh {
+  position: absolute; z-index: 2; display: none;
+  width: calc(12px * var(--inv, 1)); height: calc(12px * var(--inv, 1));
+  background: #fff; border: calc(2px * var(--inv, 1)) solid var(--accent);
+  border-radius: calc(2px * var(--inv, 1));
+  transform: translate(-50%, -50%);
+}
+
+.bomapp .imgBox.sel .rh { display: block }
+
+.bomapp .imgBox .rh.nw { left: 0; top: 0; cursor: nwse-resize }
+
+.bomapp .imgBox .rh.ne { left: 100%; top: 0; cursor: nesw-resize }
+
+.bomapp .imgBox .rh.sw { left: 0; top: 100%; cursor: nesw-resize }
+
+.bomapp .imgBox .rh.se { left: 100%; top: 100%; cursor: nwse-resize }
+
+.bomapp .imgBox img { display: block; max-width: none; pointer-events: none; -webkit-user-drag: none }
+
+.bomapp .markerBox { position: absolute }
+
+.bomapp #emptyPlate {
+  position: absolute; inset: 0; z-index: 4; padding: 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  color: var(--ink-soft); text-align: center; pointer-events: none;
+}
+
+.bomapp #emptyPlate strong { font-family: var(--display); font-size: 20px; letter-spacing: .04em; color: var(--ink) }
+
+
+/* ---------- marker ---------- */
+.bomapp .marker {
+  position: absolute; z-index: 3; pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center;
+  transform-origin: 50% 100%;
+  cursor: grab;
+}
+
+.bomapp .marker.dragging { cursor: grabbing; z-index: 9 }
+
+.bomapp .marker .pin {
+  min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--mk, #1d4ed8); color: #fff; border: 2px solid #fff;
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35);
+}
+
+.bomapp .marker .stem { width: 2px; height: 7px; margin-top: -1px; background: var(--mk, #1d4ed8) }
+
+.bomapp .marker.sel .pin { box-shadow: 0 0 0 3px var(--accent), 0 2px 8px rgba(0,0,0,.4) }
+
+
+/* ---------- thanh điều chỉnh lớp (layer) của bản vẽ đang chọn ---------- */
+.bomapp #layerBar {
+  position: absolute; left: 50%; bottom: 52px; z-index: 8; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; padding: 6px 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+
+.bomapp #layerBar[hidden] { display: none }
+
+.bomapp #layerBar .lb-sep { width: 1px; height: 22px; margin: 0 6px; background: var(--line) }
+
+.bomapp #layerBar button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 32px; height: 32px; padding: 0 6px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--ink); font-size: 11.5px; font-weight: 600;
+}
+
+.bomapp #layerBar button svg { width: 18px; height: 18px }
+
+.bomapp #layerBar button:hover:not(:disabled) { background: var(--paper) }
+
+.bomapp #layerBar button:disabled { opacity: .35; cursor: default }
+
+.bomapp #layerBar button.lb-del { color: var(--danger) }
+
+
+.bomapp #hintBar {
+  position: absolute; left: 50%; bottom: 14px; z-index: 7;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px); padding: 6px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+  font-size: 11.5px; color: var(--ink-soft); box-shadow: var(--shadow);
+  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+
+@media (max-width: 860px) {
+  .bomapp #stageCol { height: 62vh; flex: none }
+
+}
+
+
+/* ---------- trạng thái lưu lên máy chủ ---------- */
+.bomapp .saveState { margin-left: auto; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--ink-soft) }
+
+.bomapp .saveState[data-kind="saved"] { color: var(--good) }
+
+.bomapp .saveState[data-kind="error"],
+.bomapp .saveState[data-kind="reload"] { color: var(--danger) }
+
+.bomapp .saveState[data-kind="readOnly"],
+.bomapp .saveState[data-kind="locked"] { color: var(--warn) }
+
+/* ---------- BOM đã khóa: chỉ xem ---------- */
+.bomapp #stageCol.locked .imgBox { cursor: default }
+
+.bomapp #stageCol.locked .marker { cursor: pointer }
+
+.bomapp #cellInput:disabled { opacity: .5 }
+
+.bomapp #poInput[readonly] { background: var(--accent-soft); cursor: default }
+
+
+/* Cột bên phải: tiêu đề, chuyển ngôn ngữ, số PO, nhóm và vật tư, nút sao chép. */
+.bomapp #rail {
+  width: 360px; flex: none;
+  display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--line);
+}
+
+.bomapp #railHead {
+  padding: 12px 14px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+
+.bomapp #railHead h1 { margin: 0; font-size: 15px; font-weight: 600 }
+
+.bomapp #railHead p { margin: 2px 0 0; font-size: 12px; color: var(--ink-soft) }
+
+.bomapp .railActions { display: flex; align-items: center; gap: 6px }
+
+.bomapp #openSettings { background: transparent; border: 0; color: var(--ink-soft); padding: 4px; border-radius: 6px }
+
+.bomapp #openSettings:hover { background: var(--paper); color: var(--ink) }
+
+
+/* Chuyển ngôn ngữ VI / 中文 */
+.bomapp #langToggle {
+  display: inline-flex; padding: 2px; border-radius: 7px;
+  background: rgba(255,255,255,.16);
+}
+
+.bomapp #langToggle button {
+  height: 24px; min-width: 34px; padding: 0 8px;
+  border: 0; border-radius: 5px; background: transparent; color: #fff;
+  font-size: 11.5px; font-weight: 600; opacity: .8;
+}
+
+.bomapp #langToggle button[aria-pressed="true"] { background: #fff; color: var(--accent); opacity: 1 }
+
+
+.bomapp #poRow { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px }
+
+.bomapp #poRow label { font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-soft) }
+
+.bomapp #poInput {
+  flex: 1; height: 30px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ---------- nhóm ---------- */
+.bomapp #groups { flex: 1; overflow-y: auto; padding: 8px 10px 14px }
+
+.bomapp .group { margin-bottom: 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden }
+
+.bomapp .group.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+
+.bomapp .group.current .ghead { background: var(--accent-soft) }
+
+.bomapp .group.dropping { background: var(--accent-soft) }
+
+.bomapp .ghead { display: flex; align-items: center; gap: 9px; padding: 11px 12px; cursor: pointer }
+
+.bomapp .ghead .caret { width: 13px; height: 13px; color: var(--ink-soft); transition: transform .15s }
+
+.bomapp .group.collapsed .caret { transform: rotate(-90deg) }
+
+.bomapp .ghead .dot { width: 9px; height: 9px; border-radius: 50%; flex: none }
+
+.bomapp .ghead .gname { flex: 0 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+.bomapp .ghead .count {
+  min-width: 20px; height: 20px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--panel); color: var(--ink-soft);
+  font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+.bomapp .ghead .tag {
+  padding: 2px 8px; border-radius: 5px; flex: none;
+  background: var(--accent-soft); color: var(--color-brand-strong);
+  font-size: 11px; font-weight: 600;
+}
+
+.bomapp .group.current .ghead .tag { background: color-mix(in srgb, var(--accent) 16%, var(--panel)) }
+
+.bomapp .gbody { padding: 4px 9px 9px }
+
+.bomapp .group.collapsed .gbody { display: none }
+
+.bomapp .slot {
+  padding: 11px; border: 1px dashed var(--line); border-radius: 6px;
+  text-align: center; font-size: 11.5px; font-style: italic; color: var(--ink-soft);
+}
+
+
+/* ---------- vật tư ---------- */
+.bomapp .item {
+  display: flex; align-items: center; gap: 9px;
+  margin-top: 5px; padding: 8px 9px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  cursor: grab;
+}
+
+.bomapp .item[draggable="false"] { cursor: pointer }
+
+.bomapp .item.sel { border-color: var(--accent); background: var(--accent-soft) }
+
+.bomapp .item .grip { flex: none; display: flex; color: var(--ink-soft) }
+
+.bomapp .item .idx {
+  min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+.bomapp .item .code {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; font-weight: 600;
+}
+
+.bomapp .item .coord {
+  flex: none; padding: 2px 7px; border-radius: 5px;
+  background: var(--paper); color: var(--ink-soft);
+  font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+
+.bomapp .item .x { flex: none; display: flex; padding: 3px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-soft) }
+
+.bomapp .item .x svg { width: 16px; height: 16px }
+
+.bomapp .item .x:hover { color: var(--danger); background: var(--paper) }
+
+
+/* ---------- chân ---------- */
+.bomapp #railFoot { flex: none; display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line) }
+
+.bomapp #railFoot button,
+.bomapp #railFoot a {
+  flex: 1; height: 36px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  font-size: 12.5px; font-weight: 600;
+}
+
+.bomapp #railFoot button:hover { background: var(--accent-soft); color: var(--color-brand-strong) }
+
+.bomapp #railFoot #generateBtn,
+.bomapp #railFoot a { background: var(--accent); border-color: var(--accent); color: #fff; text-decoration: none }
+
+.bomapp #railFoot #generateBtn:hover,
+.bomapp #railFoot a:hover { filter: brightness(1.08) }
+
+.bomapp #railFoot #generateBtn:disabled { opacity: .35; cursor: default }
+
+.bomapp #railFoot svg { width: 15px; height: 15px }
+
+
+@media (max-width: 860px) {
+  .bomapp #rail { width: 100%; border-left: 0; border-top: 1px solid var(--line) }
+
+  .bomapp #groups { max-height: 52vh }
+
+}
+
+
+/* Hộp thoại: Cài đặt và xác nhận. */
+.bomapp dialog {
+  width: 100%; max-width: min(560px, 92vw); margin: auto; padding: 0;
+  border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
+}
+
+.bomapp dialog::backdrop { background: rgba(10,16,24,.45) }
+
+.bomapp #confirmDlg { max-width: min(400px, 92vw) }
+
+.bomapp #confirmMsg { margin: 0; max-height: 50vh; overflow: auto; font-size: 13.5px; line-height: 1.55; white-space: pre-line }
+
+.bomapp .dlg-foot button.primary.danger { background: var(--danger); border-color: var(--danger) }
+
+
+.bomapp .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--line) }
+
+.bomapp .dlg-head h2 { margin: 0; font-family: var(--display); font-size: 18px; font-weight: 600; letter-spacing: .03em }
+
+.bomapp .dlg-head button { padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-soft) }
+
+.bomapp .dlg-head button:hover { background: var(--paper); color: var(--ink) }
+
+.bomapp .dlg-body { padding: 12px 16px; max-height: min(62vh, 560px); overflow-y: auto }
+
+.bomapp .dlg-body p.note { margin: 0 0 10px; font-size: 11.5px; color: var(--ink-soft) }
+
+.bomapp .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line) }
+
+.bomapp .dlg-foot button {
+  height: 36px; padding: 0 18px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  font-size: 12.5px; font-weight: 600;
+}
+
+.bomapp .dlg-foot button.primary { background: var(--accent); border-color: var(--accent); color: #fff }
+
+
+/* ---------- tab ---------- */
+.bomapp .tabs { display: flex; gap: 4px; padding: 10px 16px 0 }
+
+.bomapp .tabs button {
+  flex: 1; height: 32px;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
+  background: transparent; color: var(--ink-soft); font-size: 12.5px; font-weight: 600;
+}
+
+.bomapp .tabs button[aria-selected="true"] { color: var(--color-brand-strong); border-bottom-color: var(--accent); background: var(--accent-soft) }
+
+
+/* ---------- danh sách nhóm / cột ---------- */
+.bomapp .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
+
+.bomapp .row .n { width: 22px; flex: none; text-align: right; font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums }
+
+.bomapp .row input[type="text"] {
+  flex: 1; height: 33px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+}
+
+.bomapp .row input[type="text"] { min-width: 0 }
+
+.bomapp .row input[type="text"]:placeholder-shown:not([readonly]) { border-color: var(--danger); border-style: dashed }
+
+.bomapp .row input[readonly] { opacity: .6 }
+
+.bomapp .row.lang-head { margin-bottom: 4px }
+
+.bomapp .row.lang-head .lh { flex: 1; min-width: 0; padding-left: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft) }
+
+.bomapp .row .sw-spacer { width: 22px; flex: none }
+
+.bomapp .row .sw { width: 22px; height: 22px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 5px }
+
+.bomapp .row .del { flex: none; padding: 4px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-soft) }
+
+.bomapp .row .del:hover { color: var(--danger); background: var(--paper) }
+
+.bomapp .row .del-spacer { width: 23px; flex: none }
+
+.bomapp .addrow,
+.bomapp .resetrow { width: 100%; height: 32px; margin-top: 6px; border-radius: 6px; font-size: 12px; color: var(--ink-soft) }
+
+.bomapp .addrow { border: 1px dashed var(--line); background: transparent }
+
+.bomapp .addrow:hover { border-color: var(--accent); color: var(--accent) }
+
+.bomapp .resetrow { border: 0; background: var(--paper) }
+
+.bomapp .resetrow:hover { color: var(--danger) }
+
+
+/* ---------- nhúng trong trang hệ thống ---------- */
+.bomapp { position: relative; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-card) }
+/* Màn rộng: trang vừa khít cửa sổ (.app-fill, styles.css), khu BOM lấy hết chiều cao còn lại nên không phải cuộn trang.
+   Cửa sổ quá thấp thì giữ tối thiểu 380px để còn làm việc được (khi đó trang mới cuộn). */
+@media (min-width: 861px) {
+  .bomapp { flex: 1; height: auto; min-height: 380px }
+}
+.bomapp .bom-fatal { padding: 32px; max-width: 640px; font: 15px system-ui, sans-serif; color: #b91c1c }
+.bomapp .bom-loading { color: var(--ink-soft) }

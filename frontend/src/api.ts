@@ -1,0 +1,92 @@
+import type { LineStatus, Role } from './types';
+import { msg, txNow, type UiText } from './i18n/ui';
+
+// Phiên đăng nhập nằm trong cookie httpOnly do server cấp; trình duyệt tự gửi kèm mỗi request cùng origin.
+async function request<T>(method: string, url: string, body?: unknown): Promise<{ data: T; res: Response }> {
+  const res = await fetch('/api' + url, {
+    method,
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  // /auth/me và /auth/login tự xử lý 401 (chưa đăng nhập / sai mật khẩu); nơi khác thì phiên đã hết hạn
+  if (res.status === 401 && !url.startsWith('/auth/')) window.location.assign('/login');
+  const data = await res.json().catch(() => ({}));
+  // Thông báo lỗi do máy chủ viết (tiếng Việt); chỉ lỗi không có nội dung mới dịch ở đây
+  if (!res.ok) throw new Error((data as { error?: string }).error || txNow('Lỗi {status}', { status: res.status }));
+  return { data: data as T, res };
+}
+export const api = async <T>(method: string, url: string, body?: unknown): Promise<T> => (await request<T>(method, url, body)).data;
+export const get = <T>(u: string) => api<T>('GET', u);
+
+/** Một trang của danh sách dài: máy chủ đặt header X-Has-More = 1 khi còn dòng sau trang này. */
+export async function getPage<T>(url: string, limit: number): Promise<{ items: T[]; hasMore: boolean }> {
+  const { data, res } = await request<T[]>('GET', `${url}${url.includes('?') ? '&' : '?'}limit=${limit}`);
+  return { items: data, hasMore: res.headers.get('X-Has-More') === '1' };
+}
+export const post = <T = unknown>(u: string, b?: unknown) => api<T>('POST', u, b ?? {});
+export const patch = <T = unknown>(u: string, b: unknown) => api<T>('PATCH', u, b);
+export const put = <T = unknown>(u: string, b: unknown) => api<T>('PUT', u, b);
+
+/** Mở PDF trong thẻ mới: tải blob để hiện lỗi gọn nếu phiên hết hạn hoặc dữ liệu sai. */
+async function showPdf(url: string, init: RequestInit = {}) {
+  // Mở thẻ ngay trong lúc người dùng bấm (mở sau khi tải xong dễ bị trình duyệt chặn)
+  const tab = window.open('', '_blank');
+  try {
+    const res = await fetch('/api' + url, { credentials: 'same-origin', ...init });
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || txNow('Không tải được PDF'));
+    const blob = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = blob;
+    else if (!window.open(blob, '_blank')) throw new Error(txNow('Trình duyệt chặn mở thẻ mới. Hãy cho phép cửa sổ bật lên rồi bấm "Xem PDF".'));
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}
+export const openPdf = (id: number) => showPdf(`/documents/${id}/pdf`);
+/** Xem trước phiếu đang soạn (chưa lưu). */
+export const previewPdf = (draft: unknown) =>
+  showPdf('/documents/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+
+/** Ảnh của dòng phiếu: thu nhỏ, chuyển sang JPEG ngay trên máy rồi mới gửi lên. Trả về địa chỉ ảnh. */
+export async function uploadDocImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(txNow('Không đọc được ảnh')); });
+  const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#fff'; // JPEG không có nền trong suốt
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+  if (!jpeg) throw new Error(txNow('Không đọc được ảnh'));
+  const res = await fetch('/api/documents/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
+  const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!res.ok || !data.url) throw new Error(data.error || txNow('Không tải được ảnh lên'));
+  return data.url;
+}
+
+/** Thêm `item` vào danh sách nếu chưa có, bỏ đi nếu đã có. */
+export const toggleItem = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Tên vai trò và trạng thái dòng PO; hiển thị qua tx() để đổi theo ngôn ngữ. */
+export const ROLE_LABEL: Record<Role, UiText> = { admin: msg('Quản trị viên'), purchaser: msg('Người mua hàng'), warehouse: msg('Nhân viên kho') };
+export const STATUS_LABEL: Record<LineStatus, UiText> = {
+  pending: msg('Chờ xử lý'), inquiry: msg('Đang hỏi giá'), prototyping: msg('Đang làm mẫu'), in_production: msg('Đang sản xuất'),
+  half_delivery: msg('Giao một phần'), delivered: msg('Đã giao đủ'),
+};
+export const MANUAL_STATUSES: LineStatus[] = ['pending', 'inquiry', 'prototyping', 'in_production'];
+export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleString('vi-VN') : '');
+export const fmtMoney = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** Đơn giá giữ tới 4 chữ số lẻ. */
+export const fmtPrice = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
+/** Ngày "YYYY-MM-DD" (cột `date`) hoặc mốc thời gian → "dd/mm/yyyy"; không có thì "—". */
+export const fmtDay = (s?: string | null) => {
+  if (!s) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.split('-').reverse().join('/'); // cột `date`: không đổi theo múi giờ
+  return new Date(s).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};

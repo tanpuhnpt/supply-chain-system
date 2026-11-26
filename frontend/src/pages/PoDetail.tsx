@@ -1,0 +1,593 @@
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { get, post, patch, errorText, toggleItem, STATUS_LABEL, MANUAL_STATUSES, fmtDate, fmtDay, fmtMoney, fmtPrice } from '../api';
+import type { Comment, CommentThread, LineStatus, Po, PoLine, PoSummary, User } from '../types';
+import { useAuth } from '../auth';
+import { msg, pickName, useI18n, type Tx } from '../i18n';
+import { Icon, type IconName } from '../icons';
+import { MentionInput, MentionText, type Mentionable } from '../mentions';
+import {
+  Avatar, Badge, Check, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Num, PageHeader, Person, Progress, SearchInput,
+  StatCard, TableCard, useAction, useDismiss, chipClass, commentClass, linkButtonClass, rowClick, rowIconClass, segmentClass, segmentGroupClass, statusClass, textButtonClass, STATUS_FILL,
+} from '../ui';
+import { AssignModal, loadBuyers } from './PosPage';
+
+// Gantt chỉ tải khi người dùng chuyển sang cách xem này
+const Gantt = lazy(() => import('./gantt/Gantt'));
+
+const STATUSES = Object.keys(STATUS_LABEL) as LineStatus[];
+
+/** Bộ lọc dòng: các trạng thái được chọn (rỗng = tất cả), chỉ dòng quá hạn, chỉ Key Focus. Lọc ngay trên trình duyệt. */
+interface LineFilter { statuses: LineStatus[]; overdue: boolean; keyFocus: boolean }
+const NO_FILTER: LineFilter = { statuses: [], overdue: false, keyFocus: false };
+const passes = (l: PoLine, f: LineFilter) =>
+  (!f.statuses.length || f.statuses.includes(l.status)) && (!f.overdue || l.is_overdue) && (!f.keyFocus || l.is_key_focus);
+
+const Swatch = ({ status }: { status: string }) => (
+  <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: STATUS_FILL[status] }} />
+);
+
+/** Nút "Trạng thái" mở menu chọn nhiều trạng thái, kèm số dòng của từng trạng thái. */
+function StatusMenu({ value, counts, onChange }: { value: LineStatus[]; counts: Record<string, number> | null; onChange: (v: LineStatus[]) => void }) {
+  const { tx } = useI18n();
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  const label = value.length === 0 ? tx('Tất cả') : value.length === 1 ? tx(STATUS_LABEL[value[0]]) : tx('{n} trạng thái', { n: value.length });
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}
+        className={chipClass(value.length > 0) + ' gap-1.5'}
+      >
+        {value.length === 1 && <Swatch status={value[0]} />}
+        {tx('Trạng thái:')} <strong className="font-semibold">{label}</strong>
+        <Icon name="down" size={14} />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 z-30 mt-1.5 w-64 rounded-2xl border border-line bg-white p-1.5 shadow-pop" role="group" aria-label={tx('Chọn trạng thái')}>
+          {STATUSES.map((s) => (
+            <label key={s} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 hover:bg-soft max-sm:min-h-11">
+              <input type="checkbox" checked={value.includes(s)} onChange={() => onChange(toggleItem(value, s))} />
+              <Swatch status={s} />
+              <span className="flex-1">{tx(STATUS_LABEL[s])}</span>
+              {counts && <span className="text-xs text-mute tabular-nums">{counts[s] ?? 0}</span>}
+            </label>
+          ))}
+          <div className="mt-1 flex justify-between gap-2 border-t border-line px-1 pt-1.5">
+            <button type="button" className={linkButtonClass + ' text-xs'} onClick={() => onChange([...STATUSES])}>{tx('Chọn tất cả')}</button>
+            <button type="button" className={linkButtonClass + ' text-xs'} disabled={!value.length} onClick={() => onChange([])}>{tx('Bỏ chọn')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Biểu đồ tròn (dạng vành khuyên) phân bố trạng thái: mỗi trạng thái một cung theo số dòng, giữa vòng là tổng số dòng.
+    Giữa hai cung có khe 2px màu nền; trạng thái không được chọn khi đang lọc thì mờ đi. */
+function Donut({ parts, total, selected, tx }: { parts: { st: LineStatus; n: number }[]; total: number; selected: LineStatus[]; tx: Tx }) {
+  const R = 38;
+  const C = 2 * Math.PI * R;
+  const gap = parts.length > 1 ? 1.6 : 0; // khe giữa các cung, theo đơn vị của viewBox (≈2px ở cỡ hiển thị)
+  let start = 0;
+  return (
+    <svg viewBox="0 0 100 100" className="size-24 shrink-0 -rotate-90" aria-hidden="true">
+      <circle cx="50" cy="50" r={R} fill="none" stroke="var(--color-soft)" strokeWidth="16" />
+      {parts.map((p) => {
+        const len = (p.n / total) * C;
+        const arc = (
+          <circle
+            key={p.st} cx="50" cy="50" r={R} fill="none" strokeWidth="16"
+            stroke={STATUS_FILL[p.st]} strokeDasharray={`${Math.max(0.5, len - gap)} ${C}`} strokeDashoffset={-start}
+            className={'transition-opacity ' + (selected.length && !selected.includes(p.st) ? 'opacity-25' : '')}
+          >
+            <title>{tx('{status}: {n} dòng ({p}%)', { status: tx(STATUS_LABEL[p.st]), n: p.n, p: Math.round((p.n / total) * 100) })}</title>
+          </circle>
+        );
+        start += len;
+        return arc;
+      })}
+      <g className="rotate-90" style={{ transformOrigin: '50px 50px' }}>
+        <text x="50" y="49" textAnchor="middle" className="fill-ink text-[19px] font-bold">{total}</text>
+        <text x="50" y="64" textAnchor="middle" className="fill-[var(--color-mute)] text-[10px]">{tx('dòng')}</text>
+      </g>
+    </svg>
+  );
+}
+
+/** Thẻ phân bố trạng thái: biểu đồ tròn và chú thích tỷ lệ; bấm một mục chú thích để lọc theo trạng thái đó. */
+function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStatus[]; onToggle: (st: LineStatus) => void }) {
+  const { tx } = useI18n();
+  const total = s.line_count;
+  const parts = STATUSES.map((st) => ({ st, n: s.by_status[st] ?? 0 })).filter((p) => p.n > 0);
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const summary = parts.map((p) => tx('{status}: {n} dòng ({p}%)', { status: tx(STATUS_LABEL[p.st]), n: p.n, p: pct(p.n) })).join(', ');
+  return (
+    <section
+      className="col-span-2 flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card sm:col-span-3 xl:col-span-1"
+      aria-label={tx('Phân bố trạng thái')} data-status-mix
+    >
+      <div role="img" aria-label={total ? tx('Phân bố trạng thái: {summary}', { summary }) : tx('Chưa có dòng nào')}>
+        <Donut parts={parts} total={total} selected={selected} tx={tx} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <h2 className="mb-1 text-xs font-medium text-mute">{tx('Phân bố trạng thái')}</h2>
+        <ul className="grid grid-cols-2 gap-x-3 max-[420px]:grid-cols-1">
+          {STATUSES.map((st) => {
+            const n = s.by_status[st] ?? 0;
+            const on = selected.includes(st);
+            return (
+              <li key={st}>
+                <button
+                  type="button" aria-pressed={on} onClick={() => onToggle(st)} title={tx('Lọc {status}', { status: tx(STATUS_LABEL[st]) })}
+                  className={'flex min-h-6 w-full justify-start gap-1.5 rounded-md bg-transparent px-1 py-0 text-left text-xs font-normal hover:bg-soft max-sm:min-h-10 '
+                    + (on ? 'text-ink ring-1 ring-brand' : n ? 'text-body' : 'text-mute')}
+                >
+                  <Swatch status={st} />
+                  <span className="min-w-0 flex-1 truncate">{tx(STATUS_LABEL[st])}</span>
+                  <span className="font-semibold text-ink tabular-nums">{pct(n)}%</span>
+                  <span className="w-5 text-right text-mute tabular-nums">{n}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/** Các bước thanh toán của một dòng, theo thứ tự. */
+const PAYMENT_FLAGS = [
+  ['contract_done', msg('Hợp đồng'), 'document'],
+  ['prepayment_done', msg('Trả trước'), 'money'],
+  ['final_payment_done', msg('Tất toán'), 'seal'],
+] as const;
+type PaymentFlag = (typeof PAYMENT_FLAGS)[number][0];
+
+/** Thanh bước thanh toán trong bảng: ba nút tròn nối nhau, bước xong tô màu; bấm một nút để tick hoặc bỏ tick bước đó.
+    Ba cờ độc lập nên đoạn nối chỉ tô khi cả hai bước hai bên đều xong. Đủ ba bước thì cả thanh chuyển xanh lá. */
+function PaymentSteps({ line, onToggle }: { line: PoLine; onToggle: (k: PaymentFlag) => void }) {
+  const { tx } = useI18n();
+  const done = PAYMENT_FLAGS.map(([k]) => !!line[k]);
+  const count = done.filter(Boolean).length;
+  const all = count === PAYMENT_FLAGS.length;
+  const fill = all ? 'bg-emerald-600' : 'bg-brand';
+  const last = PAYMENT_FLAGS.findLast(([k]) => line[k]);
+  return (
+    <div className="flex flex-col items-start gap-1 max-sm:items-end">
+      <div role="group" aria-label={tx('Thanh toán của dòng {line}', { line: line.line_code })} className="flex items-center">
+        {PAYMENT_FLAGS.map(([k, label, icon], i) => {
+          const name = tx('{step}: {state}', { step: tx(label), state: done[i] ? tx('đã xong') : tx('chưa xong') });
+          return (
+            <span key={k} className="flex items-center">
+              {i > 0 && <span aria-hidden="true" className={'h-0.5 w-3 transition-colors duration-200 max-sm:w-4 ' + (done[i - 1] && done[i] ? fill : 'bg-line-strong')} />}
+              <button
+                type="button" aria-pressed={done[i]} aria-label={name} title={name} onClick={() => onToggle(k)}
+                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none max-sm:size-10 '
+                  + (done[i]
+                    ? `border-transparent text-white ${fill} ${all ? 'hover:bg-emerald-700' : 'hover:bg-brand-strong'}`
+                    : 'border-line-strong bg-white text-mute hover:border-brand hover:bg-brand-soft hover:text-brand')}
+              >
+                <Icon name={icon} size={14} strokeWidth={done[i] ? 2.2 : 1.8} />
+              </button>
+            </span>
+          );
+        })}
+      </div>
+      <span aria-hidden="true" className={'text-[11px] leading-none whitespace-nowrap ' + (all ? 'font-medium text-ok' : count ? 'text-body' : 'text-mute')}>
+        {all ? tx('Hoàn tất') : last ? `${count}/3 · ${tx(last[1])}` : tx('Chưa bắt đầu')}
+      </span>
+    </div>
+  );
+}
+
+/** Một thông tin phụ gọn: biểu tượng thay cho nhãn (nhãn vẫn có cho trình đọc màn hình và khi rê chuột). */
+const Meta = ({ icon, label, children, className = '' }: { icon: IconName; label: string; children: ReactNode; className?: string }) => (
+  <span className={'inline-flex items-center gap-1 ' + className} title={label}>
+    <Icon name={icon} size={13} className="opacity-75" /><span className="sr-only">{label}:</span>{children}
+  </span>
+);
+
+const Info = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex min-w-0 items-center gap-1.5">
+    <dt className="shrink-0">{label}:</dt>
+    <dd className="min-w-0 font-medium break-words text-ink">{children}</dd>
+  </div>
+);
+
+/** Thông tin chung của PO, nằm ngay dưới tiêu đề. `onAssign` chỉ có với Admin. */
+function Overview({ po, onAssign }: { po: Po; onAssign?: () => void }) {
+  const { tx } = useI18n();
+  return (
+    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <Info label={tx('Khách hàng')}>{po.customer || '—'}</Info>
+      <Info label={tx('Người phụ trách')}>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {po.assignees.length
+            ? po.assignees.map((a) => <Person key={a.id} name={a.full_name} />)
+            : <Badge tone="warn">{tx('Chưa giao')}</Badge>}
+          {onAssign && <button className={linkButtonClass + ' text-xs max-sm:min-h-11'} onClick={onAssign}><Icon name="users" size={14} />{tx('Giao việc')}</button>}
+        </span>
+      </Info>
+      <Info label={tx('Ngày tạo')}>{fmtDay(po.created_at)}</Info>
+      {po.note && <Info label={tx('Ghi chú')}>{po.note}</Info>}
+    </dl>
+  );
+}
+
+function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilter; onFilter: (f: LineFilter) => void }) {
+  const { tx } = useI18n();
+  if (!s) return null;
+  return (
+    <div className="mb-3 grid grid-cols-2 gap-3 max-sm:[&>*:nth-child(3)]:col-span-2 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_1.6fr]">
+      <StatCard label={tx('Tổng tiền (USD)')} value={fmtMoney(s.total_amount)} icon="money" tone="teal">
+        <span className="block text-xs text-mute">{tx('theo số lượng hợp đồng')}</span>
+      </StatCard>
+      <StatCard
+        label={tx('Tỷ lệ giao hàng')} icon="truck" tone="sky"
+        value={<>{Math.round(s.delivered_ratio * 100)}% <span className="text-xs font-normal text-mute">{tx('{a}/{b} dòng giao đủ', { a: s.delivered_count, b: s.line_count })}</span></>}
+      >
+        <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
+      </StatCard>
+      <StatCard label={tx('Quá hạn (ngưỡng {n})', { n: s.overdue_threshold })} value={s.overdue_count} alert={s.overdue_alert} icon="clock" tone="coral" pressed={filter.overdue} onClick={() => onFilter({ ...filter, overdue: !filter.overdue })}>
+        <span className="block text-xs text-mute">{s.overdue_alert ? tx('Vượt ngưỡng cảnh báo') : tx('Trong ngưỡng cho phép')}</span>
+      </StatCard>
+      <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
+    </div>
+  );
+}
+
+// --- Bình luận có trả lời ---------------------------------------------------------
+function Comments({ line, focusId, onClose, onChanged }: {
+  line: PoLine; focusId: number | null; onClose: () => void; onChanged: () => void;
+}) {
+  const { tx } = useI18n();
+  const user = useAuth();
+  const [tree, setTree] = useState<CommentThread[]>([]);
+  const [people, setPeople] = useState<Mentionable[]>([]);
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null); // { id, name } — id luôn là bình luận gốc
+  const { error, busy, run } = useAction();
+  const load = () => get<CommentThread[]>(`/lines/${line.id}/comments`).then(setTree);
+  useEffect(() => { void load(); }, [line.id]);
+  useEffect(() => { void get<Mentionable[]>(`/lines/${line.id}/mentionable`).then(setPeople).catch(() => {}); }, [line.id]);
+
+  /* Mở từ thông báo: cuộn tới đúng bình luận và tô nổi vài giây (chỉ một lần). */
+  const [marked, setMarked] = useState(focusId);
+  const loaded = tree.some((c) => c.id === focusId || c.replies.some((r) => r.id === focusId));
+  useEffect(() => {
+    if (!loaded) return;
+    document.getElementById(`comment-${focusId}`)?.scrollIntoView({ block: 'center' });
+    const timer = setTimeout(() => setMarked(null), 4000);
+    return () => clearTimeout(timer);
+  }, [loaded]);
+
+  const canSend = !busy && !!text.trim();
+  const send = () => {
+    if (!canSend) return; // Enter không đi qua nút gửi nên phải tự chặn ô trống và gửi lặp
+    void run(async () => {
+      await post(`/lines/${line.id}/comments`, { body: text, parent_id: replyTo?.id ?? null });
+      setText(''); setReplyTo(null); await load(); onChanged();
+    });
+  };
+
+  const Item = ({ c, rootId, isReply }: { c: Comment; rootId: number; isReply?: boolean }) => (
+    <div id={`comment-${c.id}`} className={commentClass(isReply) + ' flex items-start gap-2.5' + (c.id === marked ? ' bg-amber-100! ring-2 ring-amber-400 ring-inset' : '')}>
+      <Avatar name={c.full_name} />
+      <div className="min-w-0 flex-1">
+        <div className="text-xs"><strong>{c.full_name}</strong> <span className="text-mute">{fmtDate(c.created_at)}</span></div>
+        <div className="break-words whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
+        <button className={textButtonClass + ' text-xs max-sm:min-h-11'} onClick={() => setReplyTo({ id: rootId, name: c.full_name })}>{tx('Trả lời')}</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Modal title={tx('Bình luận — {line}', { line: line.line_code })} onClose={onClose} wide>
+      <div className="mb-3 max-h-90 overflow-auto">
+        {tree.length === 0 && <p className="py-4 text-center text-mute">{tx('Chưa có bình luận')}</p>}
+        {tree.map((c) => (
+          <div key={c.id}>
+            <Item c={c} rootId={c.id} />
+            {c.replies.map((r) => <Item key={r.id} c={r} rootId={c.id} isReply />)}
+          </div>
+        ))}
+      </div>
+      {replyTo && <div className="mb-1 text-xs">{tx('Trả lời')} <strong>@{replyTo.name}</strong> <button className={textButtonClass + ' ml-1 text-xs'} onClick={() => setReplyTo(null)}>{tx('Hủy')}</button></div>}
+      <MentionInput
+        value={text} onChange={setText} onSubmit={send} people={people.filter((p) => p.id !== user.id)}
+        placeholder={tx('Viết bình luận… (gõ @ để nhắc tên)')}
+      />
+      <ErrorMsg error={error} />
+      <ModalFooter><button disabled={!canSend} onClick={send}>{replyTo ? tx('Gửi trả lời') : tx('Gửi bình luận')}</button></ModalFooter>
+    </Modal>
+  );
+}
+
+// --- Sửa dòng ------------------------------------------------------------------------
+interface LineDraft extends Partial<Record<PaymentFlag, boolean>> {
+  material_name: string;
+  material_spec: string | null;
+  material_grade: string | null;
+  supplier_name: string | null;
+  purchase_qty: number;
+  contract_qty: number;
+  unit_price: number;
+  contract_date: string | null;
+  lead_time_days: number | null;
+  is_key_focus: boolean;
+  status: LineStatus;
+}
+
+function LineForm({ line, onClose, onDone }: { line: PoLine; onClose: () => void; onDone: () => void }) {
+  const { tx } = useI18n();
+  const [f, setF] = useState<LineDraft>(line);
+  const { error, busy, run } = useAction();
+  const set = <K extends keyof LineDraft>(k: K) => (v: LineDraft[K]) => setF({ ...f, [k]: v });
+  const locked = ['half_delivery', 'delivered'].includes(line.status);
+  const fromBom = !!line.bom_item_id; // dòng sinh từ BOM có vật tư riêng nên sửa được tên, quy cách, chất liệu
+
+  const save = () => run(async () => {
+    const body: Record<string, unknown> = {
+      purchase_qty: f.purchase_qty, contract_qty: f.contract_qty, unit_price: f.unit_price,
+      contract_date: f.contract_date, lead_time_days: f.lead_time_days, is_key_focus: f.is_key_focus,
+    };
+    if (f.supplier_name !== line.supplier_name) body.supplier_name = f.supplier_name;
+    if (fromBom) {
+      for (const k of ['material_name', 'material_spec', 'material_grade'] as const) if (f[k] !== line[k]) body[k] = f[k];
+    }
+    for (const [flag] of PAYMENT_FLAGS) body[flag] = f[flag];
+    if (!locked && f.status !== line.status) body.status = f.status;
+    await patch(`/lines/${line.id}`, body);
+    onDone();
+  });
+
+  return (
+    <Modal title={tx('Sửa {line}', { line: line.line_code })} onClose={onClose} wide>
+      <div className="grid grid-cols-2 gap-x-4 max-sm:grid-cols-1">
+        {fromBom && (
+          <>
+            <Field label={tx('Tên')}><input value={f.material_name} onChange={(e) => set('material_name')(e.target.value)} /></Field>
+            <Field label={tx('Quy cách')}><input value={f.material_spec ?? ''} onChange={(e) => set('material_spec')(e.target.value)} /></Field>
+            <Field label={tx('Chất liệu')}><input value={f.material_grade ?? ''} onChange={(e) => set('material_grade')(e.target.value)} /></Field>
+          </>
+        )}
+        <Field label={tx('Nhà cung cấp')}><input value={f.supplier_name ?? ''} maxLength={200} onChange={(e) => set('supplier_name')(e.target.value)} /></Field>
+        <Field label={tx('Số mua')}><Num value={f.purchase_qty} onChange={(v) => set('purchase_qty')(v ?? 0)} /></Field>
+        <Field label={tx('Số theo hợp đồng')}><Num value={f.contract_qty} onChange={(v) => set('contract_qty')(v ?? 0)} /></Field>
+        <Field label={tx('Đơn giá (USD)')}><Num step="0.0001" value={f.unit_price} onChange={(v) => set('unit_price')(v ?? 0)} /></Field>
+        <Field label={tx('Ngày phát hợp đồng')}><input type="date" value={f.contract_date ?? ''} onChange={(e) => set('contract_date')(e.target.value || null)} /></Field>
+        <Field label={tx('Chu kỳ sản xuất (ngày)')}><Num value={f.lead_time_days} onChange={set('lead_time_days')} /></Field>
+        <Field label={tx('Trạng thái')}>
+          {/* Đủ 6 trạng thái; Giao một phần và Đã giao đủ chỉ hệ thống đặt theo số đã nhận nên không chọn tay được */}
+          <select value={f.status} disabled={locked} onChange={(e) => set('status')(e.target.value as LineStatus)}>
+            {STATUSES.map((s) => {
+              const auto = !MANUAL_STATUSES.includes(s);
+              return <option key={s} value={s} disabled={auto}>{tx(STATUS_LABEL[s])}{auto && tx(' (tự động khi nhập kho)')}</option>;
+            })}
+          </select>
+          {locked && <span>{tx('Dòng đã có hàng nhận, hệ thống tự đặt trạng thái theo số đã nhận')}</span>}
+        </Field>
+      </div>
+      <Check label="Key Focus" checked={f.is_key_focus} onChange={set('is_key_focus')} />
+      <fieldset className="mt-2">
+        <legend className="text-xs font-medium text-body">{tx('Thanh toán')}</legend>
+        <div className="flex flex-wrap gap-x-5">
+          {PAYMENT_FLAGS.map(([flag, label]) => <Check key={flag} label={tx(label)} checked={!!f[flag]} onChange={set(flag)} />)}
+        </div>
+      </fieldset>
+      <ErrorMsg error={error} />
+      <ModalFooter><button disabled={busy || (fromBom && !f.material_name.trim())} onClick={save}>{tx('Lưu')}</button></ModalFooter>
+    </Modal>
+  );
+}
+
+export default function PoDetail() {
+  const { id = '' } = useParams();
+  const user = useAuth();
+  const { lang, tx } = useI18n();
+  const [po, setPo] = useState<Po | null>(null);
+  const [summary, setSummary] = useState<PoSummary | null>(null);
+  const [lines, setLines] = useState<PoLine[]>([]);
+  const [filter, setFilter] = useState<LineFilter>(NO_FILTER);
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<PoLine | null>(null);
+  const [commenting, setCommenting] = useState<PoLine | null>(null);
+  const [focusComment, setFocusComment] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [params, setParams] = useSearchParams();
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const [mode, setMode] = useState<'list' | 'gantt'>('list');
+  const [buyers, setBuyers] = useState<User[] | null>(null); // khác null = đang mở hộp giao việc
+
+  // Máy chủ chỉ tìm theo từ khóa; lọc trạng thái, quá hạn, Key Focus làm trên trình duyệt để chọn được nhiều điều kiện cùng lúc
+  const loadLines = () => {
+    const qs = new URLSearchParams();
+    if (search) qs.set('q', search);
+    return get<PoLine[]>(`/pos/${id}/lines?${qs}`).then(setLines).catch((e) => setError(errorText(e)));
+  };
+  const loadAll = () => {
+    get<Po>(`/pos/${id}`).then(setPo).catch((e) => setError(errorText(e)));
+    get<PoSummary>(`/pos/${id}/summary`).then(setSummary).catch(() => {});
+    void loadLines();
+  };
+  useEffect(() => { loadAll(); }, [id]);
+  useEffect(() => { void loadLines(); }, [search]);
+
+  /* Mở từ thông báo: ?line=<id> làm nổi dòng đó, thêm &comments=1 thì mở luôn bình luận. */
+  const targetLine = params.get('line');
+  useEffect(() => {
+    if (!targetLine) return;
+    let alive = true;
+    // Tải không kèm bộ lọc để chắc chắn tìm thấy dòng
+    get<PoLine[]>(`/pos/${id}/lines`).then((all) => {
+      if (!alive) return;
+      const line = all.find((l) => String(l.id) === targetLine);
+      setFilter(NO_FILTER);
+      setSearch('');
+      setHighlight(line?.id ?? null);
+      if (!params.get('comments')) setMode('list'); // làm nổi dòng ở bảng danh sách
+      if (line && params.get('comments')) {
+        setFocusComment(Number(params.get('comment')) || null);
+        setCommenting(line);
+      }
+      setParams({}, { replace: true }); // để bấm lại cùng thông báo vẫn mở được
+    }).catch((e) => setError(errorText(e)));
+    return () => { alive = false; };
+  }, [id, targetLine]);
+
+  const visible = lines.filter((l) => passes(l, filter));
+  const filtered = filter.statuses.length > 0 || filter.overdue || filter.keyFocus;
+  const shown = highlight !== null && visible.some((l) => l.id === highlight);
+  useEffect(() => {
+    if (!shown) return;
+    document.getElementById(`line-${highlight}`)?.scrollIntoView({ block: 'center' });
+    const timer = setTimeout(() => setHighlight(null), 4000);
+    return () => clearTimeout(timer);
+  }, [highlight, shown]);
+
+  const back = { to: '/pos', label: tx('Danh sách PO') };
+  if (error && !po) return <div><PageHeader title="PO" back={back} /><ErrorMsg error={error} /></div>;
+  if (!po) return <p className="text-mute">{tx('Đang tải…')}</p>;
+
+  /* Đổi ngay trên màn hình rồi mới gửi, để nút phản hồi tức thì; lỗi thì tải lại dòng từ máy chủ. */
+  const toggleTick = async (line: PoLine, key: PaymentFlag) => {
+    const value = !line[key];
+    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: value } : l)));
+    try { await patch(`/lines/${line.id}`, { [key]: value }); loadAll(); } catch (e) { setError(errorText(e)); void loadLines(); }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={`PO ${po.po_number}`} back={back}
+        subtitle={<Overview po={po} onAssign={user.role === 'admin' ? () => void loadBuyers().then(setBuyers).catch((e) => setError(errorText(e))) : undefined} />}
+        badge={<Badge tone={po.status === 'open' ? 'info' : 'neutral'}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>}
+        actions={
+          <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline max-sm:min-h-11" to={`/pos/${po.id}/bom`}>
+            <Icon name="layers" />{tx('Mở BOM')}
+          </Link>
+        }
+      />
+      <Cards s={summary} filter={filter} onFilter={setFilter} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusMenu value={filter.statuses} counts={summary?.by_status ?? null} onChange={(statuses) => setFilter({ ...filter, statuses })} />
+          <button className={chipClass(filter.overdue) + ' gap-1'} aria-pressed={filter.overdue} onClick={() => setFilter({ ...filter, overdue: !filter.overdue })}>
+            <Icon name="alert" size={14} />{tx('Quá hạn')}{summary && <span className="tabular-nums opacity-70">{summary.overdue_count}</span>}
+          </button>
+          <button className={chipClass(filter.keyFocus) + ' gap-1'} aria-pressed={filter.keyFocus} onClick={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}>
+            <Icon name="star" size={14} filled={filter.keyFocus} />Key Focus
+          </button>
+          {filtered && (
+            <button className={linkButtonClass + ' text-[13px] max-sm:min-h-11'} onClick={() => setFilter(NO_FILTER)}>
+              <Icon name="close" size={14} />{tx('Xóa lọc · {a}/{b} dòng', { a: visible.length, b: lines.length })}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <div className={segmentGroupClass} role="group" aria-label={tx('Cách xem')}>
+            {([['list', tx('Danh sách')], ['gantt', 'Gantt']] as const).map(([k, label]) => (
+              <button
+                key={k} aria-pressed={mode === k} aria-label={label} title={label} onClick={() => setMode(k)}
+                className={segmentClass(mode === k) + ' px-2.5! max-sm:min-h-10'}
+              >
+                <Icon name={k} size={17} />
+              </button>
+            ))}
+          </div>
+          <SearchInput className="w-64 max-sm:w-full" placeholder={tx('Tìm mã dòng, mã vật tư, tên…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
+      <ErrorMsg error={error} />
+      {mode === 'gantt' ? (
+        <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
+          <Gantt
+            key={po.id} poId={po.id} lines={visible}
+            keyFocus={filter.keyFocus} onToggleKeyFocus={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}
+            onOpenComments={(line, focusId) => { setFocusComment(focusId); setCommenting(line); }}
+          />
+        </Suspense>
+      ) : (
+      <TableCard cards>
+        <table>
+          <thead><tr><th>{tx('Mã dòng')}</th><th>{tx('Vật tư / Nhà cung cấp')}</th><th>{tx('Đã nhận / HĐ')}</th><th className="text-right!">{tx('Đơn giá (USD)')}</th><th>{tx('Lịch giao')}</th><th>{tx('Trạng thái')}</th><th>{tx('Thanh toán')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
+          <tbody>
+            {visible.map((l) => {
+              const spec = [l.material_spec, l.material_grade].filter(Boolean).join(' · ');
+              const source = [l.supplier_name, pickName(lang, l.category_names)].filter(Boolean).join(' · ');
+              return (
+                <tr key={l.id} id={`line-${l.id}`} className={l.id === highlight ? 'bg-amber-100' : l.is_overdue ? 'bg-red-50' : ''} {...rowClick(() => setEditing(l))}>
+                  <td className="whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      {l.is_key_focus && <><Icon name="star" filled size={14} className="text-amber-500" /><span className="sr-only">Key Focus</span></>}
+                      {l.line_code}
+                    </div>
+                    {l.material_code !== l.line_code && <div className="text-xs text-mute">{l.material_code}</div>}
+                  </td>
+                  <td className="min-w-40" data-label={tx('Vật tư')}>
+                    <div>
+                      <div>{l.material_name}</div>
+                      {spec && <div className="text-xs text-mute">{spec}</div>}
+                      {source && <div className="text-xs text-body">{source}</div>}
+                    </div>
+                  </td>
+                  <td data-label={tx('Đã nhận / HĐ')}>
+                    <div className="w-28">
+                      <div className="mb-1 tabular-nums"><strong>{l.received_qty}</strong> / {l.contract_qty} <span className="text-xs text-mute">{l.unit}</span></div>
+                      <Progress value={l.received_qty} max={l.contract_qty} label={tx('Đã nhận của dòng {line}', { line: l.line_code })} />
+                      <Meta icon="cart" label={tx('Số mua')} className="mt-1 text-xs text-mute tabular-nums">{l.purchase_qty}</Meta>
+                    </div>
+                  </td>
+                  <td className="text-right whitespace-nowrap tabular-nums" data-label={tx('Đơn giá (USD)')}>
+                    <div>
+                      <div>{fmtPrice(l.unit_price)}</div>
+                      <Meta icon="money" label={tx('Thành tiền (USD)')} className="text-xs text-mute">{fmtMoney(l.total_amount)}</Meta>
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap" data-label={tx('Lịch giao')}>
+                    <div>
+                      <Meta
+                        icon={l.is_overdue ? 'alert' : 'truck'} label={l.is_overdue ? tx('Quá hạn · Ngày giao dự kiến') : tx('Ngày giao dự kiến')}
+                        className={l.is_overdue ? 'font-semibold text-danger' : ''}
+                      >
+                        {fmtDay(l.expected_date)}
+                      </Meta>
+                      <div className="flex items-center gap-2 text-xs text-mute">
+                        <Meta icon="calendar" label={tx('Ngày phát hợp đồng')}>{fmtDay(l.contract_date)}</Meta>
+                        {l.lead_time_days !== null && <Meta icon="clock" label={tx('Chu kỳ sản xuất (ngày)')}>{tx('{n} ngày', { n: l.lead_time_days })}</Meta>}
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label={tx('Trạng thái')}><span className={statusClass(l.status)}>{tx(STATUS_LABEL[l.status])}</span></td>
+                  <td data-no-row-click data-label={tx('Thanh toán')} className="cursor-default">
+                    <PaymentSteps line={l} onToggle={(k) => void toggleTick(l, k)} />
+                  </td>
+                  <td data-no-row-click className="cursor-default">
+                    <div className="flex items-center justify-end gap-0.5 max-sm:w-full">
+                      <button className={rowIconClass} title={tx('Sửa')} aria-label={tx('Sửa {line}', { line: l.line_code })} onClick={() => setEditing(l)}><Icon name="edit" /></button>
+                      <button className={linkButtonClass + ' gap-1 px-2 max-sm:min-h-11'} title={tx('Bình luận')} aria-label={tx('Bình luận của dòng {line}: {n}', { line: l.line_code, n: l.comment_count })} onClick={() => { setFocusComment(null); setCommenting(l); }}>
+                        <Icon name="chat" />{l.comment_count}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {visible.length === 0 && <EmptyRow cols={8}>{filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')}</EmptyRow>}
+          </tbody>
+        </table>
+      </TableCard>
+      )}
+      {buyers && <AssignModal po={po} buyers={buyers} onClose={() => setBuyers(null)} onDone={() => { setBuyers(null); loadAll(); }} />}
+      {editing && (
+        <LineForm line={editing}
+          onClose={() => setEditing(null)} onDone={() => { setEditing(null); loadAll(); }} />
+      )}
+      {commenting && (
+        <Comments key={commenting.id} line={commenting} focusId={focusComment} onClose={() => setCommenting(null)} onChanged={loadLines} />
+      )}
+    </div>
+  );
+}

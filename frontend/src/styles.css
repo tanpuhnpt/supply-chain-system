@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/* Màu/thông số riêng của TRIHO — dùng như tiện ích Tailwind: bg-brand, text-ink, border-line… */
+@theme {
+  --font-sans: 'Noto Sans Variable', 'Noto Sans SC Variable', system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --color-brand: #0a7c72;
+  --color-brand-strong: #07625a;
+  --color-brand-soft: #d9f6f0;
+  --color-ink: #14302f;
+  --color-body: #355250;
+  --color-mute: #52696a;
+  --color-page: #f5fbfa;
+  --color-line: #deedea;
+  --color-line-strong: #c3dbd6;
+  --color-soft: #ecf6f4;
+  --color-danger: #bd2130;
+  --color-danger-soft: #ffe9ea;
+  --color-ok: #146c36;
+  --color-ok-soft: #e1f6e5;
+  --color-warn: #8f4a05;
+  --color-warn-soft: #ffefd2;
+  --shadow-card: 0 1px 2px rgba(12, 74, 68, .05), 0 6px 18px rgba(12, 74, 68, .05);
+  --shadow-pop: 0 18px 44px rgba(12, 62, 58, .18);
+}
+
+/* Kiểu nền cho thẻ HTML thuần (bảng, ô nhập, nút): để mọi trang thống nhất mà không phải lặp lại class */
+@layer base {
+  body {
+    @apply min-h-dvh bg-page font-sans text-ink text-sm antialiased;
+    /* Hai quầng màu nhạt ở đầu trang */
+    background-image:
+      radial-gradient(52rem 24rem at 0% 0%, rgba(45, 212, 191, .17), transparent 70%),
+      radial-gradient(48rem 22rem at 100% 0%, rgba(255, 159, 110, .15), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  /* Chữ Hán không thu hẹp khoảng cách và cần dòng thoáng hơn */
+  :lang(zh-CN) { letter-spacing: normal; }
+  :lang(zh-CN) body { line-height: 1.6; }
+  h1 { @apply text-[22px] leading-tight font-bold tracking-tight; }
+  h2 { @apply text-base font-semibold; }
+  h3 { @apply mt-5 mb-2 text-sm font-semibold; }
+  a { @apply text-brand underline-offset-2 hover:underline; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+  table { @apply w-full border-collapse text-[13px]; }
+  th, td { @apply border-b border-line px-3 text-left; }
+  th { @apply bg-soft/70 py-2.5 text-xs font-semibold whitespace-nowrap text-mute; }
+  td { @apply py-2.5 align-middle; }
+  th:first-child, td:first-child { @apply pl-4; }
+  @media (max-width: 1279px) { th, td { padding-inline: .5rem; } }
+  tbody tr { @apply transition-colors hover:bg-brand-soft/35; }
+  tbody tr:last-child > td { @apply border-b-0; }
+  /* Dòng bấm được (xem rowClick trong ui.tsx) */
+  tbody tr[data-row-click] { @apply cursor-pointer hover:bg-brand-soft/60; }
+
+  input, select, textarea { @apply min-h-10 max-w-full rounded-xl border border-line-strong bg-white px-3 py-1.5 text-ink transition-colors hover:border-brand/60 focus:border-brand disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-soft disabled:text-mute; }
+  input::placeholder, textarea::placeholder { @apply text-mute/85; }
+  textarea { @apply w-full; }
+  input[type='checkbox'], input[type='color'] { @apply min-h-0 p-0; }
+  input[type='checkbox'] { @apply size-4 shrink-0 cursor-pointer accent-brand disabled:cursor-not-allowed; }
+  input[type='file'] { @apply h-auto py-2; }
+
+  button { @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand px-4 py-1.5 font-medium text-white transition-[background-color,border-color,color,box-shadow,transform] duration-150 hover:bg-brand-strong active:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50; }
+
+  /* Màn hình hẹp: đích bấm đủ lớn cho ngón tay */
+  @media (max-width: 640px) {
+    button, input, select { min-height: 44px; }
+    input[type='checkbox'], input[type='color'] { min-height: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
+}
+
+@layer components {
+  /* Bảng rộng cuộn ngang trong thẻ; trên điện thoại cột đầu đứng yên để không mất tên dòng */
+  /* relative: chữ ẩn cho trình đọc màn hình (sr-only, position absolute) phải nằm trong khung cuộn */
+  .ui-scroll { position: relative; isolation: isolate; overflow-x: auto; }
+  @media (max-width: 640px) {
+    .ui-scroll table { min-width: max-content; }
+    .ui-scroll td { max-width: 15rem; }
+    .ui-scroll.ui-pin tbody tr { background-color: #fff; }
+    .ui-scroll.ui-pin :is(th, td):first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--color-line); }
+    .ui-scroll.ui-pin td:first-child:not([colspan]) { background-color: inherit; }
+    .ui-scroll.ui-pin th:first-child { background-color: var(--color-soft); }
+
+    /* Bảng dạng thẻ (TableCard cards): mỗi dòng một thẻ, mỗi ô một hàng "tên cột — giá trị".
+       Ô đầu là tiêu đề thẻ; ô có data-label hiện tên cột bên trái; ô không có data-label chiếm cả hàng. */
+    .ui-cards table { min-width: 0; }
+    .ui-cards thead { display: none; }
+    .ui-cards table, .ui-cards tbody, .ui-cards tr { display: block; width: 100%; }
+    .ui-cards tbody tr { padding: .75rem 1rem; border-bottom: 1px solid var(--color-line); }
+    .ui-cards tbody tr:last-child { border-bottom: 0; }
+    .ui-cards td { display: flex; max-width: none; align-items: flex-start; justify-content: space-between; gap: .75rem;
+      border: 0; padding: .3rem 0 !important; text-align: right; }
+    .ui-cards td > * { min-width: 0; }
+    .ui-cards td[data-label]::before { content: attr(data-label); flex-shrink: 0; padding-top: .1rem;
+      color: var(--color-mute); font-size: 12px; font-weight: 500; text-align: left; }
+    .ui-cards td:not([data-label]) { display: block; text-align: left; }
+    .ui-cards td:first-child:not([colspan]) { padding-bottom: .5rem !important; font-size: 14px; }
+    .ui-cards td[colspan] { display: block; text-align: center; }
+    .ui-cards td:empty { display: none; }
+  }
+}
+
+/* Trang bàn làm việc (BOM): vừa khít chiều cao cửa sổ, chỉ các khung bên trong tự cuộn. Màn hẹp cuộn bình thường. */
+@media (min-width: 861px) {
+  .app-fill { display: flex; flex-direction: column; height: 100dvh; }
+  .app-fill > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .app-fill > main > * { flex: 1; min-height: 0; }
+}
+
+/* In nhãn QR: khối .print-label gắn thẳng vào body, nằm ngoài màn hình (không dùng display: none vì chữ cần
+   đo được để tự co cho vừa thẻ); khi in chỉ còn khối này. */
+.print-label { position: fixed; top: 0; left: -10000px; }
+@media print {
+  body:has(> .print-label) { background: none; margin: 0; min-height: 0; }
+  body:has(> .print-label) > :not(.print-label) { display: none !important; }
+  body > .print-label { position: static; }
+}

@@ -1,0 +1,21 @@
+/* Biểu đồ Gantt ở trang theo dõi đơn hàng — tiếng Việt. */
+export const viGantt = {
+  'gantt.dayView': 'Day view',
+  'gantt.weekView': 'Week view',
+  'gantt.keyFocus': 'Key Focus',
+  'gantt.zoomIn': 'Phóng to',
+  'gantt.zoomOut': 'Thu nhỏ',
+  'gantt.details': 'Thông tin vật tư',
+  'gantt.month': 'Tháng {m}/{y}',
+  'gantt.contract': 'Hợp đồng',
+  'gantt.prepayment': 'Trả trước',
+  'gantt.finalPayment': 'Tất toán',
+  'gantt.comments': 'Xem bình luận',
+  'gantt.days': '{n} ngày',
+  'gantt.barTitle': 'Phát hợp đồng {from} · Dự kiến hoàn thành {to} · {n} ngày',
+  'gantt.dayDots': '{n} bình luận ngày {date}',
+  'gantt.dayTitle': 'Bình luận ngày {date} — {code}',
+  'gantt.replyTo': 'trả lời {name}',
+  'gantt.openAll': 'Mở toàn bộ bình luận',
+  'gantt.empty': 'Không có dòng nào',
+} as const;
