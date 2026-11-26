@@ -1,0 +1,415 @@
+// Schema CSDL của TRIHO Supply Chain. Quy ước: model PascalCase ánh xạ (@@map) tới bảng snake_case hiện có;
+// cột giữ nguyên snake_case để JSON trả về của API không đổi.
+// Những thứ Prisma không biểu diễn được (trigger, view inventory_balances, CHECK, cột sinh expected_date)
+// nằm trong SQL của migration — xem prisma/migrations/.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  admin
+  purchaser
+  warehouse
+
+  @@map("user_role")
+}
+
+enum PoStatus {
+  open
+  closed
+
+  @@map("po_status")
+}
+
+enum LineStatus {
+  pending
+  inquiry
+  prototyping
+  in_production
+  half_delivery
+  delivered
+
+  @@map("line_status")
+}
+
+enum TxnType {
+  inbound
+  outbound
+  adjustment
+
+  @@map("txn_type")
+}
+
+enum DocType {
+  inbound
+  outbound
+
+  @@map("doc_type")
+}
+
+// --- Hệ thống ---------------------------------------------------------------
+
+model User {
+  id            BigInt    @id @default(autoincrement())
+  full_name     String
+  username      String    @unique
+  password_hash String
+  role          UserRole
+  is_active     Boolean   @default(true)
+  last_login_at DateTime? @db.Timestamptz(6)
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+
+  attachments           Attachment[]
+  bomImages             BomImage[]
+  bomWorkspaces         BomWorkspace[]      @relation("WorkspaceEditor")
+  bomLocks              BomWorkspace[]      @relation("WorkspaceLocker")
+  comments              Comment[]
+  documents             Document[]
+  labelLogs             LabelPrintLog[]
+  notifications         Notification[]
+  assignmentsAsUser     PoAssignment[]        @relation("AssignmentUser")
+  assignmentsAsAssigner PoAssignment[]        @relation("AssignmentAssigner")
+  statusHistory         PoLineStatusHistory[]
+  purchaseOrders        PurchaseOrder[]
+  stockTransactions     StockTransaction[]
+  stocktakes            Stocktake[]
+
+  @@map("users")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
+
+model ImportJob {
+  id          BigInt    @id @default(autoincrement())
+  source      String?
+  status      String?
+  summary     Json?
+  started_at  DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+
+  @@map("import_jobs")
+}
+
+model Notification {
+  id         BigInt   @id @default(autoincrement())
+  user_id    BigInt
+  type       String
+  ref_entity String?
+  ref_id     BigInt?
+  body       String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, is_read], map: "notifications_user_idx")
+  @@map("notifications")
+}
+
+/// Phiên đăng nhập do connect-pg-simple quản lý (không truy vấn bằng Prisma).
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire], map: "session_expire_idx")
+  @@map("session")
+}
+
+// --- Danh mục ---------------------------------------------------------------
+
+model Material {
+  id          BigInt  @id @default(autoincrement())
+  code        String  @unique
+  name        String
+  spec        String?
+  material    String?
+  unit        String?
+  image_url   String?
+  /// Ngưỡng cảnh báo tồn thấp; null = chưa đặt.
+  min_qty     Decimal? @db.Decimal
+
+  labelLogs         LabelPrintLog[]
+  poLines           PoLine[]
+  stockTransactions StockTransaction[]
+  stocktakes        Stocktake[]
+
+  @@map("materials")
+}
+
+model Location {
+  id        BigInt  @id @default(autoincrement())
+  code      String  @unique
+  note      String?
+  is_active Boolean @default(true)
+
+  stockTransactions StockTransaction[]
+  stocktakes        Stocktake[]
+
+  @@map("locations")
+}
+
+// --- PO, BOM, mua hàng --------------------------------------------------------
+
+model PurchaseOrder {
+  id         BigInt   @id @default(autoincrement())
+  po_number  String   @unique
+  customer   String?
+  status     PoStatus @default(open)
+  note       String?
+  created_by BigInt?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  creator     User?          @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignments PoAssignment[]
+  bomImages   BomImage[]
+  workspace   BomWorkspace?
+  lines       PoLine[]
+
+  @@map("purchase_orders")
+}
+
+/// Giao PO cho người mua hàng.
+model PoAssignment {
+  po_id       BigInt
+  user_id     BigInt
+  assigned_by BigInt?
+  assigned_at DateTime @default(now()) @db.Timestamptz(6)
+
+  po       PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user     User          @relation("AssignmentUser", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assigner User?         @relation("AssignmentAssigner", fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([po_id, user_id])
+  @@index([user_id], map: "po_assignments_user_idx")
+  @@map("po_assignments")
+}
+
+model PoLine {
+  id                 BigInt     @id @default(autoincrement())
+  po_id              BigInt
+  line_no            Int
+  line_code          String
+  /// Danh mục của BOM thuộc PO này: khóa không phụ thuộc ngôn ngữ và tên {"vi": …, "zh": …}.
+  category_key       String?
+  category_names     Json?
+  /// Dấu trên BOM đã sinh ra dòng này (id trong bom_workspaces.state.items).
+  bom_item_id        String?
+  material_id        BigInt
+  supplier_name      String?
+  purchase_qty       Decimal    @default(0) @db.Decimal
+  contract_qty       Decimal    @default(0) @db.Decimal
+  unit_price         Decimal    @default(0) @db.Decimal(14, 4)
+  contract_date      DateTime?  @db.Date
+  lead_time_days     Int?
+  /// Cột sinh tự động trong CSDL: contract_date + lead_time_days (chỉ đọc).
+  expected_date      DateTime?  @default(dbgenerated("(contract_date + lead_time_days)")) @db.Date
+  status             LineStatus @default(pending)
+  is_key_focus       Boolean    @default(false)
+  contract_done      Boolean    @default(false)
+  prepayment_done    Boolean    @default(false)
+  final_payment_done Boolean    @default(false)
+
+  po                PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  material          Material              @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  comments          Comment[]
+  statusHistory     PoLineStatusHistory[]
+  stockTransactions StockTransaction[]
+
+  @@unique([po_id, line_code])
+  @@unique([po_id, line_no])
+  @@unique([po_id, bom_item_id])
+  @@index([expected_date], map: "po_lines_expected_idx")
+  @@index([material_id], map: "po_lines_material_idx")
+  @@index([po_id, status], map: "po_lines_po_status_idx")
+  @@map("po_lines")
+}
+
+model PoLineStatusHistory {
+  id          BigInt      @id @default(autoincrement())
+  po_line_id  BigInt
+  from_status LineStatus?
+  to_status   LineStatus
+  user_id     BigInt?
+  at          DateTime    @default(now()) @db.Timestamptz(6)
+
+  poLine PoLine @relation(fields: [po_line_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user   User?  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("po_line_status_history")
+}
+
+model BomImage {
+  id          BigInt   @id @default(autoincrement())
+  po_id       BigInt
+  file_url    String
+  name        String?
+  uploaded_by BigInt?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  po       PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  uploader User?         @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("bom_images")
+}
+
+/// Bàn làm việc BOM Coordinator: toàn bộ trạng thái của một PO ở dạng JSON.
+/// Bản lưu sau ghi đè bản trước.
+model BomWorkspace {
+  po_id      BigInt   @id
+  state      Json     @default("{}")
+  updated_by BigInt?
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// Đã sinh dòng vật tư → khóa vĩnh viễn, không sửa BOM được nữa.
+  locked_at  DateTime? @db.Timestamptz(6)
+  locked_by  BigInt?
+
+  po     PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User?         @relation("WorkspaceEditor", fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  locker User?         @relation("WorkspaceLocker", fields: [locked_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("bom_workspaces")
+}
+
+/// Bình luận có trả lời. Cha phải cùng dòng vật tư; chỉ hai cấp (trigger trong CSDL).
+model Comment {
+  id         BigInt   @id @default(autoincrement())
+  po_line_id BigInt
+  user_id    BigInt
+  parent_id  BigInt?
+  body       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  poLine  PoLine    @relation(fields: [po_line_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user    User      @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  parent  Comment?  @relation("CommentReplies", fields: [parent_id, po_line_id], references: [id, po_line_id], map: "fk_comments_parent", onDelete: NoAction, onUpdate: NoAction)
+  replies Comment[] @relation("CommentReplies")
+
+  @@unique([id, po_line_id], map: "uq_comments_id_line")
+  @@index([po_line_id, created_at], map: "comments_line_idx")
+  @@index([parent_id], map: "comments_parent_idx")
+  @@map("comments")
+}
+
+model Attachment {
+  id          BigInt   @id @default(autoincrement())
+  entity      String
+  entity_id   BigInt
+  file_url    String
+  file_name   String?
+  uploaded_by BigInt?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  uploader User? @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("attachments")
+}
+
+// --- Kho ----------------------------------------------------------------------
+
+/// Sổ cái chỉ thêm (trigger chặn UPDATE/DELETE; CHECK về dấu của qty_delta nằm trong migration).
+model StockTransaction {
+  id          BigInt   @id @default(autoincrement())
+  material_id BigInt
+  location_id BigInt
+  po_line_id  BigInt?
+  type        TxnType
+  qty_delta   Decimal  @db.Decimal
+  note        String?
+  /// Vị trí cụ thể (hàng, kệ…); tồn được đếm riêng theo từng chỗ. null = chưa ghi.
+  position    String?
+  user_id     BigInt
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  material      Material       @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  location      Location       @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  poLine        PoLine?        @relation(fields: [po_line_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user          User           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  documentLines DocumentLine[]
+  stocktakes    Stocktake[]
+
+  @@index([material_id, created_at], map: "stock_txn_material_idx")
+  @@index([po_line_id], map: "stock_txn_po_line_idx")
+  @@map("stock_transactions")
+}
+
+model Stocktake {
+  id             BigInt   @id @default(autoincrement())
+  material_id    BigInt
+  location_id    BigInt
+  position       String?
+  counted_qty    Decimal  @db.Decimal
+  system_qty     Decimal  @db.Decimal
+  diff           Decimal  @db.Decimal
+  transaction_id BigInt?
+  user_id        BigInt
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  material    Material          @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  location    Location          @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transaction StockTransaction? @relation(fields: [transaction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user        User              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("stocktakes")
+}
+
+model LabelPrintLog {
+  id          BigInt   @id @default(autoincrement())
+  material_id BigInt
+  paper_size  String
+  user_id     BigInt
+  printed_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  material Material @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user     User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("label_print_log")
+}
+
+// --- Chứng từ -----------------------------------------------------------------
+
+model Document {
+  id           BigInt   @id @default(autoincrement())
+  doc_no       String   @unique
+  doc_type     DocType
+  doc_date     DateTime @db.Date
+  partner_name String?
+  operator_id  BigInt
+  notes        String?
+  pdf_url      String?
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  operator User           @relation(fields: [operator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lines    DocumentLine[]
+
+  @@map("documents")
+}
+
+model DocumentLine {
+  id                   BigInt  @id @default(autoincrement())
+  document_id          BigInt
+  stock_transaction_id BigInt?
+  line_no              Int
+  product_name         String
+  material_code        String?
+  qty_per_box          Decimal @db.Decimal
+  boxes                Int     @default(1)
+  image_url            String?
+
+  document    Document          @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  transaction StockTransaction? @relation(fields: [stock_transaction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([document_id], map: "document_lines_doc_idx")
+  @@map("document_lines")
+}
