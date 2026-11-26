@@ -1,0 +1,17 @@
+# Phụ thuộc và build
+node_modules/
+dist/
+backend/src/generated/
+
+# Cấu hình bí mật (chỉ commit file .env.example)
+.env
+.env.*
+!.env.example
+
+# Dữ liệu cục bộ, không commit
+.pgdata/
+backend/uploads/
+
+# Công cụ sinh tự động (máy cá nhân)
+.code-review-graph/
+.mcp.json
