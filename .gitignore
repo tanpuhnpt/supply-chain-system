@@ -15,3 +15,6 @@ backend/uploads/
 # Công cụ sinh tự động (máy cá nhân)
 .code-review-graph/
 .mcp.json
+
+# Skill bên thứ ba, cài lại theo skills-lock.json
+.claude/skills/design-taste-frontend/
