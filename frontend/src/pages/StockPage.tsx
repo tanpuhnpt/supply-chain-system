@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { get, getPage, post, fmtDate, openPdf, errorText, toggleItem, STATUS_LABEL } from '../api';
 import type { Balance, Doc, LineStatus, Location, Material, MaterialDetail, MaterialLine, ReceivableLine, StockStats, StockTransaction } from '../types';
@@ -393,13 +393,14 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
   const pickedType = rows.find((t) => t.id === picked[0])?.type;
   const canPick = (t: StockTransaction) => !pickedType || t.type === pickedType;
   return (
-    <TableCard cards footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
-      <div className="flex flex-wrap gap-1.5">
+    <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+      {/* Điện thoại: ô tìm và nút in ở hàng trên, các mốc thời gian xuống hàng dưới */}
+      <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
         {RANGES.map(([k, l]) => <button key={k} className={chipClass(range === k)} aria-pressed={range === k} onClick={() => setRange(k)}>{tx(l)}</button>)}
       </div>
-      <SearchInput className="w-56 max-sm:w-full" placeholder={tx('Tìm…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã, tên, vị trí cụ thể, ghi chú…')} value={search} onChange={(e) => setSearch(e.target.value)} />
       <button
-        className="ml-auto max-sm:ml-0 max-sm:w-full"
+        className="ml-auto"
         disabled={!pickedType || pickedType === 'adjustment'}
         onClick={() => { if (pickedType && pickedType !== 'adjustment') onDocument({ docType: pickedType, ids: picked }); }}
       >
@@ -481,6 +482,13 @@ export default function StockPage() {
     if (material) void fetchMaterial({ id: material.id }).then((m) => setMaterial((cur) => (cur?.id === m.id ? m : cur))).catch(fail);
   }, [version]);
 
+  /* Khi khung vật tư nằm trên nội dung (điện thoại, máy tính bảng dọc), mở từ dòng phía dưới thì cuộn tới nó.
+     Khung đang trong tầm nhìn (cột bên phải) thì không cuộn. */
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (material) panelRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [material?.id]);
+
   /* In nhãn QR và lập phiếu PDF, mở được từ nhiều nơi trong trang. */
   const [labelFor, setLabelFor] = useState<MaterialDetail | null>(null);
   const openLabel = (id: number) => { setError(''); void fetchMaterial({ id }).then(setLabelFor).catch(fail); };
@@ -495,12 +503,12 @@ export default function StockPage() {
       {/* Không có tiêu đề trang (giống các trang khác): menu đang chọn cho biết đang ở Kho. Thẻ chức năng và ô mở vật tư chung một hàng. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Tabs className="" tabs={tabs} value={tab} onChange={(t) => { setPreset((p) => ({ ...p, search: '' })); setTab(t); }} />
-        <div className="ml-auto max-sm:w-full"><MaterialFinder open={openMaterial} /></div>
+        <div className="ml-auto phone:order-first phone:w-full"><MaterialFinder open={openMaterial} /></div>
       </div>
       <ErrorMsg error={error} />
       <OkMsg>{doc && <>{tx('Đã tạo phiếu {no}.', { no: doc.doc_no })} <button className={textButtonClass + ' font-semibold underline'} onClick={() => viewPdf(doc.id)}>{tx('Xem PDF')}</button></>}</OkMsg>
       {/* Khung vật tư nằm bên phải trên màn hình rộng, phía trên nội dung trên màn hình hẹp */}
-      <div className={material ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}>
+      <div className={material ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,24vw,22rem)]' : ''}>
         <div className="min-w-0">
           {material && tab !== 'balances' && tab !== 'materials' && <p className="mb-2 text-xs text-mute">{tx('Đang lọc theo vật tư {code}. Đóng khung vật tư để xem tất cả.', { code: material.code })}</p>}
           {/* Các khối này là anh em nên key phải khác nhau (version và id vật tư đều là số) */}
@@ -509,12 +517,16 @@ export default function StockPage() {
           {tab === 'outbound' && <Outbound key={`outbound-${scope}`} {...formProps} />}
           {tab === 'history' && <History key={`history-${version}-${scope}`} material={material} onDocument={setDocSource} />}
           {tab === 'materials' && (
-            <CatalogTable name="materials" cols={MATERIAL_COLS} info={MATERIAL_INFO} refresh={version} canWrite={user.role === 'admin' || user.role === 'purchaser'} onOpen={(id) => openMaterial({ id })} />
+            <CatalogTable
+              name="materials" cols={MATERIAL_COLS} info={MATERIAL_INFO} refresh={version} canWrite={user.role === 'admin' || user.role === 'purchaser'}
+              searchPlaceholder={msg('Tìm theo mã hoặc tên vật tư…')} addDialog={{ title: msg('Thêm vật tư'), required: ['code', 'name'] }}
+              onOpen={(id) => openMaterial({ id })}
+            />
           )}
           {tab === 'stocktake' && <Stocktake key={`stocktake-${scope}`} locations={locations} material={material} onDone={bump} />}
         </div>
         {material && (
-          <aside className="order-first min-w-0 xl:sticky xl:top-18 xl:order-none">
+          <aside ref={panelRef} className="order-first min-w-0 scroll-mt-16 lg:sticky lg:top-18 lg:order-none">
             <MaterialPanel
               material={material} isAdmin={user.role === 'admin'} onSaved={bump} onClose={() => setMaterial(null)}
               onAction={setTab} onLabel={() => setLabelFor(material)}

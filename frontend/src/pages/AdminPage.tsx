@@ -129,7 +129,12 @@ function Users() {
 const LOCATION_COLS = [['code', msg('Mã')], ['note', msg('Ghi chú')]] as const;
 
 function Locations() {
-  return <CatalogTable name="locations" cols={LOCATION_COLS} required="code" canWrite canDeactivate />;
+  return (
+    <CatalogTable
+      name="locations" cols={LOCATION_COLS} required="code" canWrite canDeactivate
+      searchPlaceholder={msg('Tìm theo mã vị trí kho…')} addDialog={{ title: msg('Thêm vị trí kho'), required: ['code'] }}
+    />
+  );
 }
 
 const TABS = [['users', msg('Người dùng')], ['locations', msg('Vị trí kho')]] as const;
