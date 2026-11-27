@@ -1,7 +1,7 @@
 /* Menu người dùng trên thanh đầu trang: thông tin, đổi mật khẩu, đăng xuất. */
 import { useState, type FormEvent } from 'react';
 import { post, ROLE_LABEL } from './api';
-import { msg, useI18n, type UiText } from './i18n';
+import { LanguageSwitcher, msg, useI18n, type UiText } from './i18n';
 import { Icon } from './icons';
 import { Avatar, ErrorMsg, Field, Modal, ModalFooter, OkMsg, useAction, useDismiss } from './ui';
 import type { User } from './types';
@@ -50,7 +50,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 }
 
 export default function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
-  const { tx } = useI18n();
+  const { t, tx } = useI18n();
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
@@ -62,7 +62,7 @@ export default function UserMenu({ user, onLogout }: { user: User; onLogout: () 
         aria-haspopup="true" aria-expanded={open} aria-label={tx('Tài khoản {name}', { name: user.username })} onClick={() => setOpen(!open)}
       >
         <Avatar name={user.full_name} />
-        <span className="max-w-40 truncate max-sm:hidden">{user.username}</span>
+        <span className="max-w-40 truncate max-lg:hidden">{user.username}</span>
         <Icon name="down" size={14} className="text-mute" />
       </button>
       {open && (
@@ -70,6 +70,10 @@ export default function UserMenu({ user, onLogout }: { user: User; onLogout: () 
           <div className="mb-1 border-b border-line px-2.5 pt-1.5 pb-2.5">
             <div className="font-semibold break-words">{user.full_name}</div>
             <div className="text-xs text-mute">{tx(ROLE_LABEL[user.role])}</div>
+          </div>
+          {/* Điện thoại: chọn ngôn ngữ ở đây vì thanh đầu trang không đủ chỗ */}
+          <div className="mb-1 hidden items-center justify-between gap-2 border-b border-line px-2.5 pb-2 text-[13px] phone:flex">
+            <span>{t('common.language')}</span><LanguageSwitcher />
           </div>
           <button className={itemClass} onClick={() => { setOpen(false); setChanging(true); }}><Icon name="key" />{tx('Đổi mật khẩu')}</button>
           <button className={itemClass} onClick={onLogout}><Icon name="logout" />{tx('Đăng xuất')}</button>

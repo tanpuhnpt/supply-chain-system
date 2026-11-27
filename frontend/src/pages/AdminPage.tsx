@@ -73,10 +73,10 @@ function Users() {
   return (
     <div>
       <ErrorMsg error={error} />
-      <TableCard cards toolbar={<>
+      <TableCard toolbar={<>
         <h2>{tx('Người dùng')}</h2>
         <span className="text-xs text-mute">{tx('{a} đang hoạt động / {b} tài khoản', { a: users.filter((u) => u.is_active).length, b: users.length })}</span>
-        <button className="ml-auto max-sm:ml-0 max-sm:w-full" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Thêm người dùng')}</button>
+        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Thêm người dùng')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Họ tên')}</th><th>{tx('Tài khoản')}</th><th>{tx('Vai trò')}</th><th>{tx('Trạng thái')}</th><th>{tx('Đăng nhập gần nhất')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
@@ -129,7 +129,12 @@ function Users() {
 const LOCATION_COLS = [['code', msg('Mã')], ['note', msg('Ghi chú')]] as const;
 
 function Locations() {
-  return <CatalogTable name="locations" cols={LOCATION_COLS} required="code" canWrite canDeactivate />;
+  return (
+    <CatalogTable
+      name="locations" cols={LOCATION_COLS} required="code" canWrite canDeactivate
+      searchPlaceholder={msg('Tìm theo mã vị trí kho…')} addDialog={{ title: msg('Thêm vị trí kho'), required: ['code'] }}
+    />
+  );
 }
 
 const TABS = [['users', msg('Người dùng')], ['locations', msg('Vị trí kho')]] as const;

@@ -26,7 +26,7 @@ export default function PoBom() {
 
   return (
     <div className="flex h-full flex-col">
-      <BomWorkbench key={po.id} poId={po.id} back={<BackLink to={`/pos/${po.id}`} label={tx('Quay về PO')} className="size-8! border-transparent shadow-none max-[860px]:size-11!" />} />
+      <BomWorkbench key={po.id} poId={po.id} back={<BackLink to={`/pos/${po.id}`} label={tx('Quay về PO')} className="size-8! border-transparent shadow-none touch:size-11!" />} />
     </div>
   );
 }

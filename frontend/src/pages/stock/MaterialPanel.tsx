@@ -4,7 +4,7 @@ import { get, put } from '../../api';
 import type { Material, MaterialDetail } from '../../types';
 import { useI18n } from '../../i18n';
 import { Icon } from '../../icons';
-import { Badge, ErrorMsg, Num, SearchInput, iconButtonClass, panelClass, secondaryButtonClass, useAction, useDismiss } from '../../ui';
+import { Badge, ErrorMsg, Num, SearchInput, iconButtonClass, linkButtonClass, panelClass, secondaryButtonClass, useAction, useDismiss } from '../../ui';
 
 // Thư viện đọc mã QR chỉ tải khi bấm "Quét QR"
 const QrScanner = lazy(() => import('./QrScanner'));
@@ -27,7 +27,7 @@ export function MaterialFinder({ open }: { open: (by: { id: number } | { code: s
   const ref = useDismiss(results.length > 0, () => setResults([]));
 
   return (
-    <div ref={ref} className="relative w-110 max-w-full max-sm:w-full">
+    <div ref={ref} className="relative w-110 max-w-full phone:w-full">
       <div className="flex gap-2">
         <SearchInput
           className="flex-1" placeholder={tx('Mở vật tư theo mã hoặc tên…')} value={text} onChange={(e) => setText(e.target.value)}
@@ -81,6 +81,10 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
 }) {
   const { tx } = useI18n();
   const specs = [material.spec, material.material].filter(Boolean).join(' · ');
+  /* Điện thoại: mặc định chỉ hiện tổng tồn và thao tác để khung không đẩy nội dung xuống quá xa. */
+  const [details, setDetails] = useState(false);
+  useEffect(() => { setDetails(false); }, [material.id]);
+  const more = details ? '' : ' phone:hidden';
   return (
     <div className={panelClass + ' ' + (material.is_low ? 'border-danger/40!' : '')} data-material={material.code}>
       <div className="flex items-start justify-between gap-2 border-b border-line py-3 pr-2 pl-4">
@@ -92,7 +96,7 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
         <button className={iconButtonClass} aria-label={tx('Đóng vật tư')} onClick={onClose}><Icon name="close" size={18} /></button>
       </div>
       <div className="flex flex-col gap-3 p-4">
-        {material.image_url && <img src={material.image_url} alt={material.name} className="max-h-44 w-full rounded-xl border border-line object-contain" />}
+        {material.image_url && <img src={material.image_url} alt={material.name} className={'max-h-44 w-full rounded-xl border border-line object-contain' + more} />}
         <div className={'rounded-xl px-3.5 py-3 ' + (material.is_low ? 'bg-danger-soft' : 'bg-brand-soft')}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span>{tx('Tổng tồn:')} <strong className="text-2xl tabular-nums">{material.total_qty}</strong> {material.unit}</span>
@@ -103,7 +107,7 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
           </div>
         </div>
         {material.balances.length > 0 && (
-          <ul className="divide-y divide-line rounded-xl border border-line text-[13px]">
+          <ul className={'divide-y divide-line rounded-xl border border-line text-[13px]' + more}>
             {material.balances.map((b) => (
               <li key={`${b.location_id}-${b.position}`} className="flex justify-between gap-3 px-3 py-2">
                 <span className="min-w-0 break-words">{b.location_code}{b.position && ` · ${b.position}`}</span>
@@ -112,14 +116,17 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
             ))}
           </ul>
         )}
-        <Threshold material={material} editable={isAdmin} onSaved={onSaved} />
-        <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
+        <div className={more.trim()}><Threshold material={material} editable={isAdmin} onSaved={onSaved} /></div>
+        <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 phone:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
           <button onClick={() => onAction('inbound')}><Icon name="download" />{tx('Nhập kho')}</button>
           <button onClick={() => onAction('outbound')}><Icon name="truck" />{tx('Xuất kho')}</button>
           {isAdmin && <button className={secondaryButtonClass} onClick={() => onAction('stocktake')}><Icon name="check" />{tx('Kiểm kê')}</button>}
           <button className={secondaryButtonClass} onClick={() => onAction('history')}><Icon name="clock" />{tx('Lịch sử')}</button>
-          <button className={secondaryButtonClass + ' col-span-2'} onClick={onLabel}><Icon name="printer" />{tx('In nhãn QR')}</button>
+          <button className={secondaryButtonClass + ' col-span-2 phone:col-span-1'} onClick={onLabel}><Icon name="printer" />{tx('In nhãn QR')}</button>
         </div>
+        <button type="button" className={linkButtonClass + ' hidden phone:inline-flex'} aria-expanded={details} onClick={() => setDetails(!details)}>
+          <Icon name="down" className={details ? 'rotate-180' : ''} />{details ? tx('Ẩn chi tiết') : tx('Xem tồn từng vị trí và chi tiết')}
+        </button>
       </div>
     </div>
   );

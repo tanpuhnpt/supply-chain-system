@@ -106,6 +106,17 @@ Nothing is shared between the workspaces:
 | API response shapes | `types.ts` |
 | notification sentences in `notify()` calls; `NOTIFICATION_GROUPS` in `routes/misc.ts` | patterns and groups in `notifications.ts` |
 
+### Layout sizes
+
+There are two device classes: phones, and everything else (portrait and landscape tablets, laptops). `styles.css` defines the variants:
+
+- `phone:` (narrower than 640px, or a short touch screen, so landscape phones count): the phone design. Unprefixed classes are the design for all other devices.
+- `touch:` (coarse pointer, or phone width): tap-target sizes only.
+
+Plain CSS repeats the two media queries literally (`styles.css`, `pages/bom/bom.css`); change them together. Do not add a third design. A few `max-md:` / `lg:` / `max-lg:` classes and one BOM query only make the non-phone design fit portrait tablets; otherwise use `flex-wrap` or `auto-fit` grids.
+
+On phones the section menu is a bar fixed to the bottom, the language switcher sits in the user menu, modals are bottom sheets, stat cards sit three to a row, and `TableCard` rows become cards, so every cell except the first and the actions needs `data-label`. Elsewhere a table wider than its card scrolls sideways with the first column pinned.
+
 ### Translations
 
 `frontend/src/i18n/` provides `vi` and `zh`; a missing `zh` translation is a type error. The BOM workbench and Gantt chart use message keys (`locales/{vi,zh}/bom.ts`, `gantt.ts`, read with `t`). Every other screen writes the Vietnamese text in place and wraps it in `tx('…')` (inside components, from `useI18n`) or `msg('…')` (constants outside components, shown later through `tx`); `locales/zh/ui.ts` maps each Vietnamese sentence to Chinese, so a new or changed sentence needs a line there. Error messages come from the backend and stay Vietnamese. Notifications are stored as Vietnamese sentences; `notifications.ts` parses them back into parameters and shows them through `tx`, so a changed sentence needs its pattern updated (unmatched ones show as stored). Data that users name in both languages uses `LocalizedName`.

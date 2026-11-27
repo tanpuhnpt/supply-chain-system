@@ -27,12 +27,12 @@ export default function DocumentsPage() {
     <div>
       <ErrorMsg error={error || list.error} />
       <OkMsg>{created && tx('Đã tạo phiếu {no}', { no: created })}</OkMsg>
-      <TableCard cards footer={<MoreRows count={docs.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
-        <SearchInput className="w-80 max-sm:w-full" placeholder={tx('Tìm số phiếu, đối tác, vật tư…')} value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="flex flex-wrap gap-1.5">
+      <TableCard footer={<MoreRows count={docs.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+        <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm số phiếu, đối tác, vật tư…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
           {FILTERS.map(([k, label]) => <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>{tx(label)}</button>)}
         </div>
-        <button className="ml-auto max-sm:w-full" onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo phiếu')}</button>
+        <button className="ml-auto" onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo phiếu')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Số phiếu')}</th><th>{tx('Loại')}</th><th>{tx('Ngày')}</th><th>{tx('Đối tác')}</th><th>{tx('Người thao tác')}</th><th className="text-right!">{tx('Dòng')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>

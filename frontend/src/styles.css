@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* Hệ thống phục vụ hai loại thiết bị: điện thoại, và mọi thiết bị còn lại (máy tính bảng dọc, ngang, laptop).
+   `phone:` là điện thoại: hẹp dưới 640px, hoặc màn cảm ứng thấp (điện thoại xoay ngang). Kiểu không có tiền tố dành cho
+   thiết bị còn lại. `touch:` là màn cảm ứng hoặc hẹp như điện thoại: chỉ dùng cho kích thước vùng bấm.
+   Hai điều kiện này còn được chép nguyên văn trong file này và pages/bom/bom.css; đổi thì đổi đủ mọi nơi. */
+@custom-variant touch {
+  @media (width < 40rem), (pointer: coarse) { @slot; }
+}
+@custom-variant phone {
+  @media (width < 40rem), (pointer: coarse) and (height < 32rem) { @slot; }
+}
+
 /* Màu/thông số riêng của TRIHO — dùng như tiện ích Tailwind: bg-brand, text-ink, border-line… */
 @theme {
   --font-sans: 'Noto Sans Variable', 'Noto Sans SC Variable', system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
@@ -43,11 +54,10 @@
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
 
   table { @apply w-full border-collapse text-[13px]; }
-  th, td { @apply border-b border-line px-3 text-left; }
+  th, td { @apply border-b border-line text-left; padding-inline: clamp(.5rem, .9vw, .75rem); }
   th { @apply bg-soft/70 py-2.5 text-xs font-semibold whitespace-nowrap text-mute; }
   td { @apply py-2.5 align-middle; }
   th:first-child, td:first-child { @apply pl-4; }
-  @media (max-width: 1279px) { th, td { padding-inline: .5rem; } }
   tbody tr { @apply transition-colors hover:bg-brand-soft/35; }
   tbody tr:last-child > td { @apply border-b-0; }
   /* Dòng bấm được (xem rowClick trong ui.tsx) */
@@ -62,9 +72,10 @@
 
   button { @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand px-4 py-1.5 font-medium text-white transition-[background-color,border-color,color,box-shadow,transform] duration-150 hover:bg-brand-strong active:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50; }
 
-  /* Màn hình hẹp: đích bấm đủ lớn cho ngón tay */
-  @media (max-width: 640px) {
+  /* Cảm ứng (như `touch:`): đích bấm đủ lớn cho ngón tay; ô nhập chữ 16px để điện thoại không tự phóng to khi chạm vào */
+  @media (width < 40rem), (pointer: coarse) {
     button, input, select { min-height: 44px; }
+    input, select, textarea { font-size: 16px; }
     input[type='checkbox'], input[type='color'] { min-height: 0; }
   }
 
@@ -74,24 +85,22 @@
 }
 
 @layer components {
-  /* Bảng rộng cuộn ngang trong thẻ; trên điện thoại cột đầu đứng yên để không mất tên dòng */
+  /* Bảng rộng hơn khung (máy tính bảng dọc) thì cuộn ngang trong thẻ, cột đầu đứng yên để không mất tên dòng. */
   /* relative: chữ ẩn cho trình đọc màn hình (sr-only, position absolute) phải nằm trong khung cuộn */
   .ui-scroll { position: relative; isolation: isolate; overflow-x: auto; }
-  @media (max-width: 640px) {
-    .ui-scroll table { min-width: max-content; }
-    .ui-scroll td { max-width: 15rem; }
-    .ui-scroll.ui-pin tbody tr { background-color: #fff; }
-    .ui-scroll.ui-pin :is(th, td):first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--color-line); }
-    .ui-scroll.ui-pin td:first-child:not([colspan]) { background-color: inherit; }
-    .ui-scroll.ui-pin th:first-child { background-color: var(--color-soft); }
-
-    /* Bảng dạng thẻ (TableCard cards): mỗi dòng một thẻ, mỗi ô một hàng "tên cột — giá trị".
-       Ô đầu là tiêu đề thẻ; ô có data-label hiện tên cột bên trái; ô không có data-label chiếm cả hàng. */
-    .ui-cards table { min-width: 0; }
+  .ui-scroll tbody tr { background-color: #fff; }
+  .ui-scroll tbody tr:hover { background-color: #f2fbf9; }
+  .ui-scroll :is(th, td):first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--color-line); }
+  .ui-scroll td:first-child:not([colspan]) { background-color: inherit; }
+  .ui-scroll th:first-child { background-color: var(--color-soft); }
+  @media (width < 40rem), (pointer: coarse) and (height < 32rem) {
+    /* Điện thoại: bảng thành danh sách thẻ, mỗi dòng một thẻ, mỗi ô một hàng "tên cột — giá trị" (điện thoại xoay
+       ngang thì hai cột thẻ). Ô đầu là tiêu đề thẻ; ô có data-label hiện tên cột bên trái; ô không có data-label chiếm cả hàng. */
+    .ui-cards td:first-child:not([colspan]) { position: static; box-shadow: none; }
     .ui-cards thead { display: none; }
-    .ui-cards table, .ui-cards tbody, .ui-cards tr { display: block; width: 100%; }
-    .ui-cards tbody tr { padding: .75rem 1rem; border-bottom: 1px solid var(--color-line); }
-    .ui-cards tbody tr:last-child { border-bottom: 0; }
+    .ui-cards table, .ui-cards tr { display: block; width: 100%; min-width: 0; }
+    .ui-cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .625rem; padding: .625rem; }
+    .ui-cards tbody tr { padding: .625rem .875rem; border: 1px solid var(--color-line); border-radius: .875rem; }
     .ui-cards td { display: flex; max-width: none; align-items: flex-start; justify-content: space-between; gap: .75rem;
       border: 0; padding: .3rem 0 !important; text-align: right; }
     .ui-cards td > * { min-width: 0; }
@@ -99,16 +108,21 @@
       color: var(--color-mute); font-size: 12px; font-weight: 500; text-align: left; }
     .ui-cards td:not([data-label]) { display: block; text-align: left; }
     .ui-cards td:first-child:not([colspan]) { padding-bottom: .5rem !important; font-size: 14px; }
+    /* Ô thao tác cuối thẻ: tách bằng đường kẻ */
+    .ui-cards td:last-child:not([data-label], [colspan]) { margin-top: .25rem; border-top: 1px solid var(--color-line); padding-top: .5rem !important; }
+    .ui-cards tbody tr:has(> td[colspan]) { grid-column: 1 / -1; border: 0; }
     .ui-cards td[colspan] { display: block; text-align: center; }
     .ui-cards td:empty { display: none; }
   }
 }
 
-/* Trang bàn làm việc (BOM): vừa khít chiều cao cửa sổ, chỉ các khung bên trong tự cuộn. Màn hẹp cuộn bình thường. */
-@media (min-width: 861px) {
-  .app-fill { display: flex; flex-direction: column; height: 100dvh; }
-  .app-fill > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .app-fill > main > * { flex: 1; min-height: 0; }
+/* Trang bàn làm việc (BOM): vừa khít chiều cao cửa sổ, chỉ các khung bên trong tự cuộn. Điện thoại cuộn bình thường. */
+.app-fill { display: flex; flex-direction: column; height: 100dvh; }
+.app-fill > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.app-fill > main > * { flex: 1; min-height: 0; }
+@media (width < 40rem), (pointer: coarse) and (height < 32rem) {
+  .app-fill { display: block; height: auto; }
+  .app-fill > main { display: block; }
 }
 
 /* In nhãn QR: khối .print-label gắn thẳng vào body, nằm ngoài màn hình (không dùng display: none vì chữ cần
