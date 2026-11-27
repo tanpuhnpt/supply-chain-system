@@ -229,21 +229,6 @@ const lineShape = z.object({
   is_key_focus: z.boolean(), contract_done: z.boolean(), prepayment_done: z.boolean(), final_payment_done: z.boolean(),
 });
 
-/** Các bước thanh toán của một dòng, theo thứ tự. */
-const PAYMENT_STEPS = ['contract_done', 'prepayment_done', 'final_payment_done'] as const;
-type PaymentFlags = Record<(typeof PAYMENT_STEPS)[number], boolean>;
-
-/** Bước thanh toán chỉ đi tới và lần lượt: không bỏ tick bước đã xong, không tick một bước khi bước trước chưa xong.
-    Gửi lại đúng giá trị đang có thì bỏ qua (biểu mẫu cũ vẫn gửi đủ ba cờ). */
-function assertPaymentSteps(cur: PaymentFlags, b: Partial<PaymentFlags>) {
-  const next = { ...cur, ...b };
-  PAYMENT_STEPS.forEach((k, i) => {
-    if (b[k] === undefined || b[k] === cur[k]) return;
-    if (!b[k]) throw bad('Bước thanh toán đã xác nhận thì không hoàn tác được');
-    if (i > 0 && !next[PAYMENT_STEPS[i - 1]]) throw bad('Phải xong bước thanh toán trước đó');
-  });
-}
-
 /** Chuỗi "YYYY-MM-DD" → Date (UTC) cho cột `date`. */
 const toDate = (v: string | null | undefined) => (v ? new Date(v) : null);
 
@@ -303,7 +288,6 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
   const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
   if (b.status && ['half_delivery', 'delivered'].includes(cur.status))
     throw bad('Dòng đã có hàng nhận, trạng thái do hệ thống quản lý');
-  assertPaymentSteps(cur, b);
   if (Object.keys(material).length) {
     if (!cur.bom_item_id) throw bad('Chỉ sửa được thông tin vật tư của dòng sinh từ BOM');
     const m = await db.material.update({ where: { id: cur.material_id }, data: material, select: { name: true, spec: true, material: true } });

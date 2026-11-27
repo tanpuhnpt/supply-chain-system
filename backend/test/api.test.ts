@@ -444,23 +444,24 @@ test('ngày hợp đồng: nhận YYYY-MM-DD, từ chối định dạng khác',
   assert.equal((await api('PATCH', `/lines/${line.id}`, b1, { contract_date: '15/01/2026' })).status, 400);
 });
 
-test('thanh toán: đi lần lượt từng bước, không hoàn tác', async () => {
+test('thanh toán: tick hoặc bỏ tick từng bước tùy ý, không theo thứ tự', async () => {
   const b1 = await login('buyer1', 'buyer123');
   const po = (await api('GET', '/pos', b1)).data[0];
   const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data
     .find((l: Row) => !l.contract_done && !l.prepayment_done && !l.final_payment_done);
   assert.ok(line, 'cần một dòng chưa có bước thanh toán nào');
   const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
-  assert.equal((await set({ prepayment_done: true })).status, 400); // nhảy bước
-  assert.equal((await set({ final_payment_done: true })).status, 400);
-  assert.equal((await set({ contract_done: true })).status, 200);
-  assert.equal((await set({ contract_done: false })).status, 400); // hoàn tác
-  assert.equal((await set({ contract_done: true, prepayment_done: true })).status, 200); // gửi lại giá trị cũ thì bỏ qua
-  assert.equal((await set({ final_payment_done: true })).status, 200);
-  const r = await set({ prepayment_done: false, final_payment_done: false });
-  assert.equal(r.status, 400);
-  const after = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.id === line.id);
-  assert.deepEqual([after.contract_done, after.prepayment_done, after.final_payment_done], [true, true, true]);
+  const flags = async () => {
+    const l = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((x: Row) => x.id === line.id);
+    return [l.contract_done, l.prepayment_done, l.final_payment_done];
+  };
+  assert.equal((await set({ final_payment_done: true })).status, 200); // bước cuối trước
+  assert.equal((await set({ prepayment_done: true })).status, 200);
+  assert.deepEqual(await flags(), [false, true, true]);
+  assert.equal((await set({ final_payment_done: false })).status, 200); // bỏ tick
+  assert.deepEqual(await flags(), [false, true, false]);
+  assert.equal((await set({ contract_done: true, final_payment_done: true })).status, 200);
+  assert.deepEqual(await flags(), [true, true, true]);
 });
 
 test('bảng tính: cột nhập tay của dòng PO lưu được, link chỉ nhận http(s)', async () => {

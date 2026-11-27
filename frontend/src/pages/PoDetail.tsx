@@ -149,36 +149,29 @@ const PAYMENT_FLAGS = [
 ] as const;
 type PaymentFlag = (typeof PAYMENT_FLAGS)[number][0];
 
-/** Thanh bước thanh toán trong bảng: ba nút tròn nối nhau, bước xong tô màu. Các bước đi lần lượt và không quay lại được:
-    chỉ bấm được bước kế tiếp (nơi dùng hỏi xác nhận trước khi ghi), bước đã xong và bước chưa tới thì khóa.
-    Đoạn nối tô khi cả hai bước hai bên đều xong. Đủ ba bước thì cả thanh chuyển xanh lá. */
-function PaymentSteps({ line, onAdvance }: { line: PoLine; onAdvance: (k: PaymentFlag) => void }) {
+/** Thanh bước thanh toán trong bảng: ba nút tròn nối nhau, bước xong tô màu. Mỗi bước tick hoặc bỏ tick tự do,
+    không cần theo thứ tự. Đoạn nối tô khi cả hai bước hai bên đều xong. Đủ ba bước thì cả thanh chuyển xanh lá. */
+function PaymentSteps({ line, onToggle }: { line: PoLine; onToggle: (k: PaymentFlag) => void }) {
   const { tx } = useI18n();
   const done = PAYMENT_FLAGS.map(([k]) => !!line[k]);
   const count = done.filter(Boolean).length;
   const all = count === PAYMENT_FLAGS.length;
   const fill = all ? 'bg-emerald-600' : 'bg-brand';
   const last = PAYMENT_FLAGS.findLast(([k]) => line[k]);
-  const next = done.findIndex((d) => !d); // bước kế tiếp; -1 = đã xong hết
   return (
     <div className="flex flex-col items-start gap-1 max-sm:items-end">
       <div role="group" aria-label={tx('Thanh toán của dòng {line}', { line: line.line_code })} className="flex items-center">
         {PAYMENT_FLAGS.map(([k, label, icon], i) => {
-          const canClick = i === next && done.slice(0, i).every(Boolean);
-          const name = done[i]
-            ? tx('{step}: {state}', { step: tx(label), state: tx('đã xong') })
-            : canClick ? tx('Xác nhận bước {step}', { step: tx(label) }) : tx('{step}: {state}', { step: tx(label), state: tx('chưa tới bước này') });
+          const title = done[i] ? tx('Bỏ đánh dấu bước {step}', { step: tx(label) }) : tx('Đánh dấu bước {step} đã xong', { step: tx(label) });
           return (
             <span key={k} className="flex items-center">
               {i > 0 && <span aria-hidden="true" className={'h-0.5 w-3 transition-colors duration-200 max-sm:w-4 ' + (done[i - 1] && done[i] ? fill : 'bg-line-strong')} />}
               <button
-                type="button" aria-label={name} title={name} disabled={!canClick} onClick={() => onAdvance(k)}
-                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none disabled:cursor-default disabled:opacity-100 max-sm:size-10 '
+                type="button" aria-label={tx(label)} aria-pressed={done[i]} title={title} onClick={() => onToggle(k)}
+                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none max-sm:size-10 '
                   + (done[i]
                     ? `border-transparent text-white ${fill}`
-                    : canClick
-                      ? 'border-brand bg-white text-brand hover:bg-brand-soft hover:text-brand-strong'
-                      : 'border-line-strong bg-white text-mute/60')}
+                    : 'border-line-strong bg-white text-mute hover:border-brand hover:bg-brand-soft hover:text-brand-strong')}
               >
                 <Icon name={icon} size={14} strokeWidth={done[i] ? 2.2 : 1.8} />
               </button>
@@ -463,16 +456,11 @@ export default function PoDetail() {
   if (error && !po) return <div><PageHeader back={back} /><ErrorMsg error={error} /></div>;
   if (!po) return <p className="text-mute">{tx('Đang tải…')}</p>;
 
-  /* Bước thanh toán không hoàn tác được nên hỏi lại trước khi ghi. Đã đồng ý thì đổi ngay trên màn hình rồi mới gửi;
-     lỗi thì tải lại dòng từ máy chủ. */
-  const advancePayment = async (line: PoLine, key: PaymentFlag) => {
-    const step = tx(PAYMENT_FLAGS.find(([k]) => k === key)![1]);
-    if (!(await confirm({
-      title: tx('Xác nhận bước thanh toán'), okText: tx('Xác nhận'),
-      message: tx('Đánh dấu bước "{step}" của dòng {line} là đã xong? Sau khi xác nhận sẽ không hoàn tác được.', { step, line: line.line_code }),
-    }))) return;
-    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: true } : l)));
-    try { await patch(`/lines/${line.id}`, { [key]: true }); loadAll(); } catch (e) { setError(errorText(e)); void loadLines(); }
+  /* Bước thanh toán tick hoặc bỏ tick tự do và ghi ngay: đổi trên màn hình trước rồi mới gửi; lỗi thì tải lại dòng từ máy chủ. */
+  const togglePayment = async (line: PoLine, key: PaymentFlag) => {
+    const value = !line[key];
+    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: value } : l)));
+    try { await patch(`/lines/${line.id}`, { [key]: value }); } catch (e) { setError(errorText(e)); void loadLines(); }
   };
   /* Bảng tính: sửa ô chỉ ghi vào sheetChanges; trở về đúng giá trị của máy chủ thì bỏ khỏi danh sách thay đổi. */
   const changeCells = (targets: PoLine[], field: SheetField, value: SheetValue) => {
@@ -555,7 +543,7 @@ export default function PoDetail() {
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
           <LineSheet
             lines={visible} changes={sheetChanges} onChange={changeCells} onSaveAll={() => void saveSheet()} onDiscard={() => void discardSheet()}
-            saving={sheetSaving} onAdvancePayment={advancePayment} emptyText={filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')} />
+            saving={sheetSaving} onTogglePayment={togglePayment} emptyText={filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')} />
         </Suspense>
       ) : mode === 'gantt' ? (
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
@@ -614,7 +602,7 @@ export default function PoDetail() {
                   </td>
                   <td data-label={tx('Trạng thái')}><span className={statusClass(l.status)}>{tx(STATUS_LABEL[l.status])}</span></td>
                   <td data-no-row-click data-label={tx('Thanh toán')} className="cursor-default">
-                    <PaymentSteps line={l} onAdvance={(k) => void advancePayment(l, k)} />
+                    <PaymentSteps line={l} onToggle={(k) => void togglePayment(l, k)} />
                   </td>
                   <td data-no-row-click className="cursor-default">
                     <div className="flex items-center justify-end gap-0.5 max-sm:w-full">
