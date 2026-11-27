@@ -835,7 +835,7 @@ test('BOM: PO đã đóng thì chỉ xem, không lưu được', async () => {
 });
 
 // --- Sinh dòng vật tư từ BOM -----------------------------------------------------------
-test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh xong BOM bị khóa vĩnh viễn', async () => {
+test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh xong BOM vẫn sửa được', async () => {
   const admin = await login('admin', 'admin123');
   const po = (await api('POST', '/pos', admin, { po_number: 'PO-GEN' })).data;
   const gen = (body: Row = {}) => api('POST', `/pos/${po.id}/bom/generate-lines`, admin, body);
@@ -866,15 +866,15 @@ test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh 
   assert.equal(r.status, 422);
   assert.deepEqual(r.data.issues, [{ code: 'category_names', category: 2, names: { vi: 'Danh mục riêng', zh: ' ' } }]);
   assert.equal((await linesOf()).length, 0);
-  assert.equal((await api('GET', `/pos/${po.id}/bom`, admin)).data.locked_at, null);
+  assert.equal((await api('GET', `/pos/${po.id}/bom`, admin)).data.generated_at, null);
 
   state.cats[1].names.zh = '自定义';
-  assert.equal((await save()).status, 200); // chưa khóa nên sửa được
+  assert.equal((await save()).status, 200);
 
   // Chạy thử không ghi gì
   r = await gen({ dry_run: true });
   assert.equal(r.status, 200);
-  assert.equal(r.data.count, 2);
+  assert.deepEqual(r.data, { created: 2, updated: 0, renamed: 0, removed: [] });
   assert.equal((await linesOf()).length, 0);
 
   // Người ngoài phạm vi và kho không sinh được
@@ -885,8 +885,8 @@ test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh 
 
   r = await gen();
   assert.equal(r.status, 201);
-  assert.equal(r.data.count, 2);
-  assert.ok(r.data.locked_at);
+  assert.equal(r.data.created, 2);
+  assert.ok(r.data.generated_at);
 
   const [l1, l2] = await linesOf();
   assert.equal(l1.line_code, 'PO-GEN-1-01-A01');
@@ -899,11 +899,13 @@ test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh 
   assert.equal(l2.bom_item_id, 'b');
   assert.equal(l2.status, 'pending');
 
-  // Đã khóa: không lưu, không tải ảnh, không sinh lại
-  assert.ok((await api('GET', `/pos/${po.id}/bom`, admin)).data.locked_at);
-  assert.equal((await save()).status, 409);
-  assert.equal((await upload(admin, po.id, PNG)).status, 409);
-  assert.equal((await gen()).status, 409);
+  // Không khóa: vẫn lưu, tải ảnh được; sinh lại khi BOM không đổi thì không có gì thay đổi
+  assert.ok((await api('GET', `/pos/${po.id}/bom`, admin)).data.generated_at);
+  assert.equal((await save()).status, 200);
+  assert.equal((await upload(admin, po.id, PNG)).status, 201);
+  r = await gen();
+  assert.equal(r.status, 201);
+  assert.deepEqual([r.data.created, r.data.updated, r.data.removed], [0, 0, []]);
   assert.equal((await linesOf()).length, 2);
 
   // Sửa thông tin vật tư ở dòng sinh từ BOM
@@ -911,6 +913,12 @@ test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh 
   assert.equal(r.status, 200);
   const edited = (await linesOf())[0];
   assert.deepEqual([edited.material_name, edited.material_spec, edited.material_grade], ['Vỏ hộp', 'B5', null]);
+  // Đồng bộ hai chiều: marker trên BOM nhận lại tên, quy cách, chất liệu; cập nhật dòng sau đó không ghi đè
+  const back = (await api('GET', `/pos/${po.id}/bom`, admin)).data.state.items.find((i: Row) => i.id === 'a');
+  assert.deepEqual([back.data.name, back.data.spec, back.data.mat], ['Vỏ hộp', 'B5', '']);
+  r = await gen();
+  assert.equal(r.data.updated, 0);
+  assert.equal((await linesOf())[0].material_name, 'Vỏ hộp');
   assert.equal((await api('PATCH', `/lines/${l1.id}`, admin, { material_name: '  ' })).status, 400);
   // Dòng không sinh từ BOM dùng vật tư chung nên không sửa ở đây
   const po1 = (await api('GET', '/pos', admin)).data.find((p: Row) => p.po_number === 'PO-0806');
@@ -918,6 +926,75 @@ test('sinh dòng vật tư: thiếu tên danh mục thì không tạo gì; sinh 
   assert.equal((await api('PATCH', `/lines/${old.id}`, admin, { material_name: 'x' })).status, 400);
   // Thêm dòng thủ công đã bỏ
   assert.equal((await api('POST', `/pos/${po.id}/lines`, admin, { material_id: l1.material_id })).status, 404);
+});
+
+test('cập nhật dòng theo BOM: đổi mã có lịch sử, xóa dòng chưa dùng, chặn xóa dòng đã có hàng, đổi chỗ hai mã', async () => {
+  const admin = await login('admin', 'admin123');
+  const po = (await api('POST', '/pos', admin, { po_number: 'PO-SYNC' })).data;
+  const gen = (body: Row = {}) => api('POST', `/pos/${po.id}/bom/generate-lines`, admin, body);
+  const linesOf = async () => (await api('GET', `/pos/${po.id}/lines`, admin)).data as Row[];
+  const byItem = async (id: string) => (await linesOf()).find((l) => l.bom_item_id === id);
+  const state = {
+    cell: 100,
+    cats: [{ id: 'c1', names: { vi: 'Khung', zh: '框架' } }, { id: 'c2', names: { vi: 'Ốc', zh: '螺丝' } }],
+    images: [{ id: 'im1', src: '', ox: 0, oy: 0, w: 1000, h: 1000 }],
+    items: [
+      { id: 'a', no: 1, catId: 'c1', imgId: 'im1', x: 0.05, y: 0.05, data: { name: 'Tấm A' } },
+      { id: 'b', no: 2, catId: 'c1', imgId: 'im1', x: 0.15, y: 0.05, data: {} },
+      { id: 'c', no: 3, catId: 'c2', imgId: 'im1', x: 0.25, y: 0.05, data: {} },
+    ],
+  };
+  const save = async () => assert.equal((await api('PUT', `/pos/${po.id}/bom`, admin, { state })).status, 200);
+  await save();
+  assert.equal((await gen()).status, 201);
+  assert.deepEqual((await linesOf()).map((l) => l.line_code), ['PO-SYNC-1-01-A01', 'PO-SYNC-1-02-B01', 'PO-SYNC-2-03-C01']);
+
+  // Dòng của b có bình luận (vẫn xóa được); dòng của c đã nhập kho (không xóa được)
+  const lb = (await byItem('b'))!;
+  const root = (await api('POST', `/lines/${lb.id}/comments`, admin, { body: 'Hỏi' })).data;
+  await api('POST', `/lines/${lb.id}/comments`, admin, { body: 'Đáp', parent_id: root.id });
+  const lc = (await byItem('c'))!;
+  const loc = (await api('GET', '/catalog/locations', admin)).data[0].id;
+  assert.equal((await api('POST', '/stock/inbound', admin, { position: 'A', po_line_id: lc.id, location_id: loc, qty: 1 })).status, 201);
+
+  // Di chuyển a sang cột D, xóa b, thêm d
+  state.items[0].x = 0.35;
+  state.items.splice(1, 1);
+  state.items.push({ id: 'd', no: 4, catId: 'c2', imgId: 'im1', x: 0.45, y: 0.05, data: {} });
+  await save();
+  let r = await gen({ dry_run: true });
+  assert.deepEqual(r.data, { created: 1, updated: 1, renamed: 1, removed: ['PO-SYNC-1-02-B01'] });
+  assert.equal((await linesOf()).length, 3); // chạy thử không ghi gì
+  r = await gen();
+  assert.equal(r.status, 201);
+  const la = (await byItem('a'))!;
+  assert.equal(la.line_code, 'PO-SYNC-1-01-D01');
+  assert.equal(la.material_code, 'PO-SYNC-1-01-D01');
+  assert.match(la.code_change_log, /^PO-SYNC-1-01-A01 → PO-SYNC-1-01-D01 \(\d\d\/\d\d\/\d{4}\)$/);
+  assert.equal(await byItem('b'), undefined);
+  assert.ok(await byItem('d'));
+  assert.equal((await api('GET', `/lines/${lb.id}/comments`, admin)).status, 404);
+
+  // Xóa c (đã có hàng): báo lỗi, không làm gì
+  state.items = state.items.filter((i) => i.id !== 'c');
+  await save();
+  r = await gen();
+  assert.equal(r.status, 422);
+  assert.deepEqual(r.data.issues, [{ code: 'line_in_use', value: 'PO-SYNC-2-03-C01' }]);
+  assert.ok(await byItem('c'));
+
+  // Trả c lại rồi cho a và d đổi chỗ (đổi mã cho nhau qua mã tạm, không vướng mã trùng)
+  state.items.push({ id: 'c', no: 3, catId: 'c2', imgId: 'im1', x: 0.25, y: 0.05, data: {} });
+  const [a, d] = [state.items.find((i) => i.id === 'a')!, state.items.find((i) => i.id === 'd')!];
+  [a.catId, a.no, d.catId, d.no] = ['c2', 4, 'c1', 1];
+  [a.x, d.x] = [d.x, a.x];
+  await save();
+  r = await gen();
+  assert.equal(r.status, 201);
+  assert.equal(r.data.renamed, 2);
+  assert.equal((await byItem('d'))!.line_code, 'PO-SYNC-1-01-D01');
+  assert.equal((await byItem('a'))!.line_code, 'PO-SYNC-2-04-E01');
+  assert.equal((await byItem('a'))!.code_change_log.split('\n').length, 2);
 });
 
 test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính trên toàn bộ PO khớp bộ lọc', async () => {

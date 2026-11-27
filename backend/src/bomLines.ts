@@ -21,7 +21,9 @@ export type Issue =
   | { code: 'invalid_state' }
   | { code: 'category_names'; category: number; names: { vi: string; zh: string } }
   | { code: 'marker_off_drawing'; marker: number }
-  | { code: 'code_taken'; value: string };
+  | { code: 'code_taken'; value: string }
+  /** Marker đã xóa nhưng dòng của nó đã có giao dịch kho hoặc kiểm kê nên không xóa dòng được. */
+  | { code: 'line_in_use'; value: string };
 
 export interface PlannedLine {
   itemId: string;

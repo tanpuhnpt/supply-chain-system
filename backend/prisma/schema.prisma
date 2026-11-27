@@ -68,7 +68,7 @@ model User {
   attachments           Attachment[]
   bomImages             BomImage[]
   bomWorkspaces         BomWorkspace[]      @relation("WorkspaceEditor")
-  bomLocks              BomWorkspace[]      @relation("WorkspaceLocker")
+  bomGenerations        BomWorkspace[]      @relation("WorkspaceGenerator")
   comments              Comment[]
   documents             Document[]
   labelLogs             LabelPrintLog[]
@@ -278,13 +278,13 @@ model BomWorkspace {
   state      Json     @default("{}")
   updated_by BigInt?
   updated_at DateTime @default(now()) @db.Timestamptz(6)
-  /// Đã sinh dòng vật tư → khóa vĩnh viễn, không sửa BOM được nữa.
-  locked_at  DateTime? @db.Timestamptz(6)
-  locked_by  BigInt?
+  /// Lần sinh/cập nhật dòng vật tư gần nhất (null = chưa sinh lần nào). BOM vẫn sửa được sau đó.
+  generated_at DateTime? @db.Timestamptz(6)
+  generated_by BigInt?
 
   po     PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user   User?         @relation("WorkspaceEditor", fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  locker User?         @relation("WorkspaceLocker", fields: [locked_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  generator User?      @relation("WorkspaceGenerator", fields: [generated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("bom_workspaces")
 }
