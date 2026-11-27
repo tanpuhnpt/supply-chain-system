@@ -87,7 +87,7 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 
 ### BOM workbench
 
-Each PO's workbench is one JSON document (`bom_workspaces.state`). The last save wins; there is no conflict detection. Saves and line generation for one PO are serialized by locking the PO row. Generating lines creates one material and one PO line per marker, then locks the BOM permanently; later writes get 409. On the frontend `bom.state` is mutated in place and every change ends with `bom.commit()`; see the header of `pages/bom/useBomController.ts`.
+Each PO's workbench is one JSON document (`bom_workspaces.state`). The last save wins; there is no conflict detection. Saves and line generation for one PO are serialized by locking the PO row. The BOM never locks. "Generate lines" (`POST /pos/:id/bom/generate-lines`, repeatable, `dry_run` returns counts) brings the PO's BOM lines in line with the markers: a new marker gets one material and one line; a changed marker updates code, category, name, spec and material (a code change is appended to `po_lines.code_change_log`); a removed marker deletes its line, comments and material unless it has stock transactions or a stocktake (issue `line_in_use`). Any issue means nothing is written. Editing name, spec or material on a BOM line writes them back to its marker (`writeBackToBom` in `routes/pos.ts`). Line edits lock the PO row before the line row, the same order as BOM saves and line generation. On the frontend `bom.state` is mutated in place and every change ends with `bom.commit()`; see the header of `pages/bom/useBomController.ts`.
 
 ### Documents and uploads
 

@@ -270,6 +270,17 @@ const linePatchShape = lineShape.partial().extend({
 const linePatch = linePatchShape.strict();
 type LinePatch = z.infer<typeof linePatch>;
 
+/** Đồng bộ hai chiều với BOM: tên, quy cách, chất liệu sửa ở dòng thì ghi lại vào marker của nó (item.data.name/spec/mat),
+    để lần cập nhật dòng từ BOM sau đó không ghi đè. Marker đã bị xóa khỏi BOM thì bỏ qua. */
+async function writeBackToBom(db: Db, poId: bigint, itemId: string, m: { name: string; spec: string | null; material: string | null }) {
+  const ws = await db.bomWorkspace.findUnique({ where: { po_id: poId }, select: { state: true } });
+  const state = ws?.state as { items?: { id?: unknown; data?: Record<string, unknown> }[] } | null;
+  const item = Array.isArray(state?.items) ? state.items.find((i) => i?.id === itemId) : undefined;
+  if (!item) return;
+  item.data = { ...item.data, name: m.name, spec: m.spec ?? '', mat: m.material ?? '' };
+  await db.bomWorkspace.update({ where: { po_id: poId }, data: { state: state as Prisma.InputJsonObject } });
+}
+
 /** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng. */
 async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) {
   if (!Object.keys(b).length) throw bad('Không có gì để sửa');
@@ -285,6 +296,9 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
   if (price_compare_url !== undefined) data.price_compare_url = price_compare_url || null;
   if (note !== undefined) data.note = note || null;
   if (code_change_log !== undefined) data.code_change_log = code_change_log || null;
+  // Khóa PO trước rồi mới tới dòng, cùng thứ tự với lưu BOM và cập nhật dòng từ BOM (routes/bom.ts), để không khóa chéo
+  const { po_id } = await db.poLine.findUniqueOrThrow({ where: { id }, select: { po_id: true } });
+  await lockRow(db, 'purchase_orders', Number(po_id));
   await lockRow(db, 'po_lines', id);
   const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
   if (b.status && ['half_delivery', 'delivered'].includes(cur.status))
@@ -292,7 +306,8 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
   assertPaymentSteps(cur, b);
   if (Object.keys(material).length) {
     if (!cur.bom_item_id) throw bad('Chỉ sửa được thông tin vật tư của dòng sinh từ BOM');
-    await db.material.update({ where: { id: cur.material_id }, data: material });
+    const m = await db.material.update({ where: { id: cur.material_id }, data: material, select: { name: true, spec: true, material: true } });
+    await writeBackToBom(db, cur.po_id, cur.bom_item_id, m);
   }
   await db.poLine.update({ where: { id }, data });
   if (b.status && b.status !== cur.status) {

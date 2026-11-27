@@ -29,8 +29,8 @@ export interface CommitOptions {
   view?: boolean;
 }
 
-/** null: sửa được; busy: đang sinh dòng vật tư; generated: đã sinh, khóa vĩnh viễn. */
-export type BomLock = null | 'busy' | 'generated';
+/** null: sửa được; busy: đang sinh/cập nhật dòng vật tư (tạm không cho sửa). */
+export type BomLock = null | 'busy';
 
 export interface Bom {
   state: BomState;
