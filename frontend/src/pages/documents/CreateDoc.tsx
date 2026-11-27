@@ -74,12 +74,13 @@ function TransactionPicker({ docType, selected, onToggle }: { docType: DocType; 
 function ImageCell({ image, fallback, onPick, onClear }: { image: string | null; fallback?: string | null; onPick: (f: File) => void; onClear: () => void }) {
   const { tx } = useI18n();
   const shown = image ?? fallback;
+  const pickLabel = shown ? tx('Đổi ảnh') : tx('Chọn ảnh');
   return (
-    <div className="flex w-16 flex-col items-start gap-1">
+    <div className="flex w-16 flex-col items-center gap-1">
       {shown && <img src={shown} alt="" className="max-h-14 max-w-16 rounded border border-line" />}
-      <label className="cursor-pointer text-xs text-brand focus-within:underline max-sm:min-h-11">
-        {shown ? tx('Đổi ảnh') : tx('Chọn ảnh')}
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f); }} />
+      <label title={pickLabel} className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-white text-brand transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand hover:border-brand hover:bg-soft touch:size-11">
+        <Icon name="imageUpload" size={18} />
+        <input type="file" accept="image/*" aria-label={pickLabel} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f); }} />
       </label>
       {image && <button className={textButtonClass + ' text-xs text-mute!'} onClick={onClear}>{tx('Bỏ ảnh')}</button>}
     </div>
@@ -132,14 +133,16 @@ export default function CreateDoc({ from, onClose, onDone }: { from?: DocSource;
   return (
     <Modal title={!from ? tx('Tạo phiếu') : inbound ? tx('Tạo phiếu nhập từ giao dịch kho') : tx('Tạo phiếu xuất từ giao dịch kho')} onClose={onClose} wide>
       {!from && <Tabs tabs={DOC_TYPES.map(([k, l]) => [k, tx(l)] as const)} value={docType} onChange={changeType} />}
-      <div className="grid grid-cols-2 gap-x-4 max-sm:grid-cols-1">
-        <Field label={tx('Ngày *')}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      {/* Đủ chỗ thì một hàng (ô ngày hẹp); khung hẹp thì ô xuống hàng và giãn kín */}
+      <div className="flex flex-wrap gap-x-4 [&>*:last-child]:flex-[1_0_10rem] [&>*:nth-child(-n+2)]:flex-[999_1_12rem]">
         <Field label={tx('Người thao tác')}><input value={user.full_name} disabled /></Field>
         <Field label={inbound ? tx('Nhà cung cấp *') : tx('Khách hàng *')}>
           <input value={partner} onChange={(e) => setPartner(e.target.value)} />
         </Field>
-        <Field label={tx('Ghi chú')}><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <Field label={tx('Ngày *')}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </div>
+      {/* maxLength khớp giới hạn của máy chủ */}
+      <Field label={tx('Ghi chú')}><textarea className="resize-none" rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
 
       {!from && (
         <>
