@@ -117,17 +117,21 @@ export default function PosPage() {
           <StatCard label={tx('Dòng quá hạn')} value={stats.overdue_count} alert={stats.overdue_count > 0} icon="clock" tone="coral">
             <span className={'block text-xs ' + (stats.due_soon_count ? 'font-medium text-amber-800' : 'text-mute')}>{tx('{n} dòng sắp đến hạn', { n: stats.due_soon_count })}</span>
           </StatCard>
-          {!isAdmin && <StatCard label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="amber"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
+          {/* Điện thoại ẩn thẻ này để ba thẻ còn lại nằm một hàng; tổng số dòng đã có ở thẻ "Dòng đã giao đủ" */}
+          {!isAdmin && <StatCard className="phone:hidden" label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="amber"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
         </StatGrid>
       )}
       <ErrorMsg error={list.error || statsError} />
-      <TableCard cards footer={<MoreRows count={pos.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
-        <SearchInput className="w-72 max-sm:w-full" placeholder={tx('Tìm mã PO, khách hàng…')} value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_FILTERS.map(([k, label]) => <button key={k} className={chipClass(status === k)} aria-pressed={status === k} onClick={() => setStatus(k)}>{tx(label)}</button>)}
+      <TableCard footer={<MoreRows count={pos.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+        <SearchInput className="w-72 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã PO, khách hàng…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        {/* Điện thoại: ô tìm và nút tạo ở hàng trên, bộ lọc xuống hàng dưới */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 phone:order-last phone:w-full">
+          <div className="flex flex-wrap gap-1.5">
+            {STATUS_FILTERS.map(([k, label]) => <button key={k} className={chipClass(status === k)} aria-pressed={status === k} onClick={() => setStatus(k)}>{tx(label)}</button>)}
+          </div>
+          {isAdmin && <Check label={tx('Chưa giao')} checked={unassigned} onChange={setUnassigned} />}
         </div>
-        {isAdmin && <Check label={tx('Chưa giao')} checked={unassigned} onChange={setUnassigned} />}
-        <button className="ml-auto max-sm:w-full" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo PO')}</button>
+        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo PO')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Mã PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Quá hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
@@ -148,7 +152,7 @@ export default function PosPage() {
                 </td>
                 <td data-label={tx('Quá hạn')}>
                   {p.overdue_count > 0 || p.due_soon_count > 0 ? (
-                    <div className="flex flex-col items-start gap-1 max-sm:items-end">
+                    <div className="flex flex-col items-start gap-1 phone:items-end">
                       {p.overdue_count > 0 && <Badge tone="danger">{tx('{n} dòng', { n: p.overdue_count })}</Badge>}
                       {p.due_soon_count > 0 && <Badge tone="warn">{tx('{n} sắp đến hạn', { n: p.due_soon_count })}</Badge>}
                     </div>
@@ -156,7 +160,7 @@ export default function PosPage() {
                 </td>
                 <td data-label={tx('Người phụ trách')}>
                   {p.assignees.length
-                    ? <div className="flex flex-col items-start gap-1 max-sm:items-end">{p.assignees.map((a) => <Person key={a.id} name={a.full_name} />)}</div>
+                    ? <div className="flex flex-col items-start gap-1 phone:items-end">{p.assignees.map((a) => <Person key={a.id} name={a.full_name} />)}</div>
                     : <Badge tone="warn">{tx('Chưa giao')}</Badge>}
                 </td>
                 <td data-label={tx('Ngày tạo')} className="whitespace-nowrap text-mute">{fmtDay(p.created_at)}</td>
@@ -164,7 +168,7 @@ export default function PosPage() {
                   <div className="flex items-center justify-end gap-1">
                     <Link to={`/pos/${p.id}/bom`} className={rowLinkClass}><Icon name="layers" />BOM</Link>
                     {isAdmin && <button className={rowIconClass} title={tx('Giao việc')} aria-label={tx('Giao việc PO {po}', { po: p.po_number })} onClick={() => setAssigning(p)}><Icon name="users" /></button>}
-                    <Icon name="next" size={16} className="text-mute max-sm:hidden" />
+                    <Icon name="next" size={16} className="text-mute phone:hidden" />
                   </div>
                 </td>
               </tr>

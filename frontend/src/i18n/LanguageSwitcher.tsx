@@ -10,7 +10,7 @@ export function LanguageSwitcher() {
       {LANGS.map((l) => (
         <button
           key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
-          className={segmentClass(lang === l) + ' px-2.5! text-xs! max-sm:min-h-11 max-sm:min-w-11 max-sm:px-2!'}
+          className={segmentClass(lang === l) + ' px-2.5! text-xs! touch:min-h-11 touch:min-w-11 touch:px-2!'}
         >
           {LANG_NAMES[l]}
         </button>

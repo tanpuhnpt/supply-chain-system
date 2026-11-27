@@ -36,7 +36,7 @@ export function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-/** Đóng bằng nút ✕, phím Esc hoặc bấm ra ngoài khung. */
+/** Đóng bằng nút ✕, phím Esc hoặc bấm ra ngoài khung. Điện thoại: khung trượt sát đáy, rộng hết cỡ. */
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const { tx } = useI18n();
   const close = useRef(onClose);
@@ -54,11 +54,16 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   return (
     <div
       // Khoảng hở trên dưới đặt ở hộp thoại (margin), không ở lớp nền: padding sẽ đẩy chân dính lên và lộ nội dung bên dưới
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink/35 px-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-ink/35 px-3 backdrop-blur-[2px] phone:px-0 phone:pt-10"
       // clientWidth không gồm thanh cuộn: bấm vào thanh cuộn của lớp nền thì không đóng
       onMouseDown={(e) => { if (e.button === 0 && e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth) onClose(); }}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className={'my-[5vh] max-w-full rounded-3xl bg-white px-5 pb-4 text-ink shadow-pop ' + (wide ? 'w-190' : 'w-110')}>
+      {/* Lề tự động ở trên đẩy khung xuống đáy; nội dung cao hơn màn hình thì vẫn cuộn tới được đầu khung */}
+      <div
+        role="dialog" aria-modal="true" aria-label={title}
+        className={'my-[5vh] max-w-full rounded-3xl bg-white px-5 pb-4 text-ink shadow-pop phone:mt-auto phone:mb-0 phone:w-full phone:rounded-b-none '
+          + (wide ? 'w-190 phone:max-w-190' : 'w-110 phone:max-w-140')}
+      >
         <div className="-mx-5 mb-3 flex items-center justify-between gap-3 border-b border-line py-3 pr-3 pl-5">
           <h2 className="min-w-0 break-words">{title}</h2>
           <button type="button" className={iconButtonClass} aria-label={tx('Đóng')} onClick={onClose}><Icon name="close" size={18} /></button>
@@ -69,9 +74,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-/** Chân hộp thoại: nút chính nằm bên phải, dính đáy khi nội dung dài. */
+/** Chân hộp thoại: nút chính nằm bên phải (điện thoại: các nút chia hết bề ngang), dính đáy khi nội dung dài. */
 export const ModalFooter = ({ children }: { children: ReactNode }) => (
-  <div className="sticky bottom-0 -mx-5 mt-4 -mb-4 flex flex-wrap items-center justify-end gap-2 rounded-b-3xl border-t border-line bg-white px-5 py-3">{children}</div>
+  <div className="sticky bottom-0 -mx-5 mt-4 -mb-4 flex flex-wrap items-center justify-end gap-2 rounded-b-3xl border-t border-line bg-white px-5 py-3 phone:rounded-none phone:pb-[calc(0.75rem+env(safe-area-inset-bottom))] phone:*:flex-1">{children}</div>
 );
 
 interface ConfirmRequest { title: string; message: ReactNode; okText: string; danger?: boolean }
@@ -275,7 +280,7 @@ export function Combo<T extends string | number>({ value, options, onChange, onQ
         />
         <span className="absolute inset-y-0 right-1 flex items-center">
           {selected && !disabled && (
-            <button type="button" className={iconButtonClass + ' size-8! max-sm:size-10!'} aria-label={tx('Bỏ chọn')} onClick={() => choose(null)}><Icon name="close" size={14} /></button>
+            <button type="button" className={iconButtonClass + ' size-8! touch:size-10!'} aria-label={tx('Bỏ chọn')} onClick={() => choose(null)}><Icon name="close" size={14} /></button>
           )}
           <Icon name="down" size={14} className="pointer-events-none mr-2 text-mute" />
         </span>
@@ -285,7 +290,7 @@ export function Combo<T extends string | number>({ value, options, onChange, onQ
           {shown.map((o, i) => (
             <li
               key={String(o.value)} id={`${listId}-${i}`} role="option" aria-selected={o.value === value}
-              className={'flex cursor-pointer flex-col rounded-xl px-2.5 py-1.5 max-sm:py-2.5 ' + (i === current ? 'bg-soft' : '') + (o.value === value ? ' font-semibold text-brand-strong' : '')}
+              className={'flex cursor-pointer flex-col rounded-xl px-2.5 py-1.5 touch:py-2.5 ' + (i === current ? 'bg-soft' : '') + (o.value === value ? ' font-semibold text-brand-strong' : '')}
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => { e.preventDefault(); choose(o); }}
             >
@@ -303,19 +308,20 @@ export function Combo<T extends string | number>({ value, options, onChange, onQ
 
 /** Ô tick kèm nhãn. */
 export const Check = ({ label, checked, onChange }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void }) => (
-  <label className="flex min-h-8 cursor-pointer items-center gap-2 max-sm:min-h-11">
+  <label className="flex min-h-8 cursor-pointer items-center gap-2 touch:min-h-11">
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}
   </label>
 );
 
-/** Thanh tab của trang: chọn một trong nhiều khu nội dung. Nhãn đã dịch sẵn. */
+/** Thanh tab của trang: chọn một trong nhiều khu nội dung. Nhãn đã dịch sẵn.
+    Điện thoại: lưới chia đều bề ngang, thiếu chỗ thì xuống hàng, nên luôn thấy đủ mọi tab. */
 export function Tabs<K extends string>({ tabs, value, onChange, className = 'mb-3' }: { tabs: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void; className?: string }) {
   return (
-    <div className={className + ' flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card'}>
+    <div className={className + ' flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card phone:grid phone:w-full phone:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] phone:rounded-3xl phone:*:px-2 phone:*:leading-tight phone:*:whitespace-normal'}>
       {tabs.map(([k, label]) => (
         <button
           key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={'min-h-9 shrink-0 px-4 whitespace-nowrap max-sm:min-h-11 '
+          className={'min-h-9 shrink-0 px-4 whitespace-nowrap touch:min-h-11 '
             + (value === k ? '' : 'bg-transparent text-body hover:bg-soft')}
         >
           {label}
@@ -349,7 +355,7 @@ export const PageHeader = ({ title, subtitle, back, badge, actions }: {
           {subtitle && <div className="mt-0.5 text-[13px] text-mute">{subtitle}</div>}
         </div>
       </div>
-      {actions && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">{actions}</div>}
+      {actions && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   </div>
 );
@@ -363,12 +369,11 @@ export const Card = ({ title, actions, children, className = '' }: { title?: str
 );
 
 /** Thẻ chứa bảng: `toolbar` là hàng lọc/tìm phía trên bảng, `footer` nằm dưới bảng.
-    Trên điện thoại: `cards` biến mỗi dòng thành một thẻ (mỗi ô cần `data-label` là tên cột, xem .ui-cards trong styles.css);
-    không thì bảng cuộn ngang, `pin` giữ cột đầu đứng yên. */
-export const TableCard = ({ toolbar, footer, children, pin = true, cards }: { toolbar?: ReactNode; footer?: ReactNode; children: ReactNode; pin?: boolean; cards?: boolean }) => (
+    Điện thoại mỗi dòng thành một thẻ: mỗi ô cần `data-label` là tên cột (xem .ui-cards trong styles.css). */
+export const TableCard = ({ toolbar, footer, children }: { toolbar?: ReactNode; footer?: ReactNode; children: ReactNode }) => (
   <div className={panelClass + ' overflow-hidden'}>
     {toolbar && <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">{toolbar}</div>}
-    <div className={cards ? 'ui-scroll ui-cards' : 'ui-scroll' + (pin ? ' ui-pin' : '')}>{children}</div>
+    <div className="ui-scroll ui-cards">{children}</div>
     {footer}
   </div>
 );
@@ -426,22 +431,23 @@ const STAT_TONE = {
   teal: 'bg-teal-100 text-teal-800', sky: 'bg-sky-100 text-sky-800', amber: 'bg-amber-100 text-amber-800', coral: 'bg-orange-100 text-orange-800',
 };
 
-/** Thẻ số liệu gọn: biểu tượng màu bên trái; nhãn, số lớn và phần phụ (`children`) bên phải. `alert` = đỏ (vượt ngưỡng).
-    Có `onClick` thì cả thẻ là nút lọc (`pressed` = đang lọc); khi đó `children` chỉ được là chữ. */
-export const StatCard = ({ label, value, alert, icon, tone = 'teal', children, onClick, pressed }: {
+/** Thẻ số liệu gọn: biểu tượng màu bên trái (điện thoại: phía trên); nhãn, số lớn và phần phụ (`children`) bên phải.
+    `alert` = đỏ (vượt ngưỡng). Có `onClick` thì cả thẻ là nút lọc (`pressed` = đang lọc); khi đó `children` chỉ được là chữ. */
+export const StatCard = ({ label, value, alert, icon, tone = 'teal', children, onClick, pressed, className = '' }: {
   label: string; value: ReactNode; alert?: boolean; icon: IconName; tone?: keyof typeof STAT_TONE; children?: ReactNode;
-  onClick?: () => void; pressed?: boolean;
+  onClick?: () => void; pressed?: boolean; className?: string;
 }) => {
-  const box = 'flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3 shadow-card max-sm:flex-col max-sm:items-start max-sm:gap-1.5 max-sm:px-3 '
-    + (alert ? 'border-danger/30 bg-danger-soft' : 'border-line bg-white');
+  const box = 'flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3 shadow-card phone:flex-col phone:items-start phone:justify-start phone:gap-1.5 phone:px-2.5 phone:py-2.5 '
+    + (alert ? 'border-danger/30 bg-danger-soft ' : 'border-line bg-white ') + className;
   const Part = onClick ? 'span' : 'div'; // bên trong nút chỉ được dùng thẻ chữ
   const body = (
     <>
-      <span className={'inline-flex size-10 shrink-0 items-center justify-center rounded-xl ' + (alert ? 'bg-white text-danger' : STAT_TONE[tone])}><Icon name={icon} size={20} /></span>
+      <span className={'inline-flex size-10 shrink-0 items-center justify-center rounded-xl phone:size-7 phone:rounded-lg ' + (alert ? 'bg-white text-danger' : STAT_TONE[tone])}><Icon name={icon} size={20} /></span>
       <Part className="block w-full min-w-0 flex-1 text-left">
-        <Part className={'block text-xs font-medium ' + (alert ? 'text-danger' : 'text-mute')}>{label}</Part>
-        <Part className={'block text-xl leading-tight font-bold break-words tabular-nums ' + (alert ? 'text-danger' : '')}>{value}</Part>
-        {children && <Part className="mt-0.5 block">{children}</Part>}
+        <Part className={'block text-xs font-medium phone:text-[11px] phone:leading-tight ' + (alert ? 'text-danger' : 'text-mute')}>{label}</Part>
+        {/* Điện thoại ba thẻ một hàng: số co theo bề ngang màn hình, số quá dài thì xuống dòng thay vì tràn thẻ */}
+        <Part className={'block text-xl leading-tight font-bold break-words tabular-nums phone:text-[clamp(.875rem,4.2vw,1.25rem)] phone:wrap-anywhere ' + (alert ? 'text-danger' : '')}>{value}</Part>
+        {children && <Part className="mt-0.5 block phone:leading-tight phone:*:text-[11px]">{children}</Part>}
       </Part>
     </>
   );
@@ -456,10 +462,10 @@ export const StatCard = ({ label, value, alert, icon, tone = 'teal', children, o
   );
 };
 
-/** Lưới các thẻ số liệu. */
-export const StatGrid = ({ children }: { children: ReactNode }) => (
-  <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 max-sm:grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>
-);
+/** Hàng các thẻ số liệu. Điện thoại: luôn ba thẻ một hàng. Thiết bị còn lại: chia đều bề ngang, thiếu chỗ thì xuống hàng
+    và thẻ cuối giãn cho kín hàng. */
+export const statRowClass = 'mb-3 flex flex-wrap gap-3 *:flex-[1_1_12rem] phone:grid phone:grid-cols-3 phone:gap-2';
+export const StatGrid = ({ children }: { children: ReactNode }) => <div className={statRowClass}>{children}</div>;
 
 /** Phần tử tự xử lý cú bấm; `data-no-row-click` đánh dấu ô trong dòng không kích hoạt dòng. */
 const OWN_CLICK = 'a, button, input, select, textarea, label, [data-no-row-click]';
@@ -487,6 +493,8 @@ export const locationOptions = (list: { id: number; code: string }[]) => list.ma
 
 /* ---- Lớp Tailwind dùng chung cho các biến thể lặp lại ---- */
 
+/** Lưới biểu mẫu tối đa hai cột, tự về một cột khi khung hẹp (mỗi cột ít nhất 15rem và 40% khung nên không bao giờ thành ba). */
+export const formGridClass = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,40%)),1fr))] gap-x-4';
 /** Hàng ngang các điều khiển. */
 export const rowClass = 'my-2 flex items-center gap-2';
 /** Khung trắng có viền: thẻ, bảng, biểu mẫu. */
@@ -498,17 +506,17 @@ export const linkButtonClass = 'min-h-8 bg-transparent px-2.5 py-1 whitespace-no
 /** Nút chữ nằm trong dòng (mã vật tư, "Trả lời"). */
 export const textButtonClass = 'min-h-0 justify-start rounded-md bg-transparent p-0 text-left text-brand hover:bg-transparent hover:underline';
 /** Liên kết trông như nút dạng liên kết trong bảng. */
-export const rowLinkClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-medium whitespace-nowrap hover:bg-brand-soft hover:no-underline max-sm:min-h-11';
+export const rowLinkClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-medium whitespace-nowrap hover:bg-brand-soft hover:no-underline touch:min-h-11';
 /** Nút quay về (liên kết chỉ có mũi tên, viền tròn). */
-export const backLinkClass = 'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-body shadow-card transition-colors hover:border-brand hover:bg-soft hover:text-ink hover:no-underline max-sm:size-11';
+export const backLinkClass = 'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-body shadow-card transition-colors hover:border-brand hover:bg-soft hover:text-ink hover:no-underline touch:size-11';
 /** Nút chỉ có biểu tượng. */
-export const iconButtonClass = 'size-9 shrink-0 bg-transparent p-0 text-mute hover:bg-soft hover:text-ink max-sm:size-11';
+export const iconButtonClass = 'size-9 shrink-0 bg-transparent p-0 text-mute hover:bg-soft hover:text-ink touch:size-11';
 /** Thao tác chỉ có biểu tượng trong dòng bảng (nút hoặc liên kết); luôn kèm `aria-label` và `title`. */
-export const rowIconClass = 'inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-transparent p-0 text-brand hover:bg-brand-soft hover:text-brand-strong hover:no-underline max-sm:size-11';
+export const rowIconClass = 'inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-transparent p-0 text-brand hover:bg-brand-soft hover:text-brand-strong hover:no-underline touch:size-11';
 
 /** Nút lọc dạng viên thuốc (chọn một trong nhiều). */
 export const chipClass = (active: boolean) =>
-  'min-h-8 rounded-full border px-3 py-1 text-[13px] whitespace-nowrap max-sm:min-h-11 '
+  'min-h-8 rounded-full border px-3 py-1 text-[13px] whitespace-nowrap touch:min-h-11 '
   + (active ? 'border-brand bg-brand text-white hover:bg-brand-strong' : 'border-line bg-white text-body hover:border-brand hover:bg-soft');
 
 /** Màu của từng trạng thái dòng PO, theo thứ tự các bước. Dùng chung cho biểu đồ phân bố, chấm màu trong menu lọc

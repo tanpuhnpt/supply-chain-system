@@ -9,7 +9,7 @@ import { MentionInput, MentionText, type Mentionable } from '../mentions';
 import type { SheetChanges, SheetField, SheetValue } from './LineSheet';
 import {
   Avatar, Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Num, PageHeader, Person, Progress, SearchInput,
-  StatCard, TableCard, useAction, useConfirm, useDismiss, chipClass, commentClass, linkButtonClass, rowClick, rowIconClass, segmentClass, segmentGroupClass, statusClass, textButtonClass, STATUS_FILL,
+  StatCard, statRowClass, formGridClass, TableCard, useAction, useConfirm, useDismiss, chipClass, commentClass, linkButtonClass, rowClick, rowIconClass, segmentClass, segmentGroupClass, statusClass, textButtonClass, STATUS_FILL,
 } from '../ui';
 
 // Gantt chỉ tải khi người dùng chuyển sang cách xem này
@@ -51,7 +51,7 @@ function StatusMenu({ value, counts, onChange }: { value: LineStatus[]; counts: 
       {open && (
         <div className="absolute top-full left-0 z-30 mt-1.5 w-64 rounded-2xl border border-line bg-white p-1.5 shadow-pop" role="group" aria-label={tx('Chọn trạng thái')}>
           {STATUSES.map((s) => (
-            <label key={s} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 hover:bg-soft max-sm:min-h-11">
+            <label key={s} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 hover:bg-soft touch:min-h-11">
               <input type="checkbox" checked={value.includes(s)} onChange={() => onChange(toggleItem(value, s))} />
               <Swatch status={s} />
               <span className="flex-1">{tx(STATUS_LABEL[s])}</span>
@@ -76,7 +76,7 @@ function Donut({ parts, total, selected, tx }: { parts: { st: LineStatus; n: num
   const gap = parts.length > 1 ? 1.6 : 0; // khe giữa các cung, theo đơn vị của viewBox (≈2px ở cỡ hiển thị)
   let start = 0;
   return (
-    <svg viewBox="0 0 100 100" className="size-24 shrink-0 -rotate-90 max-sm:size-20" aria-hidden="true">
+    <svg viewBox="0 0 100 100" className="size-24 shrink-0 -rotate-90 phone:size-20" aria-hidden="true">
       <circle cx="50" cy="50" r={R} fill="none" stroke="var(--color-soft)" strokeWidth="16" />
       {parts.map((p) => {
         const len = (p.n / total) * C;
@@ -101,7 +101,7 @@ function Donut({ parts, total, selected, tx }: { parts: { st: LineStatus; n: num
 }
 
 /** Thẻ phân bố trạng thái: biểu đồ tròn và chú thích tỷ lệ; bấm một mục chú thích để lọc theo trạng thái đó.
-    Cột rộng (xl:…_2fr ở Cards) để tên trạng thái dài như "Giao một phần" không bị cắt ở 1440px. */
+    Rộng gấp đôi thẻ số liệu, thiếu chỗ thì chiếm cả hàng; chú thích tự chia cột để tên trạng thái dài không bị cắt. */
 function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStatus[]; onToggle: (st: LineStatus) => void }) {
   const { tx } = useI18n();
   const total = s.line_count;
@@ -110,7 +110,7 @@ function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStat
   const summary = parts.map((p) => tx('{status}: {n} dòng ({p}%)', { status: tx(STATUS_LABEL[p.st]), n: p.n, p: pct(p.n) })).join(', ');
   return (
     <section
-      className="col-span-2 flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card sm:col-span-3 xl:col-span-1"
+      className="flex min-w-0 grow-2! basis-96! items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card phone:col-span-3"
       aria-label={tx('Phân bố trạng thái')} data-status-mix
     >
       <div role="img" aria-label={total ? tx('Phân bố trạng thái: {summary}', { summary }) : tx('Chưa có dòng nào')}>
@@ -118,16 +118,16 @@ function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStat
       </div>
       <div className="min-w-0 flex-1">
         <h2 className="mb-1 text-xs font-medium text-mute">{tx('Phân bố trạng thái')}</h2>
-        <ul className="grid grid-cols-2 gap-x-3 max-[420px]:grid-cols-1">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-3">
           {STATUSES.map((st) => {
             const n = s.by_status[st] ?? 0;
             const on = selected.includes(st);
             // Điện thoại: ẩn trạng thái không có dòng nào (trừ khi đang lọc theo nó) để thẻ không quá cao; lọc đủ trạng thái vẫn có ở nút "Trạng thái"
             return (
-              <li key={st} className={!n && !on ? 'max-sm:hidden' : undefined}>
+              <li key={st} className={!n && !on ? 'phone:hidden' : undefined}>
                 <button
                   type="button" aria-pressed={on} onClick={() => onToggle(st)} title={tx('Lọc {status}', { status: tx(STATUS_LABEL[st]) })}
-                  className={'flex min-h-6 w-full justify-start gap-1.5 rounded-md bg-transparent px-1 py-0 text-left text-xs font-normal hover:bg-soft max-sm:min-h-10 '
+                  className={'flex min-h-6 w-full justify-start gap-1.5 rounded-md bg-transparent px-1 py-0 text-left text-xs font-normal hover:bg-soft touch:min-h-10 '
                     + (on ? 'text-ink ring-1 ring-brand' : n ? 'text-body' : 'text-mute')}
                 >
                   <Swatch status={st} />
@@ -162,16 +162,16 @@ function PaymentSteps({ line, onToggle }: { line: PoLine; onToggle: (k: PaymentF
   const fill = all ? 'bg-emerald-600' : 'bg-brand';
   const last = PAYMENT_FLAGS.findLast(([k]) => line[k]);
   return (
-    <div className="flex flex-col items-start gap-1 max-sm:items-end">
+    <div className="flex flex-col items-start gap-1 phone:items-end">
       <div role="group" aria-label={tx('Thanh toán của dòng {line}', { line: line.line_code })} className="flex items-center">
         {PAYMENT_FLAGS.map(([k, label, icon], i) => {
           const title = done[i] ? tx('Bỏ đánh dấu bước {step}', { step: tx(label) }) : tx('Đánh dấu bước {step} đã xong', { step: tx(label) });
           return (
             <span key={k} className="flex items-center">
-              {i > 0 && <span aria-hidden="true" className={'h-0.5 w-3 transition-colors duration-200 max-sm:w-4 ' + (done[i - 1] && done[i] ? fill : 'bg-line-strong')} />}
+              {i > 0 && <span aria-hidden="true" className={'h-0.5 w-3 transition-colors duration-200 touch:w-4 ' + (done[i - 1] && done[i] ? fill : 'bg-line-strong')} />}
               <button
                 type="button" aria-label={tx(label)} aria-pressed={done[i]} title={title} onClick={() => onToggle(k)}
-                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none max-sm:size-10 '
+                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none touch:size-10 '
                   + (done[i]
                     ? `border-transparent text-white ${fill}`
                     : 'border-line-strong bg-white text-mute hover:border-brand hover:bg-brand-soft hover:text-brand-strong')}
@@ -207,7 +207,7 @@ const Info = ({ label, children }: { label: string; children: ReactNode }) => (
 function Overview({ po, onEditWarning }: { po: Po; onEditWarning: () => void }) {
   const { tx } = useI18n();
   return (
-    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
+    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 phone:grid phone:grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
       <Info label={tx('Mã PO')}>{po.po_number}</Info>
       <Info label={tx('Khách hàng')}>{po.customer || '—'}</Info>
       <Info label={tx('Người phụ trách')}>
@@ -235,13 +235,13 @@ function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilte
   const { tx } = useI18n();
   if (!s) return null;
   return (
-    <div className="mb-3 grid grid-cols-2 gap-3 max-sm:[&>*:nth-child(3)]:col-span-2 sm:grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_2fr]">
+    <div className={statRowClass}>
       <StatCard label={tx('Tổng tiền')} value={fmtMoney(s.total_amount)} icon="money" tone="teal">
         <span className="block text-xs text-mute">{tx('theo số lượng hợp đồng')}</span>
       </StatCard>
       <StatCard
         label={tx('Tỷ lệ giao hàng')} icon="truck" tone="sky"
-        value={<>{Math.round(s.delivered_ratio * 100)}% <span className="text-xs font-normal text-mute">{tx('{a}/{b} dòng giao đủ', { a: s.delivered_count, b: s.line_count })}</span></>}
+        value={<>{Math.round(s.delivered_ratio * 100)}% <span className="text-xs font-normal text-mute phone:block phone:text-[11px] phone:leading-tight">{tx('{a}/{b} dòng giao đủ', { a: s.delivered_count, b: s.line_count })}</span></>}
       >
         <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
       </StatCard>
@@ -333,7 +333,7 @@ function Comments({ line, focusId, onClose, onChanged }: {
       <div className="min-w-0 flex-1">
         <div className="text-xs"><strong>{c.full_name}</strong> <span className="text-mute">{fmtDate(c.created_at)}</span></div>
         <div className="break-words whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
-        <button className={textButtonClass + ' text-xs max-sm:min-h-11'} onClick={() => setReplyTo({ id: rootId, name: c.full_name })}>{tx('Trả lời')}</button>
+        <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setReplyTo({ id: rootId, name: c.full_name })}>{tx('Trả lời')}</button>
       </div>
     </div>
   );
@@ -398,7 +398,7 @@ function LineForm({ line, onClose, onDone }: { line: PoLine; onClose: () => void
 
   return (
     <Modal title={tx('Sửa {line}', { line: line.line_code })} onClose={onClose} wide>
-      <div className="grid grid-cols-2 gap-x-4 max-sm:grid-cols-1">
+      <div className={formGridClass}>
         {fromBom && (
           <>
             <Field label={tx('Tên')}><input value={f.material_name} onChange={(e) => set('material_name')(e.target.value)} /></Field>
@@ -555,7 +555,7 @@ export default function PoDetail() {
         subtitle={<Overview po={po} onEditWarning={() => setEditingWarning(true)} />}
         badge={<Badge tone={po.status === 'open' ? 'info' : 'neutral'}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>}
         actions={
-          <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline max-sm:min-h-11" to={`/pos/${po.id}/bom`}>
+          <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline touch:min-h-11" to={`/pos/${po.id}/bom`}>
             <Icon name="layers" />{tx('Mở BOM')}
           </Link>
         }
@@ -574,23 +574,24 @@ export default function PoDetail() {
             <Icon name="star" size={14} filled={filter.keyFocus} />Key Focus
           </button>
           {filtered && (
-            <button className={linkButtonClass + ' text-[13px] max-sm:min-h-11'} onClick={() => setFilter(NO_FILTER)}>
+            <button className={linkButtonClass + ' text-[13px] touch:min-h-11'} onClick={() => setFilter(NO_FILTER)}>
               <Icon name="close" size={14} />{tx('Xóa lọc · {a}/{b} dòng', { a: visible.length, b: lines.length })}
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+        {/* Điện thoại: đổi cách xem và tìm kiếm nằm một hàng phía trên các nút lọc */}
+        <div className="flex flex-wrap items-center gap-2 phone:order-first phone:w-full phone:flex-nowrap">
           <div className={segmentGroupClass} role="group" aria-label={tx('Cách xem')}>
             {([['list', tx('Danh sách')], ['gantt', 'Gantt'], ['sheet', tx('Bảng tính')]] as const).map(([k, label]) => (
               <button
                 key={k} aria-pressed={mode === k} aria-label={label} title={label} onClick={() => setMode(k)}
-                className={segmentClass(mode === k) + ' px-2.5! max-sm:min-h-10'}
+                className={segmentClass(mode === k) + ' px-2.5! touch:min-h-10'}
               >
                 <Icon name={k} size={17} />
               </button>
             ))}
           </div>
-          <SearchInput className="w-64 max-sm:w-full" placeholder={tx('Tìm mã dòng, mã vật tư, tên…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <SearchInput className="w-64 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã dòng, mã vật tư, tên…')} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       </div>
       <ErrorMsg error={error} />
@@ -608,7 +609,7 @@ export default function PoDetail() {
           />
         </Suspense>
       ) : (
-      <TableCard cards>
+      <TableCard>
         <table>
           <thead><tr><th>{tx('Mã dòng')}</th><th>{tx('Vật tư / Nhà cung cấp')}</th><th>{tx('Đã nhận / HĐ')}</th><th className="text-right!">{tx('Đơn giá')}</th><th>{tx('Lịch giao')}</th><th>{tx('Trạng thái')}</th><th>{tx('Thanh toán')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
           <tbody>
@@ -661,7 +662,7 @@ export default function PoDetail() {
                     <PaymentSteps line={l} onToggle={(k) => void togglePayment(l, k)} />
                   </td>
                   <td data-no-row-click className="cursor-default">
-                    <div className="flex items-center justify-end gap-0.5 max-sm:w-full">
+                    <div className="flex items-center justify-end gap-0.5 phone:w-full">
                       <button
                         className={rowIconClass + (l.is_key_focus ? ' text-amber-500 hover:text-amber-600' : ' text-mute')} aria-pressed={l.is_key_focus}
                         title={l.is_key_focus ? tx('Bỏ Key Focus') : tx('Đánh dấu Key Focus')}
@@ -669,7 +670,7 @@ export default function PoDetail() {
                       >
                         <Icon name="star" filled={l.is_key_focus} />
                       </button>
-                      <button className={linkButtonClass + ' gap-1 px-2 max-sm:min-h-11'} title={tx('Bình luận')} aria-label={tx('Bình luận của dòng {line}: {n}', { line: l.line_code, n: l.comment_count })} onClick={() => { setFocusComment(null); setCommenting(l); }}>
+                      <button className={linkButtonClass + ' gap-1 px-2 touch:min-h-11'} title={tx('Bình luận')} aria-label={tx('Bình luận của dòng {line}: {n}', { line: l.line_code, n: l.comment_count })} onClick={() => { setFocusComment(null); setCommenting(l); }}>
                         <Icon name="chat" />{l.comment_count}
                       </button>
                     </div>

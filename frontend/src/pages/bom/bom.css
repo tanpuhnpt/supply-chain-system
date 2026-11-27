@@ -68,13 +68,8 @@
 .bomapp #toast.on { opacity: 1; transform: translate(-50%, 0) }
 
 
-@media (max-width: 860px) {
-  .bomapp { overflow: auto }
-
-  .bomapp { flex-direction: column; height: auto; min-height: 100% }
-
-}
-
+/* Các điều kiện điện thoại và cảm ứng dưới đây chép từ `phone` và `touch` trong styles.css.
+   Luật cho điện thoại đặt ở cuối file để đè được các luật chung. */
 
 /* Khu vẽ: thanh tiêu đề, thanh công cụ, thước, lưới, bản vẽ, marker. */
 .bomapp #stageCol { flex: 1; min-width: 0; display: flex; flex-direction: column }
@@ -87,18 +82,10 @@
   white-space: nowrap;
 }
 
-/* Màn vừa (cửa sổ 1024px, cột mã hoá rộng): các nút phụ chỉ còn biểu tượng, nút "Tải ảnh" giữ chữ. */
-@media (max-width: 1280px) {
+/* Màn vừa (máy tính bảng, cửa sổ hẹp, cột mã hoá rộng): các nút phụ chỉ còn biểu tượng, nút "Tải ảnh" giữ chữ. */
+@media (width <= 1280px) {
   .bomapp .tbtn:not(.primary) > span { display: none }
   .bomapp .cellSize > span { display: none }
-}
-
-/* Điện thoại, máy tính bảng: vùng bấm tối thiểu 44px. */
-@media (max-width: 860px) {
-  .bomapp #toolbar { padding: 4px 8px }
-  .bomapp .tbtn { height: 44px; min-width: 44px; justify-content: center }
-  .bomapp .cellSize input { height: 44px }
-  .bomapp .sep { display: none }
 }
 
 .bomapp .tbtn {
@@ -275,12 +262,6 @@
 
 
 
-@media (max-width: 860px) {
-  .bomapp #stageCol { height: 62vh; flex: none }
-
-}
-
-
 /* ---------- trạng thái lưu lên máy chủ ---------- */
 .bomapp .saveState { margin-left: auto; padding: 0 8px; font-size: 12px; font-weight: 500; color: var(--ink-soft) }
 
@@ -442,7 +423,7 @@
 
 .bomapp #railFoot #generateBtn:hover { background: var(--accent); color: #fff; filter: brightness(1.08) }
 
-@media (max-width: 860px) {
+@media (width < 40rem), (pointer: coarse) {
   .bomapp #railFoot :is(button, a) { height: 44px }
 }
 
@@ -469,16 +450,6 @@
 .bomapp #railResizer:focus-visible { outline: none }
 
 .bomapp:has(#railResizer.active) { cursor: col-resize; user-select: none }
-
-@media (max-width: 860px) {
-  .bomapp #rail { width: 100%; border-left: 0; border-top: 1px solid var(--line) }
-
-  .bomapp #railResizer { display: none }
-
-  .bomapp #groups { max-height: 52vh }
-
-}
-
 
 /* Hộp thoại: Cài đặt và xác nhận. */
 .bomapp dialog {
@@ -575,10 +546,27 @@
 
 /* ---------- nhúng trong trang hệ thống ---------- */
 .bomapp { position: relative; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-card) }
-/* Màn rộng: trang vừa khít cửa sổ (.app-fill, styles.css), khu BOM lấy hết chiều cao còn lại nên không phải cuộn trang.
+/* Trang vừa khít cửa sổ (.app-fill, styles.css), khu BOM lấy hết chiều cao còn lại nên không phải cuộn trang.
    Cửa sổ quá thấp thì giữ tối thiểu 380px để còn làm việc được (khi đó trang mới cuộn). */
-@media (min-width: 861px) {
-  .bomapp { flex: 1; height: auto; min-height: 380px }
-}
+.bomapp { flex: 1; height: auto; min-height: 380px }
 .bomapp .bom-fatal { display: flex; align-items: center; gap: 10px; padding: 12px; max-width: 640px; font: 15px system-ui, sans-serif; color: #b91c1c }
 .bomapp .bom-loading { color: var(--ink-soft) }
+
+/* Cảm ứng: vùng bấm thanh công cụ tối thiểu 44px (đặt sau luật chung để đè được). */
+@media (width < 40rem), (pointer: coarse) {
+  .bomapp #toolbar { padding: 4px 8px }
+  .bomapp .tbtn { height: 44px; min-width: 44px; justify-content: center }
+  .bomapp .cellSize input { height: 44px }
+  .bomapp .sep { display: none }
+}
+
+/* Điện thoại: khu vẽ ở trên, cột mã hoá xếp dưới, cuộn cả trang. */
+@media (width < 40rem), (pointer: coarse) and (height < 32rem) {
+  .bomapp { flex: none; flex-direction: column; min-height: 100%; overflow: auto }
+  .bomapp #stageCol { height: 62vh; flex: none }
+  .bomapp #rail { width: 100%; border-left: 0; border-top: 1px solid var(--line) }
+  .bomapp #railResizer { display: none }
+  .bomapp #groups { max-height: 52vh }
+  /* Thông báo ngắn nằm trên thanh menu ở đáy */
+  .bomapp #toast { bottom: calc(80px + env(safe-area-inset-bottom)) }
+}

@@ -67,7 +67,7 @@ function Bell({ role }: { role: Role }) {
   };
 
   return (
-    <div className="sm:relative" ref={ref}>
+    <div className="relative phone:static" ref={ref}>
       <button
         className={iconButtonClass + ' relative'} onClick={toggle} aria-expanded={open}
         aria-label={data.unread > 0 ? tx('Thông báo, {n} chưa đọc', { n: data.unread }) : tx('Thông báo')}
@@ -76,7 +76,7 @@ function Bell({ role }: { role: Role }) {
         {data.unread > 0 && <span className="absolute top-0 right-0 min-w-4.5 rounded-full bg-danger px-1 text-[11px] leading-4.5 font-semibold text-white">{data.unread}</span>}
       </button>
       {open && (
-        <div className="absolute top-14 right-2 left-2 z-40 flex max-h-[min(30rem,75vh)] flex-col overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-pop sm:top-12 sm:right-0 sm:left-auto sm:w-96">
+        <div className="absolute top-12 right-0 z-40 flex max-h-[min(30rem,75vh)] w-96 flex-col overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-pop phone:top-14 phone:right-2 phone:w-[min(26rem,calc(100%-1rem))]">
           <div className="flex items-center justify-between gap-2 border-b border-line py-1.5 pr-2 pl-4">
             <h2>{tx('Thông báo')}</h2>
             <button className={linkButtonClass + ' text-xs'} onClick={readAll}>{tx('Đọc hết')}</button>
@@ -110,7 +110,7 @@ function Bell({ role }: { role: Role }) {
             ))}
             {data.has_more && (
               <div className="p-2 text-center">
-                <button className={textButtonClass + ' text-xs max-sm:min-h-11'} onClick={() => setLimit(limit + PAGE)}>{tx('Xem thêm')}</button>
+                <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setLimit(limit + PAGE)}>{tx('Xem thêm')}</button>
               </div>
             )}
           </div>
@@ -123,7 +123,8 @@ function Bell({ role }: { role: Role }) {
 const Brand = () => (
   <div className="flex shrink-0 items-center gap-2.5">
     <span className="inline-flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-teal-700 to-sky-700 text-lg font-bold text-white shadow-card">T</span>
-    <span className="leading-tight max-[379px]:sr-only">
+    {/* Máy tính bảng rất hẹp (dưới 768px): chỉ còn biểu tượng để menu có chỗ */}
+    <span className="leading-tight max-md:sr-only phone:not-sr-only">
       <span className="block text-base font-bold tracking-[2px]">TRIHO</span>
       <span className="block text-[11px] text-mute">Supply Chain</span>
     </span>
@@ -143,38 +144,45 @@ function useLastPaths() {
   return (to: string) => (to === section ? to : last[to] ?? to);
 }
 
-/** Thanh đầu trang. Màn hình rộng: một hàng; hẹp hơn: menu xuống hàng thứ hai và chỉ hàng này dính lại khi cuộn. */
+/** Khung ứng dụng cho hai loại thiết bị (xem `phone` trong styles.css).
+    Máy tính bảng, laptop: thanh đầu trang một hàng, menu phân hệ nằm giữa; dưới 1024px (máy tính bảng dọc)
+    menu xếp biểu tượng trên chữ và ẩn tên đăng nhập cho vừa chỗ.
+    Điện thoại: thanh đầu trang chỉ còn thương hiệu, thông báo, tài khoản (chọn ngôn ngữ nằm trong menu tài khoản);
+    menu phân hệ là thanh cố định ở đáy màn hình, vừa tầm ngón tay. */
 function Shell({ user, onLogout, children }: { user: User; onLogout: () => void; children: ReactNode }) {
   const { tx } = useI18n();
   const target = useLastPaths();
   /* Bàn làm việc BOM dùng trọn cửa sổ: rộng hết cỡ và cao vừa khít (xem .app-fill trong styles.css). */
   const fill = useMatch('/pos/:id/bom') !== null;
-  const width = fill ? 'w-full px-3 ' : 'mx-auto max-w-360 px-3 lg:px-6 ';
+  const width = fill ? 'w-full px-3 ' : 'mx-auto max-w-360 px-[clamp(.75rem,2vw,1.5rem)] ';
   return (
     <div className={fill ? 'app-fill' : ''}>
       <a href="#noi-dung" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow-pop">{tx('Đến nội dung chính')}</a>
-      <header className="sticky -top-14 z-30 shrink-0 border-b border-line bg-white/90 shadow-card backdrop-blur-md lg:top-0">
-        <div className={width + 'flex flex-wrap items-center gap-x-3 lg:flex-nowrap'}>
+      {/* Điện thoại không làm mờ nền: backdrop-filter sẽ giữ thanh menu cố định ở đáy lại bên trong thanh đầu trang */}
+      <header className="sticky top-0 z-30 shrink-0 border-b border-line bg-white/90 shadow-card backdrop-blur-md phone:bg-white phone:backdrop-filter-none">
+        {/* Hai cột hai bên bằng nhau nên menu nằm đúng giữa thanh */}
+        <div className={width + 'grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 phone:flex'}>
           <div className="flex h-14 items-center"><Brand /></div>
-          <nav aria-label={tx('Phân hệ')} className="order-last grid w-full auto-cols-fr grid-flow-col gap-1 pb-2 lg:order-none lg:ml-8 lg:flex lg:w-auto lg:gap-1.5 lg:pb-0">
+          <nav aria-label={tx('Phân hệ')} className="flex justify-center gap-1.5 max-lg:gap-1 phone:fixed phone:inset-x-0 phone:bottom-0 phone:border-t phone:border-line phone:bg-white phone:px-2 phone:pt-1 phone:pb-[calc(0.25rem+env(safe-area-inset-bottom))] phone:shadow-pop">
             {NAV.filter((n) => n.roles.includes(user.role)).map((n) => (
               <NavLink
                 key={n.to} to={target(n.to)}
-                className={({ isActive }) => 'flex min-h-11 items-center justify-center gap-2 rounded-full px-2 font-medium whitespace-nowrap no-underline transition-colors hover:no-underline max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:py-1 max-sm:text-xs lg:min-h-10 lg:px-4 '
+                className={({ isActive }) => 'flex min-h-10 items-center justify-center gap-2 rounded-full px-4 font-medium whitespace-nowrap no-underline transition-colors hover:no-underline touch:min-h-11 max-lg:min-h-12 max-lg:flex-col max-lg:gap-0 max-lg:rounded-2xl max-lg:px-2.5 max-lg:text-xs phone:min-h-14 phone:max-w-40 phone:flex-1 phone:gap-0.5 phone:px-1 '
                   + (isActive ? 'bg-brand text-white shadow-card' : 'text-body hover:bg-soft hover:text-ink')}
               >
-                <Icon name={n.icon} size={18} />{tx(n.label)}
+                <Icon name={n.icon} size={18} className="phone:size-5.5" />{tx(n.label)}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex h-14 items-center gap-1.5">
-            <LanguageSwitcher />
+            <span className="phone:hidden"><LanguageSwitcher /></span>
             <Bell role={user.role} />
             <UserMenu user={user} onLogout={onLogout} />
           </div>
         </div>
       </header>
-      <main id="noi-dung" className={width + (fill ? 'py-2' : 'py-4 lg:py-5')}>
+      {/* Điện thoại chừa chỗ ở đáy cho thanh menu */}
+      <main id="noi-dung" className={width + (fill ? 'py-2' : 'py-5 phone:py-4') + ' phone:pb-[calc(5rem+env(safe-area-inset-bottom))]'}>
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>{children}</Suspense>
       </main>
     </div>

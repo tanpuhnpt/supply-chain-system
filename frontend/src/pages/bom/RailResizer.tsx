@@ -2,9 +2,10 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { clamp } from './lib/utils';
 
-/** Độ rộng mặc định, nhỏ nhất của cột mã hoá (px). Lớn nhất: 60% bề ngang khu BOM. */
-const DEFAULT_W = 360;
+/** Độ rộng nhỏ nhất của cột mã hoá (px). Lớn nhất: 60% bề ngang khu BOM. */
 const MIN_W = 260;
+/** Độ rộng mặc định: 360px, cửa sổ hẹp (máy tính bảng dọc) thì thu theo 36% để khu vẽ còn đủ chỗ. */
+const defaultWidth = () => clamp(Math.round(window.innerWidth * 0.36), MIN_W, 360);
 const STORE_KEY = 'bom.railWidth';
 /** Bước đổi độ rộng bằng phím mũi tên. */
 const STEP = 24;
@@ -15,7 +16,7 @@ const maxOf = (el: Element | null) => Math.max(MIN_W, Math.round((el?.parentElem
 export function useRailWidth() {
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(STORE_KEY));
-    return Number.isFinite(saved) && saved >= MIN_W ? saved : DEFAULT_W;
+    return Number.isFinite(saved) && saved >= MIN_W ? saved : defaultWidth();
   });
   const set = (w: number) => {
     setWidth(w);
@@ -47,7 +48,7 @@ export default function RailResizer({ width, onChange }: { width: number; onChan
     const max = maxOf(e.currentTarget);
     if (e.key === 'ArrowLeft') onChange(clamp(width + STEP, MIN_W, max));
     else if (e.key === 'ArrowRight') onChange(clamp(width - STEP, MIN_W, max));
-    else if (e.key === 'Home') onChange(DEFAULT_W);
+    else if (e.key === 'Home') onChange(defaultWidth());
     else return;
     e.preventDefault();
   };
@@ -59,7 +60,7 @@ export default function RailResizer({ width, onChange }: { width: number; onChan
       aria-label={t('bom.resizeRail')} title={t('bom.resizeRail')}
       aria-valuenow={width} aria-valuemin={MIN_W}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finish} onPointerCancel={finish}
-      onDoubleClick={() => onChange(DEFAULT_W)} onKeyDown={onKeyDown}
+      onDoubleClick={() => onChange(defaultWidth())} onKeyDown={onKeyDown}
     />
   );
 }

@@ -8,7 +8,7 @@ import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
 import {
   Badge, Combo, EmptyRow, ErrorMsg, Field, MoreRows, Num, OkMsg, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
-  chipClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged,
+  chipClass, formGridClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged,
   type ComboOption, type Tone,
 } from '../ui';
 import { MaterialFinder, MaterialPanel } from './stock/MaterialPanel';
@@ -28,8 +28,9 @@ const samePosition = (a: string, b: string) => {
 };
 
 /** Khung biểu mẫu nhập, xuất, kiểm kê: đủ rộng để xếp ô thành hai cột, đỡ phải cuộn. */
-const formClass = panelClass + ' max-w-4xl p-5';
-const formGridClass = 'grid grid-cols-2 gap-x-4 max-sm:grid-cols-1';
+const formClass = panelClass + ' max-w-4xl p-5 phone:p-4';
+/** Hàng nút của biểu mẫu: điện thoại thì nút giãn hết bề ngang cho dễ bấm. */
+const formActionsClass = 'mt-3 flex flex-wrap gap-2 phone:*:flex-[1_1_12rem]';
 
 /** Màu hạng 1, 2, 3 trong bảng xuất nhiều. */
 const RANK_COLORS = ['bg-amber-200 text-amber-950', 'bg-teal-100 text-teal-800', 'bg-sky-100 text-sky-800'];
@@ -100,11 +101,14 @@ function Overview({ initialSearch, narrow, onOpen }: { initialSearch: string; na
           <StatCard label={tx('Biến động 24 giờ')} value={stats.moves_24h} icon="swap" tone="sky" />
         </StatGrid>
       )}
-      <div className={narrow ? 'flex flex-col gap-3' : 'grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]'}>
-        <div className="min-w-0">
+      {/* Đủ chỗ thì bảng xuất nhiều đứng bên phải bảng tồn, không thì xuống dưới */}
+      <div className={narrow ? 'flex flex-col gap-3' : 'flex flex-wrap items-start gap-3'}>
+        <div className={narrow ? 'min-w-0' : 'min-w-0 flex-[999_1_44rem]'}>
           <Balances initialSearch={initialSearch} level={level} onLevel={setLevel} onOpen={(id) => onOpen({ id })} />
         </div>
-        {stats && <TopUsed items={stats.top5} onOpen={(code) => onOpen({ code })} />}
+        {stats && (
+          <div className={narrow ? 'min-w-0' : 'min-w-0 flex-[1_1_18rem]'}><TopUsed items={stats.top5} onOpen={(code) => onOpen({ code })} /></div>
+        )}
       </div>
     </>
   );
@@ -117,8 +121,8 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
   const list = usePaged<Balance>(`/stock/balances?q=${encodeURIComponent(search)}${level ? `&level=${level}` : ''}`, 200);
   const rows = list.items;
   return (
-    <TableCard cards footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
-      <SearchInput className="w-72 max-sm:w-full" placeholder={tx('Tìm mã, tên, vị trí…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+    <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+      <SearchInput className="w-72 phone:w-full" placeholder={tx('Tìm mã, tên, vị trí…')} value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="flex flex-wrap gap-1.5">
         {LEVELS.map(([k, label]) => <button key={k} className={chipClass(level === k)} aria-pressed={level === k} onClick={() => onLevel(k)}>{tx(label)}</button>)}
       </div>
@@ -129,7 +133,7 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
         <tbody>
           {rows.map((r) => (
             <tr key={`${r.material_id}-${r.location_id}-${r.position}`} className={r.is_low ? 'bg-red-50' : ''} {...rowClick(() => onOpen(r.material_id))}>
-              <td className="whitespace-nowrap"><button className={textButtonClass + ' font-semibold max-sm:min-h-11'} title={tx('Mở vật tư')} onClick={() => onOpen(r.material_id)}>{r.material_code}</button></td>
+              <td className="whitespace-nowrap"><button className={textButtonClass + ' font-semibold touch:min-h-11'} title={tx('Mở vật tư')} onClick={() => onOpen(r.material_id)}>{r.material_code}</button></td>
               <td data-label={tx('Tên')}>{r.material_name}</td>
               <td data-label={tx('Vị trí')}>{r.location_code ?? <span className="text-mute">—</span>}</td>
               <td data-label={tx('Vị trí cụ thể')}>{r.position ?? <span className="text-mute">—</span>}</td>
@@ -137,7 +141,7 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
               <td className="text-right tabular-nums" data-label={tx('Tổng tồn')}>{r.total_qty}</td>
               <td className="text-right tabular-nums" data-label={tx('Ngưỡng')}>{r.min_qty ?? <span className="text-mute">—</span>}</td>
               <td data-label={tx('Tình trạng')}>
-                <div className="flex flex-wrap gap-1 max-sm:justify-end">
+                <div className="flex flex-wrap gap-1 phone:justify-end">
                   {r.is_empty && <Badge>{tx('Hết hàng')}</Badge>}
                   {r.is_low && <Badge tone="danger"><Icon name="alert" size={12} />{tx('Tồn thấp')}</Badge>}
                   {!r.is_empty && !r.is_low && <Badge tone="ok">{tx('Còn hàng')}</Badge>}
@@ -241,7 +245,7 @@ function Inbound({ locations, material, onDone, onLabel, onDocument }: FormProps
         </div>
       )}
       <ErrorMsg error={error} /><OkMsg>{ok}</OkMsg>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className={formActionsClass}>
         <button disabled={busy || !line || !f.location_id || !f.position.trim() || !((f.qty ?? 0) > 0)} onClick={submit}><Icon name="download" />{tx('Ghi nhập kho')}</button>
         {done && <button className={secondaryButtonClass} onClick={() => onLabel(done.materialId)}><Icon name="printer" />{tx('In nhãn QR')}</button>}
         {done && <button className={secondaryButtonClass} onClick={() => onDocument({ docType: 'inbound', ids: [done.txnId] })}><Icon name="document" />{tx('Tạo phiếu nhập PDF')}</button>}
@@ -304,7 +308,7 @@ function Outbound({ material, onDone, onDocument }: FormProps) {
       {sel && (f.qty ?? 0) > sel.qty && <p className="text-xs text-danger">{tx('Vượt tồn ({n})', { n: sel.qty })}</p>}
       <Field label={tx('Ghi chú')}><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
       <ErrorMsg error={error} /><OkMsg>{ok}</OkMsg>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className={formActionsClass}>
         <button disabled={busy || !sel || !((f.qty ?? 0) > 0) || (f.qty ?? 0) > sel.qty} onClick={submit}><Icon name="truck" />{tx('Đồng bộ xuất kho')}</button>
         {doneId && <button className={secondaryButtonClass} onClick={() => onDocument({ docType: 'outbound', ids: [doneId] })}><Icon name="document" />{tx('Tạo phiếu xuất PDF')}</button>}
       </div>
@@ -368,7 +372,7 @@ function Stocktake({ locations, material, onDone }: Pick<FormProps, 'material' |
       )}
       <Field label={tx('Số đếm thực tế')}><Num value={f.counted_qty} onChange={(v) => setF({ ...f, counted_qty: v })} /></Field>
       <ErrorMsg error={error} /><OkMsg>{ok}</OkMsg>
-      <div className="mt-3">
+      <div className={formActionsClass}>
         <button disabled={busy || !f.material_id || !f.location_id || position === undefined || f.counted_qty === null || f.counted_qty < 0} onClick={submit}><Icon name="check" />{tx('Ghi kiểm kê')}</button>
       </div>
     </div>
@@ -415,9 +419,9 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
             <tr key={t.id} {...(t.type !== 'adjustment' && canPick(t) ? rowClick(() => setPicked(toggleItem(picked, t.id))) : {})}>
               <td>
                 {t.type !== 'adjustment' && (
-                  <label className="flex items-center gap-2 max-sm:min-h-11">
+                  <label className="flex items-center gap-2 touch:min-h-11">
                     <input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: t.id })} checked={picked.includes(t.id)} disabled={!canPick(t)} onChange={() => setPicked(toggleItem(picked, t.id))} />
-                    <span className="text-xs text-mute sm:hidden">{tx('Chọn để in phiếu')}</span>
+                    <span className="hidden text-xs text-mute phone:inline">{tx('Chọn để in phiếu')}</span>
                   </label>
                 )}
               </td>

@@ -8,7 +8,7 @@
    Bàn phím: Enter / Shift+Enter lưu rồi xuống / lên một hàng, ↑ ↓ cũng chuyển hàng, Esc bỏ thay đổi, Tab sang ô bên cạnh.
    Kéo để sao chép (như Excel): ô đang chọn có tay nắm vuông ở góc dưới phải; kéo lên/xuống trong cùng cột rồi thả thì giá trị
    của ô đó được chép vào các ô trong vùng (bỏ qua ô bị khóa ở dòng đó), cũng chờ nút Lưu. Không áp dụng cho bước thanh toán. */
-import { useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { errorText, fmtDate, fmtDay, fmtMoney, fmtPrice, MANUAL_STATUSES, STATUS_LABEL } from '../api';
 import { Icon } from '../icons';
 import { msg, pickName, useI18n, type UiText } from '../i18n';
@@ -123,7 +123,7 @@ function focusCell(row: number, col: number) {
   if (el instanceof HTMLInputElement && el.type === 'text') el.select();
 }
 
-const cellBase = 'block h-8 w-full min-h-0 rounded-none border-0 bg-transparent px-2 py-0 text-[13px] text-ink outline-none max-sm:h-11 '
+const cellBase = 'block h-8 w-full min-h-0 rounded-none border-0 bg-transparent px-2 py-0 text-[13px] text-ink outline-none touch:h-11 '
   + 'focus:bg-white focus:ring-2 focus:ring-brand focus:ring-inset';
 const errorRing = ' ring-2 ring-danger ring-inset';
 
@@ -188,7 +188,7 @@ function EditCell({ line, shown, dirty, col, field, row, ci, onChange, fx }: {
       {link && (
         <a
           href={link} target="_blank" rel="noopener noreferrer" title={tx('Mở link')} aria-label={tx('Mở link')}
-          className="absolute inset-y-0 right-0 flex w-7 items-center justify-center text-brand hover:bg-brand-soft max-sm:w-11"
+          className="absolute inset-y-0 right-0 flex w-7 items-center justify-center text-brand hover:bg-brand-soft touch:w-11"
         >
           <Icon name="next" size={14} />
         </a>
@@ -226,7 +226,7 @@ function CheckCell({ line, shown, dirty = false, col, row, ci, onToggle, fx = NO
   const checked = !!shown[col.field as keyof PoLine];
   return (
     <td className={'p-0! text-center ' + dirtyClass(dirty) + (error ? errorRing : '') + fxClass(fx)} title={error || (dirty ? tx('Chưa lưu') : undefined)}>
-      <label className="flex h-8 w-full cursor-pointer items-center justify-center max-sm:h-11">
+      <label className="flex h-8 w-full cursor-pointer items-center justify-center touch:h-11">
         <input
           type="checkbox" data-sheet-cell={`${row}:${ci}`} aria-label={`${tx(col.label)} — ${line.line_code}`}
           checked={checked}
@@ -302,7 +302,7 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
     const handle = here && fillable(c) ? (
       <span
         data-fill-handle aria-hidden="true" title={tx('Kéo để sao chép sang các ô khác')}
-        className="absolute right-0 bottom-0 z-[5] size-2.5 cursor-crosshair touch-none border border-white bg-brand max-sm:size-4"
+        className="absolute right-0 bottom-0 z-[5] size-2.5 cursor-crosshair touch-none border border-white bg-brand touch:size-4"
         onPointerDown={(e) => startFill(e, row, ci)} onPointerMove={moveFill} onPointerUp={endFill} onPointerCancel={() => setDrag(null)}
       />
     ) : null;
@@ -325,7 +325,7 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
     return (
       <td
         key={ci}
-        className={'h-8 truncate bg-soft/60 px-2! text-body max-sm:h-11 ' + (c.right ? 'text-right tabular-nums' : '')}
+        className={'h-8 truncate bg-soft/60 px-2! text-body touch:h-11 ' + (c.right ? 'text-right tabular-nums' : '')}
         title={c.field ? tx(c.lockedWhy!) : typeof v === 'string' ? v : undefined}
       >
         {c.kind === 'status' ? tx(STATUS_LABEL[v as LineStatus]) : (v ?? <span className="text-mute">—</span>)}
@@ -340,18 +340,19 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
         <span className={'mr-auto text-xs ' + (pending ? 'font-medium text-warn' : 'text-mute')} role="status" aria-live="polite">
           {pending ? tx('{n} ô chưa lưu', { n: pending }) : tx('Không có thay đổi chưa lưu')}
         </span>
-        <button type="button" className={linkButtonClass + ' max-sm:min-h-11'} disabled={!pending || saving} onClick={onDiscard}>{tx('Hủy thay đổi')}</button>
-        <button type="button" className="max-sm:min-h-11" disabled={!pending || saving} onClick={onSaveAll}>
+        <button type="button" className={linkButtonClass + ' touch:min-h-11'} disabled={!pending || saving} onClick={onDiscard}>{tx('Hủy thay đổi')}</button>
+        <button type="button" className="touch:min-h-11" disabled={!pending || saving} onClick={onSaveAll}>
           {saving ? tx('Đang lưu…') : tx('Lưu')}
         </button>
       </div>
       <div ref={scrollRef} className={'max-h-[70vh] overflow-auto' + (drag ? ' cursor-crosshair select-none' : '')} data-line-sheet onFocusCapture={onFocusCapture}>
-        <table className="table-fixed [&_td]:border [&_td]:border-line [&_td]:py-0 [&_th]:border [&_th]:border-line" style={{ width: total, minWidth: '100%' }}>
+        {/* Điện thoại chỉ giữ cột Mã vật tư đứng yên (cột Danh mục cuộn theo) để còn chỗ xem các cột khác */}
+        <table className="table-fixed [&_td]:border [&_td]:border-line [&_td]:py-0 [&_th]:border [&_th]:border-line" style={{ width: total, minWidth: '100%', '--cat': `${CAT_WIDTH}px` } as CSSProperties}>
           <colgroup><col style={{ width: CAT_WIDTH }} /><col style={{ width: FIRST_WIDTH }} />{COLS.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>
           <thead className="sticky top-0 z-20">
             <tr>
-              <th className="sticky left-0 z-10 bg-soft! px-2! py-2!">{tx('Danh mục')}</th>
-              <th className="sticky z-10 bg-soft! px-2! py-2!" style={{ left: CAT_WIDTH }}>{tx('Mã vật tư')}</th>
+              <th className="sticky left-0 z-10 bg-soft! px-2! py-2! phone:static">{tx('Danh mục')}</th>
+              <th className="sticky left-(--cat) z-10 bg-soft! px-2! py-2! phone:left-0">{tx('Mã vật tư')}</th>
               {COLS.map((c, i) => (
                 <th key={i} className={'bg-soft! px-2! py-2! whitespace-normal! ' + (c.right ? 'text-right! ' : '') + (c.kind === 'check' || c.kind === 'step' ? 'text-center!' : '')}>
                   {tx(c.label)}{!c.field && <span className="sr-only"> ({tx('chỉ xem')})</span>}
@@ -364,11 +365,11 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
               <tr key={l.id} data-sheet-row={l.id} data-sheet-index={row} className={l.is_overdue ? 'bg-red-50' : l.is_due_soon ? 'bg-amber-50' : 'bg-white'}>
                 {spans[row] > 0 && (
                   // Ô gộp: phủ mọi hàng cùng danh mục, chữ đứng ở đầu nhóm
-                  <td rowSpan={spans[row]} className="sticky left-0 z-10 bg-white px-2! py-1.5! align-top font-medium text-ink" data-sheet-category>
+                  <td rowSpan={spans[row]} className="sticky left-0 z-10 bg-white px-2! py-1.5! align-top font-medium text-ink phone:static" data-sheet-category>
                     {pickName(lang, l.category_names) || <span className="text-mute">{tx('Chưa phân loại')}</span>}
                   </td>
                 )}
-                <td className="sticky z-10 bg-inherit px-2! font-semibold whitespace-nowrap" style={{ left: CAT_WIDTH }} title={l.line_code}>
+                <td className="sticky left-(--cat) z-10 bg-inherit px-2! font-semibold whitespace-nowrap phone:left-0" title={l.line_code}>
                   <span className="block truncate">{l.material_code}</span>
                 </td>
                 {COLS.map((c, ci) => cell(l, c, row, ci))}

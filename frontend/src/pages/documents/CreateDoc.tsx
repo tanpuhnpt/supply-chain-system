@@ -5,7 +5,7 @@ import { useAuth } from '../../auth';
 import { msg, useI18n } from '../../i18n';
 import type { Doc, StockTransaction } from '../../types';
 import { Icon } from '../../icons';
-import { ErrorMsg, Field, Modal, ModalFooter, Num, SearchInput, Tabs, chipClass, iconButtonClass, linkButtonClass, rowClass, secondaryButtonClass, textButtonClass, useAction } from '../../ui';
+import { ErrorMsg, Field, Modal, ModalFooter, Num, SearchInput, Tabs, chipClass, iconButtonClass, linkButtonClass, rowClass, rowClick, secondaryButtonClass, textButtonClass, useAction } from '../../ui';
 
 type DocType = 'inbound' | 'outbound';
 export const DOC_TYPES = [['inbound', msg('Phiếu nhập')], ['outbound', msg('Phiếu xuất')]] as const;
@@ -51,15 +51,19 @@ function TransactionPicker({ docType, selected, onToggle }: { docType: DocType; 
     <>
       <div className={rowClass + ' flex-wrap'}>
         {RANGES.map(([k, l]) => <button key={k} className={chipClass(range === k)} aria-pressed={range === k} onClick={() => setRange(k)}>{tx(l)}</button>)}
-        <SearchInput className="w-56 max-sm:w-full" placeholder={tx('Tìm mã, tên, ghi chú…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput className="w-56 phone:order-first phone:w-full" placeholder={tx('Tìm mã, tên, ghi chú…')} value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="max-h-52 overflow-auto rounded-xl border border-line">
-        <table data-transactions>
-          <tbody>
+        {/* Điện thoại: mỗi giao dịch hai hàng (ngày, vị trí, số lượng; rồi vật tư). Bấm vào dòng là chọn. */}
+        <table data-transactions className="phone:block">
+          <tbody className="phone:block">
             {rows.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id} {...rowClick(() => onToggle(t))} className="phone:flex touch:min-h-11 phone:flex-wrap phone:items-center phone:border-b phone:border-line phone:py-1.5 phone:last:border-b-0 phone:*:border-0 phone:*:py-0.5">
                 <td><input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: t.id })} checked={selected.includes(t.id)} onChange={() => onToggle(t)} /></td>
-                <td>{fmtDate(t.created_at)}</td><td>{t.material_code} — {t.material_name}</td><td>{t.location_code}</td><td>{Math.abs(t.qty_delta)}</td>
+                <td>{fmtDate(t.created_at)}</td>
+                <td className="phone:order-last phone:w-full phone:pl-11!">{t.material_code} — {t.material_name}</td>
+                <td>{t.location_code}</td>
+                <td className="font-semibold tabular-nums phone:ml-auto">{Math.abs(t.qty_delta)}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td className="text-mute">{tx('Không có giao dịch')}</td></tr>}
@@ -153,7 +157,7 @@ export default function CreateDoc({ from, onClose, onDone }: { from?: DocSource;
       )}
 
       <h3>{tx('Dòng phiếu')}</h3>
-      <div className="max-h-72 overflow-auto rounded-xl border border-line">
+      <div className="ui-cards max-h-72 overflow-auto rounded-xl border border-line phone:max-h-none phone:overflow-visible">
         <table data-doc-lines>
           <thead><tr><th>{tx('Ảnh')}</th><th>{tx('Tên')}</th><th>{tx('Mã')}</th><th>{tx('SL/thùng')}</th><th>{tx('Số thùng')}</th><th>{tx('Tổng')}</th><th /></tr></thead>
           <tbody>
@@ -161,24 +165,24 @@ export default function CreateDoc({ from, onClose, onDone }: { from?: DocSource;
               const each = perBox(l);
               return (
                 <tr key={`t${l.txn.id}`}>
-                  <td><ImageCell image={l.image} fallback={l.txn.image_url} onPick={(f) => upload(f, (image) => setStockLine(l.txn.id, { image }))} onClear={() => setStockLine(l.txn.id, { image: null })} /></td>
-                  <td>{l.txn.material_name}</td><td className="break-all">{l.txn.material_code}</td>
-                  <td>{each ?? <span className="text-danger text-xs">{tx('Không ra số nguyên')}</span>}</td>
-                  <td><Num className={`w-16 ${countClass}`} min={1} step={1} aria-label={tx('Số thùng')} value={l.boxes} onChange={(boxes) => setStockLine(l.txn.id, { boxes })} /></td>
-                  <td>{Math.abs(l.txn.qty_delta)}</td>
-                  <td><button className={iconButtonClass} aria-label={tx('Bỏ dòng')} onClick={() => toggle(l.txn)}><Icon name="close" /></button></td>
+                  <td data-label={tx('Ảnh')}><ImageCell image={l.image} fallback={l.txn.image_url} onPick={(f) => upload(f, (image) => setStockLine(l.txn.id, { image }))} onClear={() => setStockLine(l.txn.id, { image: null })} /></td>
+                  <td data-label={tx('Tên')}>{l.txn.material_name}</td><td className="break-all" data-label={tx('Mã')}>{l.txn.material_code}</td>
+                  <td data-label={tx('SL/thùng')}>{each ?? <span className="text-danger text-xs">{tx('Không ra số nguyên')}</span>}</td>
+                  <td data-label={tx('Số thùng')}><Num className={`w-16 phone:w-28 ${countClass}`} min={1} step={1} aria-label={tx('Số thùng')} value={l.boxes} onChange={(boxes) => setStockLine(l.txn.id, { boxes })} /></td>
+                  <td data-label={tx('Tổng')}>{Math.abs(l.txn.qty_delta)}</td>
+                  <td className="phone:text-right"><button className={iconButtonClass} aria-label={tx('Bỏ dòng')} onClick={() => toggle(l.txn)}><Icon name="close" /></button></td>
                 </tr>
               );
             })}
             {manual.map((l) => (
               <tr key={`m${l.key}`}>
-                <td><ImageCell image={l.image} onPick={(f) => upload(f, (image) => setManualLine(l.key, { image }))} onClear={() => setManualLine(l.key, { image: null })} /></td>
-                <td><input className="w-40" aria-label={tx('Tên hàng')} placeholder={tx('Tên *')} value={l.name} onChange={(e) => setManualLine(l.key, { name: e.target.value })} /></td>
-                <td><input className="w-28" aria-label={tx('Mã hàng')} placeholder={tx('Mã *')} value={l.code} onChange={(e) => setManualLine(l.key, { code: e.target.value })} /></td>
-                <td><Num className={`w-20 ${countClass}`} min={1} step={1} inputMode="numeric" aria-label={tx('Số lượng mỗi thùng')} placeholder={tx('SL *')} value={l.qty} onChange={(qty) => setManualLine(l.key, { qty })} /></td>
-                <td><Num className={`w-16 ${countClass}`} min={1} step={1} aria-label={tx('Số thùng')} value={l.boxes} onChange={(boxes) => setManualLine(l.key, { boxes })} /></td>
-                <td>{isCount(l.qty) && isCount(l.boxes) ? l.qty * l.boxes : ''}</td>
-                <td><button className={iconButtonClass} aria-label={tx('Bỏ dòng')} onClick={() => setManual((list) => list.filter((x) => x.key !== l.key))}><Icon name="close" /></button></td>
+                <td data-label={tx('Ảnh')}><ImageCell image={l.image} onPick={(f) => upload(f, (image) => setManualLine(l.key, { image }))} onClear={() => setManualLine(l.key, { image: null })} /></td>
+                <td data-label={tx('Tên')}><input className="w-40 phone:w-full" aria-label={tx('Tên hàng')} placeholder={tx('Tên *')} value={l.name} onChange={(e) => setManualLine(l.key, { name: e.target.value })} /></td>
+                <td data-label={tx('Mã')}><input className="w-28 phone:w-full" aria-label={tx('Mã hàng')} placeholder={tx('Mã *')} value={l.code} onChange={(e) => setManualLine(l.key, { code: e.target.value })} /></td>
+                <td data-label={tx('SL/thùng')}><Num className={`w-20 phone:w-28 ${countClass}`} min={1} step={1} inputMode="numeric" aria-label={tx('Số lượng mỗi thùng')} placeholder={tx('SL *')} value={l.qty} onChange={(qty) => setManualLine(l.key, { qty })} /></td>
+                <td data-label={tx('Số thùng')}><Num className={`w-16 phone:w-28 ${countClass}`} min={1} step={1} aria-label={tx('Số thùng')} value={l.boxes} onChange={(boxes) => setManualLine(l.key, { boxes })} /></td>
+                <td data-label={tx('Tổng')}>{isCount(l.qty) && isCount(l.boxes) ? l.qty * l.boxes : ''}</td>
+                <td className="phone:text-right"><button className={iconButtonClass} aria-label={tx('Bỏ dòng')} onClick={() => setManual((list) => list.filter((x) => x.key !== l.key))}><Icon name="close" /></button></td>
               </tr>
             ))}
             {count === 0 && <tr><td colSpan={7} className="py-4! text-center text-mute">{tx('Chưa có dòng nào')}</td></tr>}

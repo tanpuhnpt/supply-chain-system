@@ -8,8 +8,8 @@ import { ErrorMsg, Modal, ModalFooter, commentClass, panelClass, segmentClass, s
 import { barOf, dateParts, dayOfTime, rangeOf, weekday, type GanttView } from './timeline';
 import type { PoComment, PoLine } from '../../types';
 
-/** Bề rộng cột thông tin (px): màn hình hẹp thu lại để còn chỗ cho trục thời gian. */
-const leftWidth = () => (window.innerWidth < 640 ? 200 : 300);
+/** Bề rộng cột thông tin (px): 40% cửa sổ, trong khoảng 200–300, để điện thoại còn chỗ cho trục thời gian. */
+const leftWidth = () => Math.round(Math.min(300, Math.max(200, window.innerWidth * 0.4)));
 const ROW = 126; // chiều cao một hàng (px)
 /** Bề rộng một cột ngày ở 100%. Chế độ tuần cũng chia theo ngày, chỉ hẹp hơn và ghi nhãn ở ngày thứ Hai. */
 const BASE_WIDTH: Record<GanttView, number> = { day: 60, week: 24 };
@@ -212,7 +212,7 @@ export default function Gantt({ poId, lines, onOpenComments }: {
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
                           <span className={statusClass(line.status)}>{tx(STATUS_LABEL[line.status])}</span>
-                          <button className="min-h-6 gap-1 bg-brand-soft px-1.5 py-px text-xs font-semibold text-brand-strong hover:bg-brand-soft max-sm:min-h-9" title={t('gantt.comments')} aria-label={`${t('gantt.comments')}: ${line.comment_count}`} onClick={() => onOpenComments(line, null)}>
+                          <button className="min-h-6 gap-1 bg-brand-soft px-1.5 py-px text-xs font-semibold text-brand-strong hover:bg-brand-soft touch:min-h-9" title={t('gantt.comments')} aria-label={`${t('gantt.comments')}: ${line.comment_count}`} onClick={() => onOpenComments(line, null)}>
                             <Icon name="chat" size={13} />{line.comment_count}
                           </button>
                         </div>
