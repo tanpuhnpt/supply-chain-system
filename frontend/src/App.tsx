@@ -4,7 +4,8 @@ import { get, post, fmtDate } from './api';
 import { AuthContext } from './auth';
 import { LanguageSwitcher, msg, useI18n, type UiText } from './i18n';
 import { Icon, type IconName } from './icons';
-import { iconButtonClass, linkButtonClass, textButtonClass, useDismiss } from './ui';
+import { chipClass, iconButtonClass, linkButtonClass, textButtonClass, useDismiss } from './ui';
+import { NOTIFICATION_GROUPS, notificationParts, type NotificationGroup } from './notifications';
 import UserMenu from './UserMenu';
 import type { Notification, NotificationList, Role, User } from './types';
 import Login from './pages/Login';
@@ -40,19 +41,23 @@ function targetOf(n: Notification): string | null {
 /** Số thông báo hiện thêm mỗi lần. */
 const PAGE = 15;
 
-function Bell() {
+/** Chuông thông báo. Nút nhóm (Tất cả, Bình luận, …) lọc trên máy chủ; chỉ hiện các nhóm vai trò này nhận được. */
+function Bell({ role }: { role: Role }) {
   const { tx } = useI18n();
   const nav = useNavigate();
   const [data, setData] = useState<NotificationList>({ unread: 0, has_more: false, items: [] });
   const [limit, setLimit] = useState(PAGE);
+  const [group, setGroup] = useState<NotificationGroup | null>(null);
   const [open, setOpen] = useState(false);
-  const load = () => get<NotificationList>(`/notifications?limit=${limit}`).then(setData).catch(() => {});
-  useEffect(() => { void load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [limit]);
-  /* Mỗi lần mở khung bắt đầu lại từ những thông báo mới nhất. */
+  const groups = NOTIFICATION_GROUPS.filter((g) => (g.roles as readonly Role[]).includes(role));
+  const load = () => get<NotificationList>(`/notifications?limit=${limit}${group ? `&group=${group}` : ''}`).then(setData).catch(() => {});
+  useEffect(() => { void load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [limit, group]);
+  /* Mỗi lần mở khung bắt đầu lại từ những thông báo mới nhất (giữ nhóm đang chọn). */
   const toggle = () => {
     if (!open) { if (limit === PAGE) void load(); else setLimit(PAGE); }
     setOpen(!open);
   };
+  const pickGroup = (g: NotificationGroup | null) => { setGroup(g); setLimit(PAGE); };
   const readAll = async () => { await post('/notifications/read'); void load(); };
   const ref = useDismiss(open, () => setOpen(false));
   const openItem = (n: Notification) => {
@@ -76,8 +81,17 @@ function Bell() {
             <h2>{tx('Thông báo')}</h2>
             <button className={linkButtonClass + ' text-xs'} onClick={readAll}>{tx('Đọc hết')}</button>
           </div>
+          {groups.length > 1 && (
+            <div role="group" aria-label={tx('Nhóm thông báo')} className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line px-3 py-2">
+              {[{ key: null, label: msg('Tất cả') }, ...groups].map((g) => (
+                <button key={g.key ?? 'all'} type="button" aria-pressed={group === g.key} className={chipClass(group === g.key) + ' min-h-7! px-2.5 py-0.5 text-xs'} onClick={() => pickGroup(g.key)}>
+                  {tx(g.label)}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="overflow-auto">
-            {data.items.length === 0 && <p className="p-6 text-center text-mute">{tx('Chưa có thông báo')}</p>}
+            {data.items.length === 0 && <p className="p-6 text-center text-mute">{group ? tx('Không có thông báo trong nhóm này') : tx('Chưa có thông báo')}</p>}
             {data.items.map((n) => (
               <button
                 key={n.id} onClick={() => openItem(n)}
@@ -85,8 +99,10 @@ function Bell() {
               >
                 <span aria-hidden="true" className={'mt-1.5 size-2 shrink-0 rounded-full ' + (n.is_read ? 'bg-line-strong' : 'bg-orange-500')} />
                 <span className="min-w-0">
-                  {/* Nội dung thông báo do máy chủ soạn sẵn (tiếng Việt) */}
-                  <span className="block break-words">{n.body}</span>
+                  {/* Máy chủ soạn sẵn câu tiếng Việt; notificationParts đổi sang ngôn ngữ đang dùng */}
+                  <span className="block break-words">
+                    {notificationParts(n, tx).map((p, i) => (p.keep ? <span key={i} className="whitespace-nowrap">{p.text}</span> : p.text))}
+                  </span>
                   <span className="block text-xs text-mute">{fmtDate(n.created_at)}</span>
                   {!n.can_open && <span className="block text-xs text-danger">{tx('Bạn không còn quyền mở nội dung này')}</span>}
                 </span>
@@ -153,7 +169,7 @@ function Shell({ user, onLogout, children }: { user: User; onLogout: () => void;
           </nav>
           <div className="ml-auto flex h-14 items-center gap-1.5">
             <LanguageSwitcher />
-            <Bell />
+            <Bell role={user.role} />
             <UserMenu user={user} onLogout={onLogout} />
           </div>
         </div>

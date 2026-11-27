@@ -444,6 +444,89 @@ test('ngày hợp đồng: nhận YYYY-MM-DD, từ chối định dạng khác',
   assert.equal((await api('PATCH', `/lines/${line.id}`, b1, { contract_date: '15/01/2026' })).status, 400);
 });
 
+test('thanh toán: đi lần lượt từng bước, không hoàn tác', async () => {
+  const b1 = await login('buyer1', 'buyer123');
+  const po = (await api('GET', '/pos', b1)).data[0];
+  const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data
+    .find((l: Row) => !l.contract_done && !l.prepayment_done && !l.final_payment_done);
+  assert.ok(line, 'cần một dòng chưa có bước thanh toán nào');
+  const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
+  assert.equal((await set({ prepayment_done: true })).status, 400); // nhảy bước
+  assert.equal((await set({ final_payment_done: true })).status, 400);
+  assert.equal((await set({ contract_done: true })).status, 200);
+  assert.equal((await set({ contract_done: false })).status, 400); // hoàn tác
+  assert.equal((await set({ contract_done: true, prepayment_done: true })).status, 200); // gửi lại giá trị cũ thì bỏ qua
+  assert.equal((await set({ final_payment_done: true })).status, 200);
+  const r = await set({ prepayment_done: false, final_payment_done: false });
+  assert.equal(r.status, 400);
+  const after = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.id === line.id);
+  assert.deepEqual([after.contract_done, after.prepayment_done, after.final_payment_done], [true, true, true]);
+});
+
+test('bảng tính: cột nhập tay của dòng PO lưu được, link chỉ nhận http(s)', async () => {
+  const b1 = await login('buyer1', 'buyer123');
+  const po = (await api('GET', '/pos', b1)).data[0];
+  const first = async () => (await api('GET', `/pos/${po.id}/lines`, b1)).data[0];
+  const line = await first();
+  assert.equal(line.is_confirmed, false);
+  assert.equal(line.actual_done_at !== null, line.status === 'delivered'); // có ngày hoàn thành thực tế khi và chỉ khi đã giao đủ
+  assert.ok(Array.isArray(line.stock_places));
+  const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
+  assert.equal((await set({
+    drawing_no: ' BV-01 ', qty_per_set: 2.5, price_compare_url: 'https://vd.example/gia', is_confirmed: true,
+    note: 'Gấp', code_change_log: 'A-01 → A-02',
+  })).status, 200);
+  const after = await first();
+  assert.deepEqual(
+    [after.drawing_no, after.qty_per_set, after.price_compare_url, after.is_confirmed, after.note, after.code_change_log],
+    ['BV-01', 2.5, 'https://vd.example/gia', true, 'Gấp', 'A-01 → A-02'],
+  );
+  assert.equal((await set({ price_compare_url: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await set({ qty_per_set: -1 })).status, 400);
+  assert.equal((await set({ is_confirmed: false, note: '  ' })).status, 200); // xác nhận bỏ tick được; chữ trống = bỏ
+  const cleared = await first();
+  assert.deepEqual([cleared.is_confirmed, cleared.note], [false, null]);
+});
+
+test('bảng tính: lưu một lượt nhiều dòng; một dòng lỗi thì không dòng nào được ghi', async () => {
+  const b1 = await login('buyer1', 'buyer123');
+  const pos = (await api('GET', '/pos', b1)).data;
+  const po = pos[0];
+  const lines = async () => (await api('GET', `/pos/${po.id}/lines`, b1)).data as Row[];
+  const [a, b] = await lines();
+  assert.ok(a && b, 'cần hai dòng trong PO');
+  const save = (changes: Row[]) => api('PATCH', `/pos/${po.id}/lines`, b1, { changes });
+
+  const ok = await save([{ id: a.id, note: 'Lô 1', is_confirmed: true }, { id: b.id, drawing_no: 'BV-02', unit_price: 12.5 }]);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.updated, 2);
+  let [a1, b1l] = await lines();
+  assert.deepEqual([a1.note, a1.is_confirmed, b1l.drawing_no, b1l.unit_price], ['Lô 1', true, 'BV-02', 12.5]);
+
+  // Dòng thứ hai sai: cả lượt bị từ chối, lỗi có mã dòng, dòng thứ nhất giữ giá trị cũ
+  const rejected = await save([{ id: a.id, note: 'Lô 2' }, { id: b.id, price_compare_url: 'ftp://x' }]);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.data.error, new RegExp(b.line_code));
+  [a1] = await lines();
+  assert.equal(a1.note, 'Lô 1');
+  const half = await save([{ id: a.id, note: 'Lô 2' }, { id: b.id, status: 'delivered' }]);
+  assert.equal(half.status, 400);
+
+  assert.equal((await save([{ id: a.id, note: 'x' }, { id: a.id, note: 'y' }])).status, 400); // trùng dòng
+  assert.equal((await save([])).status, 400);
+  // Dòng của PO khác không sửa qua PO này được
+  const other = pos.find((p: Row) => p.id !== po.id);
+  if (other) {
+    const otherLine = (await api('GET', `/pos/${other.id}/lines`, b1)).data[0];
+    if (otherLine) assert.equal((await save([{ id: otherLine.id, note: 'x' }])).status, 400);
+  }
+  // Người mua hàng không được giao PO thì không thấy PO (404)
+  const b2 = await login('buyer2', 'buyer123');
+  assert.equal((await api('PATCH', `/pos/${po.id}/lines`, b2, { changes: [{ id: a.id, note: 'x' }] })).status, 404);
+  // Trả lại giá trị cũ cho các test sau
+  assert.equal((await save([{ id: a.id, note: a.note, is_confirmed: a.is_confirmed }, { id: b.id, drawing_no: b.drawing_no, unit_price: b.unit_price }])).status, 200);
+});
+
 test('nhà cung cấp trên dòng PO là chữ tự do: cắt khoảng trắng, bỏ trống thì gỡ', async () => {
   const b1 = await login('buyer1', 'buyer123');
   const po = (await api('GET', '/pos', b1)).data[0];
@@ -625,6 +708,19 @@ test('thông báo: lấy theo từng đợt, số chưa đọc tính trên toàn
   assert.equal(first.unread, all.items.filter((n: Row) => !n.is_read).length);
   assert.equal((await list(`?limit=${all.items.length}`)).has_more, false);
   assert.equal((await api('GET', '/notifications?limit=0', b1)).status, 400);
+});
+
+test('thông báo: lọc theo nhóm, số chưa đọc vẫn tính mọi nhóm', async () => {
+  const b1 = await login('buyer1', 'buyer123');
+  const all = (await api('GET', '/notifications?limit=1000', b1)).data;
+  const comments = (await api('GET', '/notifications?limit=1000&group=comment', b1)).data;
+  assert.ok(comments.items.length > 0);
+  assert.ok(comments.items.every((n: Row) => n.type.startsWith('comment')));
+  assert.equal(comments.items.length, all.items.filter((n: Row) => n.type.startsWith('comment')).length);
+  assert.equal(comments.unread, all.unread);
+  const assigned = (await api('GET', '/notifications?group=assign', b1)).data;
+  assert.ok(assigned.items.every((n: Row) => n.type === 'po_assigned'));
+  assert.equal((await api('GET', '/notifications?group=khac', b1)).status, 400);
 });
 
 test('Gantt: lấy mọi bình luận của một PO, theo quyền', async () => {

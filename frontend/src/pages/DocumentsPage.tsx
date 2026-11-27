@@ -3,7 +3,7 @@ import { openPdf, errorText, fmtDay } from '../api';
 import type { Doc } from '../types';
 import { msg, useI18n } from '../i18n';
 import { Icon } from '../icons';
-import { Badge, EmptyRow, ErrorMsg, MoreRows, OkMsg, PageHeader, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged } from '../ui';
+import { Badge, EmptyRow, ErrorMsg, MoreRows, OkMsg, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged } from '../ui';
 
 const CreateDoc = lazy(() => import('./documents/CreateDoc'));
 
@@ -25,10 +25,6 @@ export default function DocumentsPage() {
 
   return (
     <div>
-      <PageHeader
-        title={tx('Chứng từ')} subtitle={tx('Phiếu nhập và phiếu xuất đã lập')}
-        actions={<button onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo phiếu')}</button>}
-      />
       <ErrorMsg error={error || list.error} />
       <OkMsg>{created && tx('Đã tạo phiếu {no}', { no: created })}</OkMsg>
       <TableCard cards footer={<MoreRows count={docs.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
@@ -36,6 +32,7 @@ export default function DocumentsPage() {
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map(([k, label]) => <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>{tx(label)}</button>)}
         </div>
+        <button className="ml-auto max-sm:w-full" onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo phiếu')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Số phiếu')}</th><th>{tx('Loại')}</th><th>{tx('Ngày')}</th><th>{tx('Đối tác')}</th><th>{tx('Người thao tác')}</th><th className="text-right!">{tx('Dòng')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>

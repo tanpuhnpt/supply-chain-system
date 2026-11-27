@@ -7,7 +7,7 @@ import CatalogTable from '../CatalogTable';
 import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
 import {
-  Badge, Combo, EmptyRow, ErrorMsg, Field, MoreRows, Num, OkMsg, PageHeader, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
+  Badge, Combo, EmptyRow, ErrorMsg, Field, MoreRows, Num, OkMsg, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
   chipClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged,
   type ComboOption, type Tone,
 } from '../ui';
@@ -242,7 +242,7 @@ function Inbound({ locations, material, onDone, onLabel, onDocument }: FormProps
       )}
       <ErrorMsg error={error} /><OkMsg>{ok}</OkMsg>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button disabled={busy || !line || !f.location_id || !f.position.trim() || !((f.qty ?? 0) > 0)} onClick={submit}><Icon name="download" />{tx('Đồng bộ nhập kho')}</button>
+        <button disabled={busy || !line || !f.location_id || !f.position.trim() || !((f.qty ?? 0) > 0)} onClick={submit}><Icon name="download" />{tx('Ghi nhập kho')}</button>
         {done && <button className={secondaryButtonClass} onClick={() => onLabel(done.materialId)}><Icon name="printer" />{tx('In nhãn QR')}</button>}
         {done && <button className={secondaryButtonClass} onClick={() => onDocument({ docType: 'inbound', ids: [done.txnId] })}><Icon name="document" />{tx('Tạo phiếu nhập PDF')}</button>}
       </div>
@@ -492,13 +492,16 @@ export default function StockPage() {
   const formProps = { material, onDone: bump, onLabel: openLabel, onDocument: setDocSource };
   return (
     <div>
-      <PageHeader title={tx('Kho')} subtitle={tx('Tồn theo vật tư và vị trí, nhập, xuất, kiểm kê')} actions={<MaterialFinder open={openMaterial} />} />
+      {/* Không có tiêu đề trang (giống các trang khác): menu đang chọn cho biết đang ở Kho. Thẻ chức năng và ô mở vật tư chung một hàng. */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Tabs className="" tabs={tabs} value={tab} onChange={(t) => { setPreset((p) => ({ ...p, search: '' })); setTab(t); }} />
+        <div className="ml-auto max-sm:w-full"><MaterialFinder open={openMaterial} /></div>
+      </div>
       <ErrorMsg error={error} />
       <OkMsg>{doc && <>{tx('Đã tạo phiếu {no}.', { no: doc.doc_no })} <button className={textButtonClass + ' font-semibold underline'} onClick={() => viewPdf(doc.id)}>{tx('Xem PDF')}</button></>}</OkMsg>
       {/* Khung vật tư nằm bên phải trên màn hình rộng, phía trên nội dung trên màn hình hẹp */}
       <div className={material ? 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}>
         <div className="min-w-0">
-          <Tabs tabs={tabs} value={tab} onChange={(t) => { setPreset((p) => ({ ...p, search: '' })); setTab(t); }} />
           {material && tab !== 'balances' && tab !== 'materials' && <p className="mb-2 text-xs text-mute">{tx('Đang lọc theo vật tư {code}. Đóng khung vật tư để xem tất cả.', { code: material.code })}</p>}
           {/* Các khối này là anh em nên key phải khác nhau (version và id vật tư đều là số) */}
           {tab === 'balances' && <Overview key={`balances-${version}-${preset.n}`} initialSearch={preset.search} narrow={!!material} onOpen={openMaterial} />}

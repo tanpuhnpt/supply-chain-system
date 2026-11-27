@@ -80,6 +80,20 @@ export interface PoLine {
   prepayment_done: boolean;
   final_payment_done: boolean;
   comment_count: number;
+  /* Cột nhập tay của chế độ Bảng tính */
+  drawing_no: string | null;
+  qty_per_set: number | null;
+  /** Chỉ nhận http:// hoặc https:// (backend kiểm tra). */
+  price_compare_url: string | null;
+  /** Ô tick tự do, bỏ tick được. */
+  is_confirmed: boolean;
+  note: string | null;
+  code_change_log: string | null;
+  /** Lúc dòng chuyển sang Đã giao đủ (null nếu chưa giao đủ). */
+  actual_done_at: string | null;
+  /** Tồn kho của vật tư ở mọi chỗ (không riêng dòng này). */
+  stock_qty: number;
+  stock_places: { location: string; position: string | null; qty: number }[];
 }
 
 export interface Comment {

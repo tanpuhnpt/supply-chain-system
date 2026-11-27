@@ -83,6 +83,7 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 - Stock is counted per place: `(material, location, position)`. `position` is free text inside a location; `null` means unrecorded. Inbound requires it. Outbound and stocktake must send the key explicitly, even when `null`. Typed names are normalized and matched case-insensitively to an existing spelling.
 - The low-stock threshold `materials.min_qty` applies to a material's total across all places.
 - Inbound always references a PO line. `recomputeLineStatus` (`lineStatus.ts`) sets `half_delivery` and `delivered`; users cannot set them.
+- The payment steps of a PO line (`contract_done` → `prepayment_done` → `final_payment_done`) only move forward, one at a time: `PATCH /lines/:id` rejects unticking a step or ticking one whose previous step is not done.
 
 ### BOM workbench
 
@@ -102,10 +103,11 @@ Nothing is shared between the workspaces:
 | `Issue` type in `bomLines.ts` | `pages/bom/lib/remote.ts` |
 | mention detection in `mentions.ts` | `mentions.tsx` |
 | API response shapes | `types.ts` |
+| notification sentences in `notify()` calls; `NOTIFICATION_GROUPS` in `routes/misc.ts` | patterns and groups in `notifications.ts` |
 
 ### Translations
 
-`frontend/src/i18n/` provides `vi` and `zh`; a missing `zh` translation is a type error. The BOM workbench and Gantt chart use message keys (`locales/{vi,zh}/bom.ts`, `gantt.ts`, read with `t`). Every other screen writes the Vietnamese text in place and wraps it in `tx('…')` (inside components, from `useI18n`) or `msg('…')` (constants outside components, shown later through `tx`); `locales/zh/ui.ts` maps each Vietnamese sentence to Chinese, so a new or changed sentence needs a line there. Error messages and notification text come from the backend and stay Vietnamese. Data that users name in both languages uses `LocalizedName`.
+`frontend/src/i18n/` provides `vi` and `zh`; a missing `zh` translation is a type error. The BOM workbench and Gantt chart use message keys (`locales/{vi,zh}/bom.ts`, `gantt.ts`, read with `t`). Every other screen writes the Vietnamese text in place and wraps it in `tx('…')` (inside components, from `useI18n`) or `msg('…')` (constants outside components, shown later through `tx`); `locales/zh/ui.ts` maps each Vietnamese sentence to Chinese, so a new or changed sentence needs a line there. Error messages come from the backend and stay Vietnamese. Notifications are stored as Vietnamese sentences; `notifications.ts` parses them back into parameters and shows them through `tx`, so a changed sentence needs its pattern updated (unmatched ones show as stored). Data that users name in both languages uses `LocalizedName`.
 
 ## Project rules
 

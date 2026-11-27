@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { msg, useI18n } from '../i18n';
 import { Icon } from '../icons';
 import {
-  Badge, Check, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, MoreRows, PageHeader, Person, Progress, SearchInput, StatCard, StatGrid,
+  Badge, Check, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, MoreRows, Person, Progress, SearchInput, StatCard, StatGrid,
   TableCard, useAction, useConfirm, usePaged, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass,
 } from '../ui';
 
@@ -36,7 +36,7 @@ export function AssignModal({ po, buyers, onClose, onDone }: { po: Po; buyers: U
       ))}
       <p className="mt-2 text-xs text-mute">{tx('Người bị bỏ chọn sẽ mất quyền xem PO này ngay lập tức.')}</p>
       <ErrorMsg error={error} />
-      <ModalFooter><button disabled={busy} onClick={() => void save()}>{tx('Lưu phân công')}</button></ModalFooter>
+      <ModalFooter><button disabled={busy} onClick={() => void save()}>{tx('Lưu')}</button></ModalFooter>
       {confirmDialog}
     </Modal>
   );
@@ -49,7 +49,7 @@ function CreateModal({ buyers, isAdmin, onClose, onDone }: { buyers: User[]; isA
   const save = () => run(async () => { await post('/pos', f); onDone(); });
   return (
     <Modal title={tx('Tạo PO')} onClose={onClose}>
-      <Field label={tx('Số PO')}><input value={f.po_number} onChange={(e) => setF({ ...f, po_number: e.target.value })} /></Field>
+      <Field label={tx('Mã PO')}><input value={f.po_number} onChange={(e) => setF({ ...f, po_number: e.target.value })} /></Field>
       <Field label={tx('Khách hàng')}><input value={f.customer} onChange={(e) => setF({ ...f, customer: e.target.value })} /></Field>
       <Field label={tx('Ghi chú')}><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
       {isAdmin ? (
@@ -79,20 +79,34 @@ function ThresholdModal({ value, onClose, onSaved }: { value: string; onClose: (
     await put('/settings/overdue_threshold', { value: v });
     onSaved(v);
   });
+  const n = valid ? Number(text) : 0;
+  const step = (d: number) => setText(String(Math.max(0, n + d)));
   return (
     <Modal title={tx('Ngưỡng cảnh báo quá hạn')} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (valid && text !== value) void save(); }}>
         <p className="text-[13px] text-body">{tx('Một PO có số dòng quá hạn vượt ngưỡng này thì thẻ "Quá hạn" ở trang PO chuyển đỏ. Áp dụng cho mọi PO.')}</p>
-        <Field label={tx('Số dòng quá hạn tối đa')}>
-          <input type="number" min={0} step={1} inputMode="numeric" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
-        </Field>
-        {!valid && text !== '' && <p className="text-xs text-danger">{tx('Nhập số nguyên từ 0 trở lên')}</p>}
+        <div className="my-4 flex flex-col items-center gap-2">
+          <label htmlFor="overdue-threshold" className="text-xs font-medium text-body">{tx('Số dòng quá hạn tối đa')}</label>
+          <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-white p-1 shadow-card">
+            <button type="button" className={stepButtonClass} aria-label={tx('Giảm')} disabled={!valid || n <= 0} onClick={() => step(-1)}><Icon name="minus" size={16} /></button>
+            <input
+              id="overdue-threshold" type="number" min={0} step={1} inputMode="numeric" autoFocus value={text} onChange={(e) => setText(e.target.value)}
+              className="h-10 w-20 min-w-0 rounded-full border-0 bg-transparent px-1 text-center text-xl font-bold tabular-nums shadow-none [appearance:textfield] focus:ring-2 focus:ring-brand [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <button type="button" className={stepButtonClass} aria-label={tx('Tăng')} disabled={!valid} onClick={() => step(1)}><Icon name="plus" size={16} /></button>
+          </div>
+          <span className="text-xs text-mute">{tx('dòng / PO')}</span>
+        </div>
+        {!valid && text !== '' && <p className="text-center text-xs text-danger">{tx('Nhập số nguyên từ 0 trở lên')}</p>}
         <ErrorMsg error={error} />
-        <ModalFooter><button type="submit" disabled={busy || !valid || text === value}>{tx('Lưu ngưỡng')}</button></ModalFooter>
+        <ModalFooter><button type="submit" disabled={busy || !valid || text === value}>{tx('Lưu')}</button></ModalFooter>
       </form>
     </Modal>
   );
 }
+
+/** Nút tròn − / + cạnh ô số. */
+const stepButtonClass = 'size-10 shrink-0 rounded-full bg-soft p-0 text-ink hover:bg-brand-soft hover:text-brand-strong disabled:opacity-40';
 
 const STATUS_FILTERS = [['', msg('Tất cả')], ['open', msg('Đang mở')], ['closed', msg('Đã đóng')]] as const;
 
@@ -138,11 +152,6 @@ export default function PosPage() {
 
   return (
     <div>
-      <PageHeader
-        title={isAdmin ? tx('Tất cả PO') : tx('PO được giao cho tôi')}
-        subtitle={tx('Đơn đặt hàng, tiến độ giao và người phụ trách')}
-        actions={<button onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo PO')}</button>}
-      />
       {stats && (
         <StatGrid>
           <StatCard label={tx('PO đang mở')} value={stats.open_count} icon="purchase" tone="teal"><span className="block text-xs text-mute">{tx('trên {n} PO khớp bộ lọc', { n: stats.po_count })}</span></StatCard>
@@ -150,10 +159,9 @@ export default function PosPage() {
             <Progress value={stats.delivered_count} max={stats.line_count} label={tx('Tỷ lệ dòng đã giao đủ')} />
           </StatCard>
           <StatCard label={tx('Dòng quá hạn')} value={stats.overdue_count} alert={stats.overdue_count > 0} icon="clock" tone="coral">
-            <span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span>
             {isAdmin && threshold !== null && (
-              <span className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-body" data-overdue-threshold>
-                {tx('Ngưỡng cảnh báo mỗi PO: {n} dòng', { n: threshold })}
+              <span className="flex flex-wrap items-center gap-x-1 text-xs text-body" data-overdue-threshold>
+                {tx('Ngưỡng cảnh báo: {n} dòng', { n: threshold })}
                 <button
                   type="button" className={rowIconClass + ' size-7'}
                   aria-label={tx('Đổi ngưỡng cảnh báo quá hạn')} title={tx('Đổi ngưỡng cảnh báo quá hạn')} onClick={() => setEditingThreshold(true)}
@@ -163,30 +171,25 @@ export default function PosPage() {
               </span>
             )}
           </StatCard>
-          {isAdmin
-            ? (
-              <StatCard label={tx('PO chưa giao việc')} value={stats.unassigned_count} icon="users" tone="amber" pressed={unassigned} onClick={() => setUnassigned(!unassigned)}>
-                <span className="block text-xs text-mute">{unassigned ? tx('Đang lọc, bấm để bỏ') : tx('Bấm để lọc')}</span>
-              </StatCard>
-            )
-            : <StatCard label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="amber"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
+          {!isAdmin && <StatCard label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="amber"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
         </StatGrid>
       )}
       <ErrorMsg error={list.error || statsError} />
       <TableCard cards footer={<MoreRows count={pos.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
-        <SearchInput className="w-72 max-sm:w-full" placeholder={tx('Tìm số PO, khách hàng…')} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SearchInput className="w-72 max-sm:w-full" placeholder={tx('Tìm mã PO, khách hàng…')} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map(([k, label]) => <button key={k} className={chipClass(status === k)} aria-pressed={status === k} onClick={() => setStatus(k)}>{tx(label)}</button>)}
         </div>
         {isAdmin && <Check label={tx('Chưa giao')} checked={unassigned} onChange={setUnassigned} />}
+        <button className="ml-auto max-sm:w-full" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo PO')}</button>
       </>}>
         <table>
-          <thead><tr><th>{tx('Số PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Quá hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
+          <thead><tr><th>{tx('Mã PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Quá hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
           <tbody>
             {pos.map((p) => (
               <tr key={p.id} {...rowClick(() => nav(`/pos/${p.id}`), `/pos/${p.id}`)}>
                 <td>
-                  <Link to={`/pos/${p.id}`} className="font-semibold">{p.po_number}</Link>
+                  <Link to={`/pos/${p.id}`} className="font-semibold hover:no-underline">{p.po_number}</Link>
                   {p.note && <div className="max-w-56 truncate text-xs text-mute" title={p.note}>{p.note}</div>}
                 </td>
                 <td data-label={tx('Khách hàng')}>{p.customer || <span className="text-mute">—</span>}</td>

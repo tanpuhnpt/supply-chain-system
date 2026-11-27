@@ -37,11 +37,23 @@ async function withTargets(user: AuthUser, items: Notification[]) {
 }
 
 // `limit`: số thông báo mới nhất cần lấy; `has_more` cho biết còn cái cũ hơn. `unread` đếm trên toàn bộ.
+/** Nhóm thông báo để lọc trong khung thông báo (frontend: NOTIFICATION_GROUPS trong App.tsx). */
+const NOTIFICATION_GROUPS = {
+  comment: ['comment', 'comment_mention', 'comment_reply'],
+  assign: ['po_assigned'],
+  delivery: ['line_delivered'],
+  stock: ['low_stock'],
+} as const;
+
 miscRouter.get('/notifications', wrap(async (req, res) => {
-  const { limit } = parse(z.object({ limit: z.coerce.number().int().min(1).max(1000).default(100) }), req.query);
+  const { limit, group } = parse(z.object({
+    limit: z.coerce.number().int().min(1).max(1000).default(100),
+    group: z.enum(Object.keys(NOTIFICATION_GROUPS) as [keyof typeof NOTIFICATION_GROUPS]).optional(),
+  }), req.query);
+  // Số chưa đọc luôn tính trên mọi nhóm (chấm đỏ trên chuông)
   const [rows, unread] = await Promise.all([
     prisma.notification.findMany({
-      where: { user_id: req.user.id }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: limit + 1,
+      where: { user_id: req.user.id, ...(group ? { type: { in: [...NOTIFICATION_GROUPS[group]] } } : {}) }, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: limit + 1,
     }),
     prisma.notification.count({ where: { user_id: req.user.id, is_read: false } }),
   ]);

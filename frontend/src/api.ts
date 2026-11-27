@@ -80,7 +80,8 @@ export const STATUS_LABEL: Record<LineStatus, UiText> = {
   half_delivery: msg('Giao một phần'), delivered: msg('Đã giao đủ'),
 };
 export const MANUAL_STATUSES: LineStatus[] = ['pending', 'inquiry', 'prototyping', 'in_production'];
-export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleString('vi-VN') : '');
+/** Mốc thời gian → "hh:mm dd/mm/yyyy" (không hiện giây). */
+export const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 export const fmtMoney = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 /** Đơn giá giữ tới 4 chữ số lẻ. */
 export const fmtPrice = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });

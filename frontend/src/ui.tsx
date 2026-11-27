@@ -309,9 +309,9 @@ export const Check = ({ label, checked, onChange }: { label: ReactNode; checked:
 );
 
 /** Thanh tab của trang: chọn một trong nhiều khu nội dung. Nhãn đã dịch sẵn. */
-export function Tabs<K extends string>({ tabs, value, onChange }: { tabs: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void }) {
+export function Tabs<K extends string>({ tabs, value, onChange, className = 'mb-3' }: { tabs: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void; className?: string }) {
   return (
-    <div className="mb-3 flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card">
+    <div className={className + ' flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card'}>
       {tabs.map(([k, label]) => (
         <button
           key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
@@ -331,18 +331,25 @@ export const segmentClass = (active: boolean) =>
   'min-h-8 px-3.5 py-1 text-[13px] '
   + (active ? 'bg-white text-brand-strong shadow-card hover:bg-white' : 'bg-transparent text-mute hover:bg-white/60 hover:text-ink');
 
-/** Đầu trang: đường về, tiêu đề, dòng phụ và các thao tác chính ở bên phải. */
+/** Nút quay về: chỉ có mũi tên, tên đích nằm ở `aria-label` và khi rê chuột. */
+export const BackLink = ({ to, label, className = '' }: { to: string; label: string; className?: string }) => (
+  <Link to={to} aria-label={label} title={label} className={backLinkClass + ' ' + className}><Icon name="back" size={18} /></Link>
+);
+
+/** Đầu trang: nút quay về, tiêu đề, dòng phụ và các thao tác chính ở bên phải. Không có tiêu đề thì chỉ còn hàng thao tác. */
 export const PageHeader = ({ title, subtitle, back, badge, actions }: {
-  title: string; subtitle?: ReactNode; back?: { to: string; label: string }; badge?: ReactNode; actions?: ReactNode;
+  title?: string; subtitle?: ReactNode; back?: { to: string; label: string }; badge?: ReactNode; actions?: ReactNode;
 }) => (
   <div className="mb-3">
-    {back && <Link to={back.to} className="mb-1 inline-flex items-center gap-1 text-[13px] max-sm:min-h-11"><Icon name="back" size={14} />{back.label}</Link>}
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2"><h1 className="break-words">{title}</h1>{badge}</div>
-        {subtitle && <div className="mt-0.5 text-[13px] text-mute">{subtitle}</div>}
+      <div className="flex min-w-0 items-center gap-2">
+        {back && <BackLink to={back.to} label={back.label} className="self-start" />}
+        <div className={title ? 'min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1'}>
+          {(title || badge) && <div className="flex flex-wrap items-center gap-2">{title && <h1 className="break-words">{title}</h1>}{badge}</div>}
+          {subtitle && <div className="mt-0.5 text-[13px] text-mute">{subtitle}</div>}
+        </div>
       </div>
-      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">{actions}</div>}
+      {actions && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">{actions}</div>}
     </div>
   </div>
 );
@@ -492,6 +499,8 @@ export const linkButtonClass = 'min-h-8 bg-transparent px-2.5 py-1 whitespace-no
 export const textButtonClass = 'min-h-0 justify-start rounded-md bg-transparent p-0 text-left text-brand hover:bg-transparent hover:underline';
 /** Liên kết trông như nút dạng liên kết trong bảng. */
 export const rowLinkClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-medium whitespace-nowrap hover:bg-brand-soft hover:no-underline max-sm:min-h-11';
+/** Nút quay về (liên kết chỉ có mũi tên, viền tròn). */
+export const backLinkClass = 'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-body shadow-card transition-colors hover:border-brand hover:bg-soft hover:text-ink hover:no-underline max-sm:size-11';
 /** Nút chỉ có biểu tượng. */
 export const iconButtonClass = 'size-9 shrink-0 bg-transparent p-0 text-mute hover:bg-soft hover:text-ink max-sm:size-11';
 /** Thao tác chỉ có biểu tượng trong dòng bảng (nút hoặc liên kết); luôn kèm `aria-label` và `title`. */

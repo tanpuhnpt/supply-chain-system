@@ -3,7 +3,6 @@ import type { viGantt } from '../vi/gantt';
 export const zhGantt: Record<keyof typeof viGantt, string> = {
   'gantt.dayView': '日视图',
   'gantt.weekView': '周视图',
-  'gantt.keyFocus': '重点关注',
   'gantt.zoomIn': '放大',
   'gantt.zoomOut': '缩小',
   'gantt.details': '物料信息',

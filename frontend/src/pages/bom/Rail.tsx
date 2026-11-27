@@ -1,4 +1,4 @@
-import { memo, useState, type DragEvent, type MouseEvent } from 'react';
+import { memo, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { CaretIcon, CopyIcon, GripIcon, SettingsIcon, TrashIcon } from './icons';
 import type { Lang } from '../../i18n';
@@ -39,9 +39,9 @@ function ItemRow({ bom, it, cat }: { bom: Bom; it: BomItem; cat: Category }) {
   );
 }
 
-/** Cột bên phải: tiêu đề, số PO, danh sách nhóm và vật tư (marker), nút sao chép và sinh dòng vật tư.
-    Ngôn ngữ do hệ thống chọn (nút chuyển ở thanh đầu trang), không còn nút riêng ở đây. */
-function Rail({ bom }: { bom: Bom; lang: Lang; dataRev: number }) {
+/** Cột bên phải: mã PO và nút cài đặt, danh sách nhóm và vật tư (marker), nút sao chép và sinh dòng vật tư.
+    Ngôn ngữ do hệ thống chọn (nút chuyển ở thanh đầu trang). `width`: độ rộng do người dùng kéo (RailResizer). */
+function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: number }) {
   const s = bom.state;
   const t = bom.t;
   const [dropId, setDropId] = useState<string | null>(null);
@@ -65,27 +65,15 @@ function Rail({ bom }: { bom: Bom; lang: Lang; dataRev: number }) {
   };
 
   return (
-    <aside id="rail">
-      <div id="railHead">
-        <div>
-          <h1>{t('bom.railTitle')}</h1>
-          <p>{t('bom.railSub')}</p>
-        </div>
-        <div className="railActions">
-          {!locked && (
-            <button id="openSettings" type="button" title={t('bom.settings')} aria-label={t('bom.settings')} onClick={() => bom.openSettings()}>
-              <SettingsIcon />
-            </button>
-          )}
-        </div>
-      </div>
-
+    <aside id="rail" style={{ '--rail-w': width + 'px' } as CSSProperties}>
       <div id="poRow">
         <label htmlFor="poInput">{t('bom.poLabel')}</label>
-        <input
-          type="text" id="poInput" value={s.po || ''} readOnly
-          title="Số PO lấy từ hệ thống"
-        />
+        <input type="text" id="poInput" value={s.po || ''} readOnly />
+        {!locked && (
+          <button id="openSettings" type="button" title={t('bom.settings')} aria-label={t('bom.settings')} onClick={() => bom.openSettings()}>
+            <SettingsIcon />
+          </button>
+        )}
       </div>
 
       <div id="groups">

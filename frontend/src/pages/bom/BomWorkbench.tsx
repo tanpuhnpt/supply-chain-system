@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import './bom.css';
 import { useI18n } from '../../i18n';
 import { createState } from './lib/model';
@@ -6,18 +6,21 @@ import { createRemote, type SaveStatus } from './lib/remote';
 import { useBomController } from './useBomController';
 import Stage from './Stage';
 import Rail from './Rail';
+import RailResizer, { useRailWidth } from './RailResizer';
 import SettingsDialog from './dialogs/SettingsDialog';
 import ConfirmDialog from './dialogs/ConfirmDialog';
 
 type Phase = { kind: 'loading' } | { kind: 'error'; msg: string } | { kind: 'ready' };
 
-/** BOM Coordinator: bàn làm việc đặt toạ độ vật tư lên bản vẽ của một PO.
-    Dữ liệu lưu ở máy chủ theo từng PO (xem backend/src/routes/bom.ts), tự lưu sau mỗi thay đổi. */
-export default function BomWorkbench({ poId }: { poId: number }) {
+/** Bàn làm việc BOM: đặt toạ độ vật tư lên bản vẽ của một PO.
+    Dữ liệu lưu ở máy chủ theo từng PO (xem backend/src/routes/bom.ts), tự lưu sau mỗi thay đổi.
+    `back`: nút quay về, đặt ở đầu thanh trên cùng của khu vẽ. Cột bên phải kéo được để đổi độ rộng. */
+export default function BomWorkbench({ poId, back }: { poId: number; back?: ReactNode }) {
   const { lang, t } = useI18n();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [saveState, setSaveState] = useState<SaveStatus>('saved');
   const { bom, revs, toast, dialog, closeDialog, confirmReq, resolveConfirm } = useBomController();
+  const [railWidth, setRailWidth] = useRailWidth();
   bom.lang = lang; // đồng bộ ngôn ngữ giao diện toàn hệ thống cho bộ điều khiển (bom.t dùng giá trị này)
 
   /* Tải bàn làm việc của PO; rời trang thì lưu nốt phần chưa lưu. */
@@ -67,12 +70,13 @@ export default function BomWorkbench({ poId }: { poId: number }) {
 
   return (
     <div className="bomapp">
-      {phase.kind === 'loading' && <p className="bom-fatal bom-loading">{t('common.loading')}</p>}
-      {phase.kind === 'error' && <p className="bom-fatal">{phase.msg}</p>}
+      {phase.kind === 'loading' && <div className="bom-fatal bom-loading">{back}<p>{t('common.loading')}</p></div>}
+      {phase.kind === 'error' && <div className="bom-fatal">{back}<p>{phase.msg}</p></div>}
       {phase.kind === 'ready' && (
         <>
-          <Stage bom={bom} lang={lang} saveState={saveState} dataRev={revs.data} viewRev={revs.view} />
-          <Rail bom={bom} lang={lang} dataRev={revs.data} />
+          <Stage bom={bom} lang={lang} saveState={saveState} dataRev={revs.data} viewRev={revs.view} back={back} />
+          <RailResizer width={railWidth} onChange={setRailWidth} />
+          <Rail bom={bom} lang={lang} dataRev={revs.data} width={railWidth} />
           {dialog?.type === 'settings' && <SettingsDialog bom={bom} onDone={closeDialog} />}
           {confirmReq && <ConfirmDialog bom={bom} req={confirmReq} onResult={resolveConfirm} />}
           <div id="toast" className={toast.on ? 'on' : ''}>{toast.msg}</div>
