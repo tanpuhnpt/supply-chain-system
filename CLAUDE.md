@@ -83,7 +83,8 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 - Stock is counted per place: `(material, location, position)`. `position` is free text inside a location; `null` means unrecorded. Inbound requires it. Outbound and stocktake must send the key explicitly, even when `null`. Typed names are normalized and matched case-insensitively to an existing spelling.
 - The low-stock threshold `materials.min_qty` applies to a material's total across all places.
 - Inbound always references a PO line. `recomputeLineStatus` (`lineStatus.ts`) sets `half_delivery` and `delivered`; users cannot set them.
-- The payment steps of a PO line (`contract_done` → `prepayment_done` → `final_payment_done`) only move forward, one at a time: `PATCH /lines/:id` rejects unticking a step or ticking one whose previous step is not done.
+- The payment steps of a PO line (`contract_done`, `prepayment_done`, `final_payment_done`) are independent flags: any step can be ticked or unticked, in any order.
+- Deadlines: `po_lines.expected_date` = `contract_date + lead_time_days`. A line not yet `delivered` is overdue after that date and "due soon" when at most `purchase_orders.due_warning_days` days remain (set per PO, default 7). Both are the SQL fragments `OVERDUE` / `DUE_SOON` in `routes/pos.ts`. There is no global threshold setting.
 
 ### BOM workbench
 

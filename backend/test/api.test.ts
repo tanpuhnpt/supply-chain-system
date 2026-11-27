@@ -403,19 +403,38 @@ test('quản lý người dùng: chỉ Admin, không tự khóa mình', async ()
   assert.equal((await api('POST', '/auth/login', null, { username: 'kho2', password: '123456' })).status, 403);
 });
 
-test('thẻ chỉ số PO: quá hạn vượt ngưỡng thì cảnh báo', async () => {
+test('thẻ chỉ số PO: quá hạn, sắp đến hạn theo ngưỡng ngày riêng của từng PO', async () => {
   const b1 = await login('buyer1', 'buyer123');
-  const admin = await login('admin', 'admin123');
   const po = (await api('GET', '/pos', b1)).data[0];
   let s = (await api('GET', `/pos/${po.id}/summary`, b1)).data;
   assert.equal(s.line_count, 3);
   assert.ok(s.total_amount > 0);
-  // X05 quá hạn (2025-12-29), X04 đã giao; ngưỡng 7 thì chưa đỏ
-  assert.equal(s.overdue_alert, false);
-  await api('PUT', '/settings/overdue_threshold', admin, { value: '0' });
+  assert.equal(s.due_warning_days, 7); // mặc định
+  assert.ok(s.overdue_count >= 1); // X05 quá hạn (2025-12-29), X04 đã giao
+  const lineOf = async (code: string) =>
+    (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.line_code.endsWith(code));
+  const x06 = await lineOf('X06');
+  // X06 còn 5 ngày tới ngày hoàn thành dự kiến (ngày phát hợp đồng hôm nay + chu kỳ 5 ngày)
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal((await api('PATCH', `/lines/${x06.id}`, b1, { contract_date: today, lead_time_days: 5 })).status, 200);
+  let line = await lineOf('X06');
+  assert.equal(line.is_due_soon, true); // 5 <= 7
+  assert.equal(line.is_overdue, false);
   s = (await api('GET', `/pos/${po.id}/summary`, b1)).data;
-  assert.ok(s.overdue_count >= 1);
-  assert.equal(s.overdue_alert, true);
+  assert.ok(s.due_soon_count >= 1);
+  const row = (await api('GET', '/pos', b1)).data.find((p: Row) => p.id === po.id);
+  assert.equal(row.due_soon_count, s.due_soon_count);
+  // Ngưỡng 3 ngày: còn 5 ngày thì chưa cảnh báo; ngưỡng chỉ của PO này
+  const set = (body: Row) => api('PATCH', `/pos/${po.id}`, b1, body);
+  assert.equal((await set({ due_warning_days: 3 })).status, 200);
+  line = await lineOf('X06');
+  assert.equal(line.is_due_soon, false);
+  assert.equal((await api('GET', `/pos/${po.id}/summary`, b1)).data.due_warning_days, 3);
+  assert.equal((await set({ due_warning_days: -1 })).status, 400);
+  assert.equal((await set({ due_warning_days: 1.5 })).status, 400);
+  // Trả lại như cũ cho các test sau
+  assert.equal((await set({ due_warning_days: 7 })).status, 200);
+  await api('PATCH', `/lines/${x06.id}`, b1, { contract_date: x06.contract_date, lead_time_days: x06.lead_time_days });
 });
 
 test('sửa dòng: trạng thái half/delivered không sửa tay; expected_date tự tính', async () => {
@@ -444,23 +463,24 @@ test('ngày hợp đồng: nhận YYYY-MM-DD, từ chối định dạng khác',
   assert.equal((await api('PATCH', `/lines/${line.id}`, b1, { contract_date: '15/01/2026' })).status, 400);
 });
 
-test('thanh toán: đi lần lượt từng bước, không hoàn tác', async () => {
+test('thanh toán: tick hoặc bỏ tick từng bước tùy ý, không theo thứ tự', async () => {
   const b1 = await login('buyer1', 'buyer123');
   const po = (await api('GET', '/pos', b1)).data[0];
   const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data
     .find((l: Row) => !l.contract_done && !l.prepayment_done && !l.final_payment_done);
   assert.ok(line, 'cần một dòng chưa có bước thanh toán nào');
   const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
-  assert.equal((await set({ prepayment_done: true })).status, 400); // nhảy bước
-  assert.equal((await set({ final_payment_done: true })).status, 400);
-  assert.equal((await set({ contract_done: true })).status, 200);
-  assert.equal((await set({ contract_done: false })).status, 400); // hoàn tác
-  assert.equal((await set({ contract_done: true, prepayment_done: true })).status, 200); // gửi lại giá trị cũ thì bỏ qua
-  assert.equal((await set({ final_payment_done: true })).status, 200);
-  const r = await set({ prepayment_done: false, final_payment_done: false });
-  assert.equal(r.status, 400);
-  const after = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.id === line.id);
-  assert.deepEqual([after.contract_done, after.prepayment_done, after.final_payment_done], [true, true, true]);
+  const flags = async () => {
+    const l = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((x: Row) => x.id === line.id);
+    return [l.contract_done, l.prepayment_done, l.final_payment_done];
+  };
+  assert.equal((await set({ final_payment_done: true })).status, 200); // bước cuối trước
+  assert.equal((await set({ prepayment_done: true })).status, 200);
+  assert.deepEqual(await flags(), [false, true, true]);
+  assert.equal((await set({ final_payment_done: false })).status, 200); // bỏ tick
+  assert.deepEqual(await flags(), [false, true, false]);
+  assert.equal((await set({ contract_done: true, final_payment_done: true })).status, 200);
+  assert.deepEqual(await flags(), [true, true, true]);
 });
 
 test('bảng tính: cột nhập tay của dòng PO lưu được, link chỉ nhận http(s)', async () => {

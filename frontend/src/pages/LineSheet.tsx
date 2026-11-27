@@ -4,7 +4,7 @@
    Sửa ô chỉ đổi trên màn hình (ô nền vàng = chưa lưu); bấm "Lưu" thì mọi thay đổi gửi một lượt (PATCH /pos/:id/lines,
    một transaction: lỗi một dòng thì không dòng nào được ghi). Cùng quy tắc với modal "Sửa dòng":
    tên, quy cách, chất liệu chỉ sửa được ở dòng sinh từ BOM; Giao một phần và Đã giao đủ do hệ thống đặt;
-   bước thanh toán đi lần lượt, hỏi xác nhận, không hoàn tác và ghi ngay, không chờ nút Lưu (do trang gọi `onAdvancePayment`).
+   bước thanh toán tick hoặc bỏ tick tự do và ghi ngay, không chờ nút Lưu (do trang gọi `onTogglePayment`).
    Bàn phím: Enter / Shift+Enter lưu rồi xuống / lên một hàng, ↑ ↓ cũng chuyển hàng, Esc bỏ thay đổi, Tab sang ô bên cạnh.
    Kéo để sao chép (như Excel): ô đang chọn có tay nắm vuông ở góc dưới phải; kéo lên/xuống trong cùng cột rồi thả thì giá trị
    của ô đó được chép vào các ô trong vùng (bỏ qua ô bị khóa ở dòng đó), cũng chờ nút Lưu. Không áp dụng cho bước thanh toán. */
@@ -49,9 +49,6 @@ interface Col {
 const fromBom = (l: PoLine) => !!l.bom_item_id;
 const URL_RE = /^https?:\/\/\S+$/i;
 const place = (p: PoLine['stock_places'][number]) => (p.position ? `${p.location} · ${p.position}` : p.location);
-const STEPS: PaymentStep[] = ['contract_done', 'prepayment_done', 'final_payment_done'];
-/** Bước thanh toán bấm được: bước đầu tiên chưa xong. */
-const nextStep = (l: PoLine) => STEPS.find((k) => !l[k]);
 
 const COLS: Col[] = [
   // 物料代码 là cột đầu, đứng yên khi cuộn ngang (vẽ riêng ở dưới)
@@ -220,22 +217,19 @@ function StatusCell({ line, shown, dirty, row, ci, onChange, fx }: {
   );
 }
 
-/** Ô tick. `check`: tick/bỏ tự do, lưu ngay. `step`: bước thanh toán, chỉ tick được bước kế tiếp, đã xong thì khóa. */
+/** Ô tick, tick/bỏ tự do. `check`: chờ nút Lưu. `step`: bước thanh toán, ghi ngay. */
 function CheckCell({ line, shown, dirty = false, col, row, ci, onToggle, fx = NO_FX }: {
   line: PoLine; shown: PoLine; dirty?: boolean; col: Col; row: number; ci: number; onToggle: () => Promise<void> | void; fx?: Fx;
 }) {
   const { tx } = useI18n();
   const [error, setError] = useState('');
   const checked = !!shown[col.field as keyof PoLine];
-  const step = col.kind === 'step';
-  const enabled = step ? nextStep(line) === col.field : true;
-  const why = step && !enabled ? (checked ? tx('Bước thanh toán đã xác nhận thì không hoàn tác được') : tx('Phải xong bước thanh toán trước đó')) : undefined;
   return (
-    <td className={'p-0! text-center ' + (enabled ? '' : 'bg-soft/60') + dirtyClass(dirty) + (error ? errorRing : '') + fxClass(fx)} title={error || why || (dirty ? tx('Chưa lưu') : undefined)}>
-      <label className={'flex h-8 w-full items-center justify-center max-sm:h-11 ' + (enabled ? 'cursor-pointer' : '')}>
+    <td className={'p-0! text-center ' + dirtyClass(dirty) + (error ? errorRing : '') + fxClass(fx)} title={error || (dirty ? tx('Chưa lưu') : undefined)}>
+      <label className="flex h-8 w-full cursor-pointer items-center justify-center max-sm:h-11">
         <input
           type="checkbox" data-sheet-cell={`${row}:${ci}`} aria-label={`${tx(col.label)} — ${line.line_code}`}
-          checked={checked} disabled={!enabled}
+          checked={checked}
           onChange={() => { setError(''); Promise.resolve(onToggle()).catch((err) => setError(errorText(err))); }}
         />
       </label>
@@ -244,7 +238,7 @@ function CheckCell({ line, shown, dirty = false, col, row, ci, onToggle, fx = NO
   );
 }
 
-export default function LineSheet({ lines, changes, onChange, onSaveAll, onDiscard, saving, onAdvancePayment, emptyText }: {
+export default function LineSheet({ lines, changes, onChange, onSaveAll, onDiscard, saving, onTogglePayment, emptyText }: {
   lines: PoLine[];
   /** Thay đổi chưa lưu (trang giữ, để đổi cách xem không mất). */
   changes: SheetChanges;
@@ -254,8 +248,8 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
   /** Bỏ mọi thay đổi chưa lưu. */
   onDiscard: () => void;
   saving: boolean;
-  /** Xác nhận một bước thanh toán (trang hỏi lại trước khi ghi). */
-  onAdvancePayment: (line: PoLine, step: PaymentStep) => Promise<void>;
+  /** Tick hoặc bỏ tick một bước thanh toán, ghi ngay. */
+  onTogglePayment: (line: PoLine, step: PaymentStep) => Promise<void>;
   emptyText: string;
 }) {
   const { lang, tx } = useI18n();
@@ -322,7 +316,7 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
     const f = c.field as SheetField;
     const dirty = open ? isDirty(l, f) : false;
     if (open && c.kind === 'status') return <StatusCell key={ci} line={l} shown={shown} dirty={dirty} row={row} ci={ci} onChange={onChange} fx={fx} />;
-    if (open && c.kind === 'step') return <CheckCell key={ci} line={l} shown={l} col={c} row={row} ci={ci} onToggle={() => onAdvancePayment(l, c.field as PaymentStep)} />;
+    if (open && c.kind === 'step') return <CheckCell key={ci} line={l} shown={l} col={c} row={row} ci={ci} onToggle={() => onTogglePayment(l, c.field as PaymentStep)} />;
     if (open && c.kind === 'check') {
       return <CheckCell key={ci} line={l} shown={shown} dirty={dirty} col={c} row={row} ci={ci} fx={fx} onToggle={() => onChange([l], f, !shown[f as keyof PoLine])} />;
     }
@@ -367,7 +361,7 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
           </thead>
           <tbody>
             {rows.map((l, row) => (
-              <tr key={l.id} data-sheet-row={l.id} data-sheet-index={row} className={l.is_overdue ? 'bg-red-50' : 'bg-white'}>
+              <tr key={l.id} data-sheet-row={l.id} data-sheet-index={row} className={l.is_overdue ? 'bg-red-50' : l.is_due_soon ? 'bg-amber-50' : 'bg-white'}>
                 {spans[row] > 0 && (
                   // Ô gộp: phủ mọi hàng cùng danh mục, chữ đứng ở đầu nhóm
                   <td rowSpan={spans[row]} className="sticky left-0 z-10 bg-white px-2! py-1.5! align-top font-medium text-ink" data-sheet-category>

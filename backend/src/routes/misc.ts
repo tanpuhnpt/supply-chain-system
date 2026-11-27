@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  prisma, wrap, parse, z, authenticate, requireRole, bad, type AuthUser,
+  prisma, wrap, parse, z, authenticate, requireRole, type AuthUser,
 } from '../core.js';
 import type { Notification } from '../generated/prisma/client.js';
 
@@ -77,7 +77,6 @@ miscRouter.get('/settings', requireRole('admin'), wrap(async (_req, res) => {
 miscRouter.put('/settings/:key', requireRole('admin'), wrap(async (req, res) => {
   const key = String(req.params.key);
   const { value } = parse(z.object({ value: z.string() }), req.body);
-  if (key === 'overdue_threshold' && !(Number(value) >= 0)) throw bad('Ngưỡng phải là số >= 0');
   await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
   res.json({ key, value });
 }));

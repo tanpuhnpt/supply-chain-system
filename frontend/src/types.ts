@@ -24,6 +24,8 @@ export interface Po {
   customer: string | null;
   note: string | null;
   status: 'open' | 'closed';
+  /** Cảnh báo "sắp đến hạn" khi dòng còn không quá ngần này ngày tới ngày hoàn thành dự kiến. */
+  due_warning_days: number;
   created_at: string;
   assignees: Assignee[];
 }
@@ -33,6 +35,7 @@ export interface PoRow extends Po {
   line_count: number;
   delivered_count: number;
   overdue_count: number;
+  due_soon_count: number;
 }
 
 export interface PoSummary {
@@ -42,8 +45,8 @@ export interface PoSummary {
   total_amount: number;
   delivered_ratio: number;
   overdue_ratio: number;
-  overdue_threshold: number;
-  overdue_alert: boolean;
+  due_soon_count: number;
+  due_warning_days: number;
   by_status: Record<string, number>;
 }
 
@@ -76,6 +79,8 @@ export interface PoLine {
   status: LineStatus;
   is_key_focus: boolean;
   is_overdue: boolean;
+  /** Chưa giao đủ và còn không quá `due_warning_days` ngày tới ngày hoàn thành dự kiến. */
+  is_due_soon: boolean;
   contract_done: boolean;
   prepayment_done: boolean;
   final_payment_done: boolean;

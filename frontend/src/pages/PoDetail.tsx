@@ -19,11 +19,14 @@ const LineSheet = lazy(() => import('./LineSheet'));
 
 const STATUSES = Object.keys(STATUS_LABEL) as LineStatus[];
 
-/** Bộ lọc dòng: các trạng thái được chọn (rỗng = tất cả), chỉ dòng quá hạn, chỉ Key Focus. Lọc ngay trên trình duyệt. */
-interface LineFilter { statuses: LineStatus[]; overdue: boolean; keyFocus: boolean }
-const NO_FILTER: LineFilter = { statuses: [], overdue: false, keyFocus: false };
+/** Bộ lọc dòng: các trạng thái được chọn (rỗng = tất cả), dòng quá hạn và/hoặc sắp đến hạn, chỉ Key Focus. Lọc ngay trên trình duyệt.
+    Quá hạn và Sắp đến hạn không trùng nhau nên chọn cả hai thì hiện dòng thuộc một trong hai. */
+interface LineFilter { statuses: LineStatus[]; overdue: boolean; dueSoon: boolean; keyFocus: boolean }
+const NO_FILTER: LineFilter = { statuses: [], overdue: false, dueSoon: false, keyFocus: false };
 const passes = (l: PoLine, f: LineFilter) =>
-  (!f.statuses.length || f.statuses.includes(l.status)) && (!f.overdue || l.is_overdue) && (!f.keyFocus || l.is_key_focus);
+  (!f.statuses.length || f.statuses.includes(l.status))
+  && ((!f.overdue && !f.dueSoon) || (f.overdue && l.is_overdue) || (f.dueSoon && l.is_due_soon))
+  && (!f.keyFocus || l.is_key_focus);
 
 const Swatch = ({ status }: { status: string }) => (
   <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: STATUS_FILL[status] }} />
@@ -149,36 +152,29 @@ const PAYMENT_FLAGS = [
 ] as const;
 type PaymentFlag = (typeof PAYMENT_FLAGS)[number][0];
 
-/** Thanh bước thanh toán trong bảng: ba nút tròn nối nhau, bước xong tô màu. Các bước đi lần lượt và không quay lại được:
-    chỉ bấm được bước kế tiếp (nơi dùng hỏi xác nhận trước khi ghi), bước đã xong và bước chưa tới thì khóa.
-    Đoạn nối tô khi cả hai bước hai bên đều xong. Đủ ba bước thì cả thanh chuyển xanh lá. */
-function PaymentSteps({ line, onAdvance }: { line: PoLine; onAdvance: (k: PaymentFlag) => void }) {
+/** Thanh bước thanh toán trong bảng: ba nút tròn nối nhau, bước xong tô màu. Mỗi bước tick hoặc bỏ tick tự do,
+    không cần theo thứ tự. Đoạn nối tô khi cả hai bước hai bên đều xong. Đủ ba bước thì cả thanh chuyển xanh lá. */
+function PaymentSteps({ line, onToggle }: { line: PoLine; onToggle: (k: PaymentFlag) => void }) {
   const { tx } = useI18n();
   const done = PAYMENT_FLAGS.map(([k]) => !!line[k]);
   const count = done.filter(Boolean).length;
   const all = count === PAYMENT_FLAGS.length;
   const fill = all ? 'bg-emerald-600' : 'bg-brand';
   const last = PAYMENT_FLAGS.findLast(([k]) => line[k]);
-  const next = done.findIndex((d) => !d); // bước kế tiếp; -1 = đã xong hết
   return (
     <div className="flex flex-col items-start gap-1 max-sm:items-end">
       <div role="group" aria-label={tx('Thanh toán của dòng {line}', { line: line.line_code })} className="flex items-center">
         {PAYMENT_FLAGS.map(([k, label, icon], i) => {
-          const canClick = i === next && done.slice(0, i).every(Boolean);
-          const name = done[i]
-            ? tx('{step}: {state}', { step: tx(label), state: tx('đã xong') })
-            : canClick ? tx('Xác nhận bước {step}', { step: tx(label) }) : tx('{step}: {state}', { step: tx(label), state: tx('chưa tới bước này') });
+          const title = done[i] ? tx('Bỏ đánh dấu bước {step}', { step: tx(label) }) : tx('Đánh dấu bước {step} đã xong', { step: tx(label) });
           return (
             <span key={k} className="flex items-center">
               {i > 0 && <span aria-hidden="true" className={'h-0.5 w-3 transition-colors duration-200 max-sm:w-4 ' + (done[i - 1] && done[i] ? fill : 'bg-line-strong')} />}
               <button
-                type="button" aria-label={name} title={name} disabled={!canClick} onClick={() => onAdvance(k)}
-                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none disabled:cursor-default disabled:opacity-100 max-sm:size-10 '
+                type="button" aria-label={tx(label)} aria-pressed={done[i]} title={title} onClick={() => onToggle(k)}
+                className={'size-7 min-h-0 rounded-full border-2 p-0 shadow-none max-sm:size-10 '
                   + (done[i]
                     ? `border-transparent text-white ${fill}`
-                    : canClick
-                      ? 'border-brand bg-white text-brand hover:bg-brand-soft hover:text-brand-strong'
-                      : 'border-line-strong bg-white text-mute/60')}
+                    : 'border-line-strong bg-white text-mute hover:border-brand hover:bg-brand-soft hover:text-brand-strong')}
               >
                 <Icon name={icon} size={14} strokeWidth={done[i] ? 2.2 : 1.8} />
               </button>
@@ -208,7 +204,7 @@ const Info = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** Thông tin chung của PO, nằm ngay dưới tiêu đề. Giao việc chỉ làm ở trang danh sách PO. */
-function Overview({ po }: { po: Po }) {
+function Overview({ po, onEditWarning }: { po: Po; onEditWarning: () => void }) {
   const { tx } = useI18n();
   return (
     <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -222,6 +218,14 @@ function Overview({ po }: { po: Po }) {
         </span>
       </Info>
       <Info label={tx('Ngày tạo')}>{fmtDay(po.created_at)}</Info>
+      <Info label={tx('Cảnh báo trước hạn')}>
+        <span className="inline-flex items-center gap-1">
+          {tx('{n} ngày', { n: po.due_warning_days })}
+          <button type="button" className={rowIconClass + ' size-7'} aria-label={tx('Đổi ngưỡng cảnh báo')} title={tx('Đổi ngưỡng cảnh báo')} onClick={onEditWarning}>
+            <Icon name="edit" size={14} />
+          </button>
+        </span>
+      </Info>
       {po.note && <Info label={tx('Ghi chú')}>{po.note}</Info>}
     </dl>
   );
@@ -241,13 +245,53 @@ function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilte
       >
         <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
       </StatCard>
-      <StatCard label={tx('Quá hạn')} value={s.overdue_count} alert={s.overdue_alert} icon="clock" tone="coral" pressed={filter.overdue} onClick={() => onFilter({ ...filter, overdue: !filter.overdue })}>
-        <span className="block text-xs text-mute">{s.overdue_alert ? tx('Vượt ngưỡng cảnh báo') : tx('Trong ngưỡng cho phép')}</span>
+      <StatCard label={tx('Quá hạn')} value={s.overdue_count} alert={s.overdue_count > 0} icon="clock" tone="coral" pressed={filter.overdue} onClick={() => onFilter({ ...filter, overdue: !filter.overdue })}>
+        <span className={'block text-xs ' + (s.due_soon_count ? 'font-medium text-amber-800' : 'text-mute')}>{tx('{n} dòng sắp đến hạn', { n: s.due_soon_count })}</span>
       </StatCard>
       <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
     </div>
   );
 }
+
+/** Ngưỡng cảnh báo của một PO, tính bằng ngày: dòng chưa giao đủ còn không quá N ngày tới ngày hoàn thành dự kiến
+    (ngày phát hợp đồng + chu kỳ sản xuất) thì hiện "Sắp đến hạn"; qua ngày đó mà chưa giao đủ thì là "Quá hạn". */
+function DueWarningModal({ po, onClose, onSaved }: { po: Po; onClose: () => void; onSaved: () => void }) {
+  const { tx } = useI18n();
+  const value = String(po.due_warning_days);
+  const [text, setText] = useState(value);
+  const { error, busy, run } = useAction();
+  const n = Number(text);
+  const valid = text.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 365;
+  const save = () => run(async () => { await patch(`/pos/${po.id}`, { due_warning_days: n }); onSaved(); });
+  const step = (d: number) => setText(String(Math.min(365, Math.max(0, (valid ? n : 0) + d))));
+  return (
+    <Modal title={tx('Ngưỡng cảnh báo của PO {po}', { po: po.po_number })} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (valid && text !== value) void save(); }}>
+        <p className="text-[13px] text-body">
+          {tx('Dòng chưa giao đủ được cảnh báo "Sắp đến hạn" khi còn không quá số ngày này tới ngày hoàn thành dự kiến (ngày phát hợp đồng + chu kỳ sản xuất). Qua ngày đó thì thành "Quá hạn".')}
+        </p>
+        <div className="my-4 flex flex-col items-center gap-2">
+          <label htmlFor="due-warning-days" className="text-xs font-medium text-body">{tx('Cảnh báo trước hạn')}</label>
+          <div className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-white p-1 shadow-card">
+            <button type="button" className={stepButtonClass} aria-label={tx('Giảm')} disabled={!valid || n <= 0} onClick={() => step(-1)}><Icon name="minus" size={16} /></button>
+            <input
+              id="due-warning-days" type="number" min={0} max={365} step={1} inputMode="numeric" autoFocus value={text} onChange={(e) => setText(e.target.value)}
+              className="h-10 w-20 min-w-0 rounded-full border-0 bg-transparent px-1 text-center text-xl font-bold tabular-nums shadow-none [appearance:textfield] focus:ring-2 focus:ring-brand [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <button type="button" className={stepButtonClass} aria-label={tx('Tăng')} disabled={!valid || n >= 365} onClick={() => step(1)}><Icon name="plus" size={16} /></button>
+          </div>
+          <span className="text-xs text-mute">{tx('ngày')}</span>
+        </div>
+        {!valid && text !== '' && <p className="text-center text-xs text-danger">{tx('Nhập số nguyên từ 0 đến 365')}</p>}
+        <ErrorMsg error={error} />
+        <ModalFooter><button type="submit" disabled={busy || !valid || text === value}>{tx('Lưu')}</button></ModalFooter>
+      </form>
+    </Modal>
+  );
+}
+
+/** Nút tròn − / + cạnh ô số. */
+const stepButtonClass = 'size-10 shrink-0 rounded-full bg-soft p-0 text-ink hover:bg-brand-soft hover:text-brand-strong disabled:opacity-40';
 
 // --- Bình luận có trả lời ---------------------------------------------------------
 function Comments({ line, focusId, onClose, onChanged }: {
@@ -400,6 +444,7 @@ export default function PoDetail() {
   const [params, setParams] = useSearchParams();
   const [highlight, setHighlight] = useState<number | null>(null);
   const [mode, setMode] = useState<'list' | 'gantt' | 'sheet'>('list');
+  const [editingWarning, setEditingWarning] = useState(false);
   const [confirmDialog, confirm] = useConfirm();
   // Bảng tính: thay đổi chưa lưu (id dòng → trường), giữ ở trang để đổi cách xem không mất
   const [sheetChanges, setSheetChanges] = useState<SheetChanges>({});
@@ -450,7 +495,7 @@ export default function PoDetail() {
   }, [id, targetLine]);
 
   const visible = lines.filter((l) => passes(l, filter));
-  const filtered = filter.statuses.length > 0 || filter.overdue || filter.keyFocus;
+  const filtered = filter.statuses.length > 0 || filter.overdue || filter.dueSoon || filter.keyFocus;
   const shown = highlight !== null && visible.some((l) => l.id === highlight);
   useEffect(() => {
     if (!shown) return;
@@ -463,16 +508,11 @@ export default function PoDetail() {
   if (error && !po) return <div><PageHeader back={back} /><ErrorMsg error={error} /></div>;
   if (!po) return <p className="text-mute">{tx('Đang tải…')}</p>;
 
-  /* Bước thanh toán không hoàn tác được nên hỏi lại trước khi ghi. Đã đồng ý thì đổi ngay trên màn hình rồi mới gửi;
-     lỗi thì tải lại dòng từ máy chủ. */
-  const advancePayment = async (line: PoLine, key: PaymentFlag) => {
-    const step = tx(PAYMENT_FLAGS.find(([k]) => k === key)![1]);
-    if (!(await confirm({
-      title: tx('Xác nhận bước thanh toán'), okText: tx('Xác nhận'),
-      message: tx('Đánh dấu bước "{step}" của dòng {line} là đã xong? Sau khi xác nhận sẽ không hoàn tác được.', { step, line: line.line_code }),
-    }))) return;
-    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: true } : l)));
-    try { await patch(`/lines/${line.id}`, { [key]: true }); loadAll(); } catch (e) { setError(errorText(e)); void loadLines(); }
+  /* Bước thanh toán tick hoặc bỏ tick tự do và ghi ngay: đổi trên màn hình trước rồi mới gửi; lỗi thì tải lại dòng từ máy chủ. */
+  const togglePayment = async (line: PoLine, key: PaymentFlag) => {
+    const value = !line[key];
+    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: value } : l)));
+    try { await patch(`/lines/${line.id}`, { [key]: value }); } catch (e) { setError(errorText(e)); void loadLines(); }
   };
   /* Bảng tính: sửa ô chỉ ghi vào sheetChanges; trở về đúng giá trị của máy chủ thì bỏ khỏi danh sách thay đổi. */
   const changeCells = (targets: PoLine[], field: SheetField, value: SheetValue) => {
@@ -512,7 +552,7 @@ export default function PoDetail() {
     <div>
       <PageHeader
         back={back}
-        subtitle={<Overview po={po} />}
+        subtitle={<Overview po={po} onEditWarning={() => setEditingWarning(true)} />}
         badge={<Badge tone={po.status === 'open' ? 'info' : 'neutral'}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>}
         actions={
           <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline max-sm:min-h-11" to={`/pos/${po.id}/bom`}>
@@ -526,6 +566,9 @@ export default function PoDetail() {
           <StatusMenu value={filter.statuses} counts={summary?.by_status ?? null} onChange={(statuses) => setFilter({ ...filter, statuses })} />
           <button className={chipClass(filter.overdue) + ' gap-1'} aria-pressed={filter.overdue} onClick={() => setFilter({ ...filter, overdue: !filter.overdue })}>
             <Icon name="alert" size={14} />{tx('Quá hạn')}{summary && <span className="tabular-nums opacity-70">{summary.overdue_count}</span>}
+          </button>
+          <button className={chipClass(filter.dueSoon) + ' gap-1'} aria-pressed={filter.dueSoon} onClick={() => setFilter({ ...filter, dueSoon: !filter.dueSoon })}>
+            <Icon name="clock" size={14} />{tx('Sắp đến hạn')}{summary && <span className="tabular-nums opacity-70">{summary.due_soon_count}</span>}
           </button>
           <button className={chipClass(filter.keyFocus) + ' gap-1'} aria-pressed={filter.keyFocus} onClick={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}>
             <Icon name="star" size={14} filled={filter.keyFocus} />Key Focus
@@ -555,7 +598,7 @@ export default function PoDetail() {
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
           <LineSheet
             lines={visible} changes={sheetChanges} onChange={changeCells} onSaveAll={() => void saveSheet()} onDiscard={() => void discardSheet()}
-            saving={sheetSaving} onAdvancePayment={advancePayment} emptyText={filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')} />
+            saving={sheetSaving} onTogglePayment={togglePayment} emptyText={filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')} />
         </Suspense>
       ) : mode === 'gantt' ? (
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
@@ -573,7 +616,7 @@ export default function PoDetail() {
               const spec = [l.material_spec, l.material_grade].filter(Boolean).join(' · ');
               const source = [l.supplier_name, pickName(lang, l.category_names)].filter(Boolean).join(' · ');
               return (
-                <tr key={l.id} id={`line-${l.id}`} className={l.id === highlight ? 'bg-amber-100' : l.is_overdue ? 'bg-red-50' : ''} {...rowClick(() => setEditing(l))}>
+                <tr key={l.id} id={`line-${l.id}`} className={l.id === highlight ? 'bg-amber-100' : l.is_overdue ? 'bg-red-50' : l.is_due_soon ? 'bg-amber-50' : ''} {...rowClick(() => setEditing(l))}>
                   <td className="whitespace-nowrap">
                     <div className="font-semibold">{l.line_code}</div>
                     {l.material_code !== l.line_code && <div className="text-xs text-mute">{l.material_code}</div>}
@@ -601,8 +644,9 @@ export default function PoDetail() {
                   <td className="whitespace-nowrap" data-label={tx('Lịch giao')}>
                     <div>
                       <Meta
-                        icon={l.is_overdue ? 'alert' : 'truck'} label={l.is_overdue ? tx('Quá hạn · Ngày giao dự kiến') : tx('Ngày giao dự kiến')}
-                        className={l.is_overdue ? 'font-semibold text-danger' : ''}
+                        icon={l.is_overdue ? 'alert' : l.is_due_soon ? 'clock' : 'truck'}
+                        label={l.is_overdue ? tx('Quá hạn · Ngày giao dự kiến') : l.is_due_soon ? tx('Sắp đến hạn · Ngày giao dự kiến') : tx('Ngày giao dự kiến')}
+                        className={l.is_overdue ? 'font-semibold text-danger' : l.is_due_soon ? 'font-semibold text-amber-800' : ''}
                       >
                         {fmtDay(l.expected_date)}
                       </Meta>
@@ -614,7 +658,7 @@ export default function PoDetail() {
                   </td>
                   <td data-label={tx('Trạng thái')}><span className={statusClass(l.status)}>{tx(STATUS_LABEL[l.status])}</span></td>
                   <td data-no-row-click data-label={tx('Thanh toán')} className="cursor-default">
-                    <PaymentSteps line={l} onAdvance={(k) => void advancePayment(l, k)} />
+                    <PaymentSteps line={l} onToggle={(k) => void togglePayment(l, k)} />
                   </td>
                   <td data-no-row-click className="cursor-default">
                     <div className="flex items-center justify-end gap-0.5 max-sm:w-full">
@@ -639,6 +683,7 @@ export default function PoDetail() {
       </TableCard>
       )}
       {confirmDialog}
+      {editingWarning && <DueWarningModal po={po} onClose={() => setEditingWarning(false)} onSaved={() => { setEditingWarning(false); loadAll(); }} />}
       {editing && (
         <LineForm line={editing}
           onClose={() => setEditing(null)} onDone={() => { setEditing(null); loadAll(); }} />
