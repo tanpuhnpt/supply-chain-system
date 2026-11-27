@@ -31,13 +31,6 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
       onStatus: setSaveState,
       onError: bom.toast,
       tr: (key, params) => bom.t(key, params),
-      onLockedElsewhere: async () => {
-        bom.toast(bom.t('bom.remoteLockedElsewhere'));
-        const reload = await bom.confirm({
-          message: bom.t('bom.remoteLockedElsewhere'), okText: bom.t('bom.remoteReload'), danger: false,
-        });
-        if (reload) window.location.reload();
-      },
     });
     bom.remote = remote;
 
@@ -47,8 +40,8 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
       bom.state = createState(remote.initialState, remote.poNumber);
       bom.ui.imageSelected = null;
       bom.ui.selected = null;
-      bom.lock = remote.linesGenerated ? 'generated' : null;
-      setSaveState(remote.linesGenerated ? 'locked' : remote.closed ? 'readOnly' : 'saved');
+      bom.lock = null;
+      setSaveState(remote.closed ? 'readOnly' : 'saved');
       setPhase({ kind: 'ready' });
     });
 

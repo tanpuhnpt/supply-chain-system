@@ -286,11 +286,9 @@
 
 .bomapp .saveState[data-kind="saved"] { color: var(--good) }
 
-.bomapp .saveState[data-kind="error"],
-.bomapp .saveState[data-kind="reload"] { color: var(--danger) }
+.bomapp .saveState[data-kind="error"] { color: var(--danger) }
 
-.bomapp .saveState[data-kind="readOnly"],
-.bomapp .saveState[data-kind="locked"] { color: var(--warn) }
+.bomapp .saveState[data-kind="readOnly"] { color: var(--warn) }
 
 /* ---------- BOM đã khóa: chỉ xem ---------- */
 .bomapp #stageCol.locked .imgBox { cursor: default }
@@ -425,7 +423,8 @@
 
 
 /* ---------- chân ---------- */
-.bomapp #railFoot { flex: none; display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line) }
+/* Hàng trên: Sao chép, Xem dòng vật tư; hàng dưới: Sinh / Cập nhật dòng vật tư (nút chính, cả chiều ngang). */
+.bomapp #railFoot { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-top: 1px solid var(--line) }
 
 .bomapp #railFoot button,
 .bomapp #railFoot a {
@@ -435,13 +434,17 @@
   font-size: 12.5px; font-weight: 600;
 }
 
-.bomapp #railFoot button:hover { background: var(--accent-soft); color: var(--color-brand-strong) }
+.bomapp #railFoot a { color: var(--ink); text-decoration: none }
 
-.bomapp #railFoot #generateBtn,
-.bomapp #railFoot a { background: var(--accent); border-color: var(--accent); color: #fff; text-decoration: none }
+.bomapp #railFoot :is(button, a):hover { background: var(--accent-soft); color: var(--color-brand-strong) }
 
-.bomapp #railFoot #generateBtn:hover,
-.bomapp #railFoot a:hover { filter: brightness(1.08) }
+.bomapp #railFoot #generateBtn { flex-basis: 100%; background: var(--accent); border-color: var(--accent); color: #fff }
+
+.bomapp #railFoot #generateBtn:hover { background: var(--accent); color: #fff; filter: brightness(1.08) }
+
+@media (max-width: 860px) {
+  .bomapp #railFoot :is(button, a) { height: 44px }
+}
 
 .bomapp #railFoot #generateBtn:disabled { opacity: .35; cursor: default }
 

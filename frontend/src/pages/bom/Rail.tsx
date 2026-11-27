@@ -107,16 +107,14 @@ function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: nu
 
       <div id="railFoot">
         <button id="copyBtn" type="button" onClick={() => void copyToClipboard(bom)}><CopyIcon /><span>{t('bom.copy')}</span></button>
-        {bom.lock === 'generated' ? (
-          <Link id="viewLines" to={'/pos/' + bom.remote?.poId}>{t('bom.viewLines')}</Link>
-        ) : (
-          <button
-            id="generateBtn" type="button" disabled={locked || !!bom.remote?.closed}
-            onClick={() => void generateLines(bom)}
-          >
-            {t('bom.generate')}
-          </button>
-        )}
+        {bom.remote?.generatedAt && <Link id="viewLines" to={'/pos/' + bom.remote.poId}>{t('bom.viewLines')}</Link>}
+        {/* Bấm được nhiều lần: lần đầu sinh dòng, các lần sau cập nhật dòng theo BOM */}
+        <button
+          id="generateBtn" type="button" disabled={locked || !!bom.remote?.closed}
+          onClick={() => void generateLines(bom)}
+        >
+          {bom.remote?.generatedAt ? t('bom.sync') : t('bom.generate')}
+        </button>
       </div>
     </aside>
   );

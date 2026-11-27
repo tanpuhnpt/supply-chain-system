@@ -32,8 +32,7 @@ interface ClickAction {
 
 const SAVE_KEY: Record<SaveStatus, MessageKey> = {
   pending: 'bom.saveStatePending', saving: 'bom.saveStateSaving', saved: 'bom.saveStateSaved',
-  error: 'bom.saveStateError', reload: 'bom.saveStateReload', readOnly: 'bom.saveStateReadOnly',
-  locked: 'bom.saveStateLocked',
+  error: 'bom.saveStateError', readOnly: 'bom.saveStateReadOnly',
 };
 
 interface StageProps {
@@ -55,7 +54,7 @@ interface StageProps {
     • Kéo marker → chỉnh vị trí
     • Esc → bỏ chọn; Delete → xoá marker (hoặc bản vẽ) đang chọn
     • Lăn chuột / vuốt touchpad → di chuyển khung nhìn; Ctrl + lăn chuột → phóng to/thu nhỏ
-    Khi BOM bị khóa (bom.lock) chỉ còn xem: chọn marker, di chuyển khung nhìn, phóng to, chụp ảnh. */
+    Trong lúc đang sinh/cập nhật dòng vật tư (bom.lock) chỉ còn xem: chọn marker, di chuyển khung nhìn, phóng to, chụp ảnh. */
 function Stage({ bom, saveState, back }: StageProps) {
   const s = bom.state;
   const ui = bom.ui;
