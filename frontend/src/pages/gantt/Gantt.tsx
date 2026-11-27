@@ -224,7 +224,7 @@ export default function Gantt({ poId, lines, onOpenComments }: {
                       {bar && (
                         <div
                           data-bar
-                          className={'absolute top-6 flex h-9 items-center overflow-hidden rounded-full border px-3 text-xs font-bold whitespace-nowrap text-white ' + (line.is_overdue ? 'border-danger bg-danger' : 'border-brand bg-brand')}
+                          className={'absolute top-6 flex h-9 items-center overflow-hidden rounded-full border px-3 text-xs font-bold whitespace-nowrap text-white ' + (line.is_overdue ? 'border-danger bg-danger' : line.is_due_soon ? 'border-amber-700 bg-amber-700' : 'border-brand bg-brand')}
                           style={{ left: x(bar.start), width: (bar.end - bar.start + 1) * dayWidth }}
                           title={t('gantt.barTitle', { from: line.contract_date!.split('-').reverse().join('/'), to: fullDate(bar.end), n: bar.days })}
                         >

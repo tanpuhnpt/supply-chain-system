@@ -361,7 +361,7 @@ export default function LineSheet({ lines, changes, onChange, onSaveAll, onDisca
           </thead>
           <tbody>
             {rows.map((l, row) => (
-              <tr key={l.id} data-sheet-row={l.id} data-sheet-index={row} className={l.is_overdue ? 'bg-red-50' : 'bg-white'}>
+              <tr key={l.id} data-sheet-row={l.id} data-sheet-index={row} className={l.is_overdue ? 'bg-red-50' : l.is_due_soon ? 'bg-amber-50' : 'bg-white'}>
                 {spans[row] > 0 && (
                   // Ô gộp: phủ mọi hàng cùng danh mục, chữ đứng ở đầu nhóm
                   <td rowSpan={spans[row]} className="sticky left-0 z-10 bg-white px-2! py-1.5! align-top font-medium text-ink" data-sheet-category>

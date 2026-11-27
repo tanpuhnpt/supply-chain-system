@@ -168,6 +168,8 @@ model PurchaseOrder {
   customer   String?
   status     PoStatus @default(open)
   note       String?
+  /// Cảnh báo "sắp đến hạn" khi dòng còn không quá N ngày tới expected_date. CHECK >= 0 chỉ có trong migration.
+  due_warning_days Int   @default(7)
   created_by BigInt?
   created_at DateTime @default(now()) @db.Timestamptz(6)
 

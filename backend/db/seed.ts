@@ -33,11 +33,6 @@ export async function seed({ demo = false } = {}) {
     'admin',
     process.env.ADMIN_PASSWORD || '12345678'
   )
-  await prisma.setting.upsert({
-    where: { key: 'overdue_threshold' },
-    update: {},
-    create: { key: 'overdue_threshold', value: '7' }
-  })
 
   if (!demo) return
   const b1 = await user('buyer1', 'Nguyễn Mua Một', 'purchaser', 'buyer123')

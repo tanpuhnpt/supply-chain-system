@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   prisma, Prisma, tx, wrap, parse, z, authenticate, requireRole, assertPoAccess, assertLineAccess, notify, lockRow, flattenUser,
-  getSetting, bad, notFound, HttpError, poStakeholders, prismaCode, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
+  bad, notFound, HttpError, poStakeholders, prismaCode, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
 } from '../core.js';
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
@@ -12,7 +12,11 @@ posRouter.use(authenticate);
 // Nhân viên kho không truy cập PO; chỉ xem dòng chờ nhận qua /stock/receivable-lines
 posRouter.use(requireRole('admin', 'purchaser'));
 
+/** Quá hạn: đã qua ngày hoàn thành dự kiến (ngày phát hợp đồng + chu kỳ sản xuất) mà chưa giao đủ. */
 const OVERDUE = Prisma.sql`(l.expected_date < CURRENT_DATE AND l.status <> 'delivered')`;
+/** Sắp đến hạn: chưa giao đủ, còn từ 0 tới N ngày tới ngày hoàn thành dự kiến; N là ngưỡng cảnh báo của PO (due_warning_days). */
+const DUE_SOON = Prisma.sql`(l.status <> 'delivered' AND l.expected_date >= CURRENT_DATE
+  AND l.expected_date <= CURRENT_DATE + (SELECT p.due_warning_days FROM purchase_orders p WHERE p.id = l.po_id))`;
 
 /** Cột `date` của dòng PO → "YYYY-MM-DD" (giữ định dạng API). */
 const formatLine = <T extends Pick<PoLine, 'contract_date' | 'expected_date'>>(l: T) =>
@@ -49,12 +53,14 @@ posRouter.get('/stats', wrap(async (req, res) => {
     ? await prisma.$queryRaw<Row[]>`
         SELECT COUNT(*) AS line_count,
           COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
-          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count
+          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
+          COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count
         FROM po_lines l WHERE l.po_id IN (${Prisma.join(ids.map((p) => p.id))})`
     : [{}];
   res.json({
     po_count, open_count, unassigned_count,
     line_count: num(s.line_count), delivered_count: num(s.delivered_count), overdue_count: num(s.overdue_count),
+    due_soon_count: num(s.due_soon_count),
   });
 }));
 
@@ -67,7 +73,8 @@ posRouter.get('/', wrap(async (req, res) => {
     ? await prisma.$queryRaw<Row[]>`
         SELECT l.po_id, COUNT(*) AS line_count,
           COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
-          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count
+          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
+          COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count
         FROM po_lines l WHERE l.po_id IN (${Prisma.join(pos.map((p) => p.id))}) GROUP BY l.po_id`
     : [];
   const byPo = new Map(counts.map((c) => [Number(c.po_id), c]));
@@ -75,7 +82,7 @@ posRouter.get('/', wrap(async (req, res) => {
     const c = byPo.get(Number(p.id));
     return {
       ...p, line_count: c?.line_count ?? 0, delivered_count: c?.delivered_count ?? 0, overdue_count: c?.overdue_count ?? 0,
-      assignees: assigneesOf(assignments),
+      due_soon_count: c?.due_soon_count ?? 0, assignees: assigneesOf(assignments),
     };
   });
 }));
@@ -122,6 +129,8 @@ posRouter.patch('/:id', wrap(async (req, res) => {
   const b = parse(z.object({
     customer: z.string().nullable().optional(), note: z.string().nullable().optional(),
     status: z.enum(['open', 'closed']).optional(),
+    due_warning_days: z.number().int('Ngưỡng cảnh báo phải là số ngày nguyên').min(0, 'Ngưỡng cảnh báo phải >= 0')
+      .max(365, 'Ngưỡng cảnh báo tối đa 365 ngày').optional(),
   }), req.body);
   if (!Object.keys(b).length) throw bad('Không có gì để sửa');
   const row = await tx(async (db) => {
@@ -170,6 +179,7 @@ const LINE_SELECT = Prisma.sql`
     COALESCE((SELECT SUM(t.qty_delta) FROM stock_transactions t WHERE t.po_line_id = l.id AND t.type = 'inbound'), 0) AS received_qty,
     (SELECT COUNT(*) FROM comments cm WHERE cm.po_line_id = l.id) AS comment_count,
     ${OVERDUE} AS is_overdue,
+    ${DUE_SOON} AS is_due_soon,
     l.contract_qty * l.unit_price AS total_amount
   FROM po_lines l
   JOIN materials m ON m.id = l.material_id`;
@@ -181,6 +191,7 @@ posRouter.get('/:id/lines', wrap(async (req, res) => {
   const where: Prisma.Sql[] = [Prisma.sql`l.po_id = ${poId}`];
   if (status) where.push(Prisma.sql`l.status = ${String(status)}::line_status`);
   if (filter === 'overdue') where.push(OVERDUE);
+  if (filter === 'due_soon') where.push(DUE_SOON);
   if (filter === 'key_focus') where.push(Prisma.sql`l.is_key_focus`);
   if (search) {
     const like = `%${search}%`;
@@ -206,10 +217,11 @@ posRouter.get('/:id/summary', wrap(async (req, res) => {
     SELECT COUNT(*) AS line_count,
        COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
        COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
+       COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count,
        COALESCE(SUM(l.contract_qty * l.unit_price), 0) AS total_amount
      FROM po_lines l WHERE l.po_id = ${poId}`;
   const byStatus = await prisma.poLine.groupBy({ by: ['status'], where: { po_id: poId }, _count: { _all: true } });
-  const threshold = Number(await getSetting('overdue_threshold', '7'));
+  const { due_warning_days } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { due_warning_days: true } });
   const lines = num(s.line_count);
   const delivered = num(s.delivered_count);
   const overdue = num(s.overdue_count);
@@ -217,8 +229,7 @@ posRouter.get('/:id/summary', wrap(async (req, res) => {
     line_count: lines, delivered_count: delivered, overdue_count: overdue, total_amount: num(s.total_amount),
     delivered_ratio: lines ? delivered / lines : 0,
     overdue_ratio: lines ? overdue / lines : 0,
-    overdue_threshold: threshold,
-    overdue_alert: overdue > threshold, // vượt ngưỡng thì thẻ đỏ
+    due_soon_count: num(s.due_soon_count), due_warning_days,
     by_status: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
   });
 }));

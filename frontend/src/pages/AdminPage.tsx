@@ -124,7 +124,7 @@ function Users() {
   );
 }
 
-// Ngưỡng cảnh báo quá hạn đặt ở thẻ "Dòng quá hạn" trang Mua hàng (PosPage.tsx, chỉ Admin)
+// Ngưỡng cảnh báo sắp đến hạn đặt riêng cho từng PO, ở trang chi tiết PO (PoDetail.tsx)
 
 const LOCATION_COLS = [['code', msg('Mã')], ['note', msg('Ghi chú')]] as const;
 
