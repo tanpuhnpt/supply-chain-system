@@ -1,4 +1,4 @@
-/* BOM Coordinator — toàn bộ luật được giới hạn trong .bomapp để không đụng tới giao diện chung của hệ thống. */
+/* Bàn làm việc BOM — toàn bộ luật được giới hạn trong .bomapp để không đụng tới giao diện chung của hệ thống. */
 /* Vô hiệu hoá các luật chung của hệ thống (styles.css) rò vào bên trong (độ ưu tiên thấp, luật BOM bên dưới ghi đè) */
 .bomapp button { display: inline-block; min-height: 0; font-weight: inherit; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit }
 .bomapp :is(input, select, textarea) { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; max-width: none }
@@ -79,21 +79,26 @@
 /* Khu vẽ: thanh tiêu đề, thanh công cụ, thước, lưới, bản vẽ, marker. */
 .bomapp #stageCol { flex: 1; min-width: 0; display: flex; flex-direction: column }
 
-.bomapp #banner {
-  height: 36px; flex: none;
-  display: flex; align-items: center; padding: 0 14px;
-  background: var(--panel); border-bottom: 1px solid var(--line);
-  font-size: 13px; font-weight: 600;
-  justify-content: space-between; gap: 8px; white-space: nowrap;
-}
-
-
 /* ---------- thanh công cụ ---------- */
 .bomapp #toolbar {
-  height: 42px; flex: none;
-  display: flex; align-items: center; gap: 4px; padding: 0 10px;
+  min-height: 44px; flex: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 10px 4px 4px;
   background: var(--panel); border-bottom: 1px solid var(--line);
-  overflow-x: auto; white-space: nowrap;
+  white-space: nowrap;
+}
+
+/* Màn vừa (cửa sổ 1024px, cột mã hoá rộng): các nút phụ chỉ còn biểu tượng, nút "Tải ảnh" giữ chữ. */
+@media (max-width: 1280px) {
+  .bomapp .tbtn:not(.primary) > span { display: none }
+  .bomapp .cellSize > span { display: none }
+}
+
+/* Điện thoại, máy tính bảng: vùng bấm tối thiểu 44px. */
+@media (max-width: 860px) {
+  .bomapp #toolbar { padding: 4px 8px }
+  .bomapp .tbtn { height: 44px; min-width: 44px; justify-content: center }
+  .bomapp .cellSize input { height: 44px }
+  .bomapp .sep { display: none }
 }
 
 .bomapp .tbtn {
@@ -268,14 +273,6 @@
 .bomapp #layerBar button.lb-del { color: var(--danger) }
 
 
-.bomapp #hintBar {
-  position: absolute; left: 50%; bottom: 14px; z-index: 7;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px); padding: 6px 14px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
-  font-size: 11.5px; color: var(--ink-soft); box-shadow: var(--shadow);
-  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 
 
 @media (max-width: 860px) {
@@ -305,26 +302,14 @@
 .bomapp #poInput[readonly] { background: var(--accent-soft); cursor: default }
 
 
-/* Cột bên phải: tiêu đề, chuyển ngôn ngữ, số PO, nhóm và vật tư, nút sao chép. */
+/* Cột bên phải: mã PO, nhóm và vật tư, nút sao chép. Độ rộng do người dùng kéo (--rail-w, xem RailResizer.tsx). */
 .bomapp #rail {
-  width: 360px; flex: none;
+  width: var(--rail-w, 360px); flex: none; min-width: 0;
   display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line);
 }
 
-.bomapp #railHead {
-  padding: 12px 14px;
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
-  background: var(--panel); border-bottom: 1px solid var(--line);
-}
-
-.bomapp #railHead h1 { margin: 0; font-size: 15px; font-weight: 600 }
-
-.bomapp #railHead p { margin: 2px 0 0; font-size: 12px; color: var(--ink-soft) }
-
-.bomapp .railActions { display: flex; align-items: center; gap: 6px }
-
-.bomapp #openSettings { background: transparent; border: 0; color: var(--ink-soft); padding: 4px; border-radius: 6px }
+.bomapp #openSettings { flex: none; display: inline-flex; background: transparent; border: 0; color: var(--ink-soft); padding: 5px; border-radius: 8px }
 
 .bomapp #openSettings:hover { background: var(--paper); color: var(--ink) }
 
@@ -344,12 +329,12 @@
 .bomapp #langToggle button[aria-pressed="true"] { background: #fff; color: var(--accent); opacity: 1 }
 
 
-.bomapp #poRow { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px }
+.bomapp #poRow { padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px }
 
 .bomapp #poRow label { font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-soft) }
 
 .bomapp #poInput {
-  flex: 1; height: 30px; padding: 0 9px;
+  flex: 1; min-width: 0; height: 30px; padding: 0 9px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
   font-variant-numeric: tabular-nums;
 }
@@ -463,8 +448,29 @@
 .bomapp #railFoot svg { width: 15px; height: 15px }
 
 
+/* Thanh kéo đổi độ rộng cột mã hoá: vạch mảnh, rộng vùng bấm 9px nằm đè lên mép cột. */
+.bomapp #railResizer {
+  flex: none; width: 9px; margin: 0 -5px 0 -4px; z-index: 8; position: relative;
+  cursor: col-resize; touch-action: none; background: transparent;
+}
+
+.bomapp #railResizer::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px;
+  background: transparent; transition: background .15s, box-shadow .15s;
+}
+
+.bomapp #railResizer:hover::after,
+.bomapp #railResizer.active::after,
+.bomapp #railResizer:focus-visible::after { background: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+
+.bomapp #railResizer:focus-visible { outline: none }
+
+.bomapp:has(#railResizer.active) { cursor: col-resize; user-select: none }
+
 @media (max-width: 860px) {
   .bomapp #rail { width: 100%; border-left: 0; border-top: 1px solid var(--line) }
+
+  .bomapp #railResizer { display: none }
 
   .bomapp #groups { max-height: 52vh }
 
@@ -571,5 +577,5 @@
 @media (min-width: 861px) {
   .bomapp { flex: 1; height: auto; min-height: 380px }
 }
-.bomapp .bom-fatal { padding: 32px; max-width: 640px; font: 15px system-ui, sans-serif; color: #b91c1c }
+.bomapp .bom-fatal { display: flex; align-items: center; gap: 10px; padding: 12px; max-width: 640px; font: 15px system-ui, sans-serif; color: #b91c1c }
 .bomapp .bom-loading { color: var(--ink-soft) }

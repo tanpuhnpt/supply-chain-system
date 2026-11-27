@@ -5,7 +5,7 @@ import CatalogTable from '../CatalogTable';
 import type { Role, User } from '../types';
 import { msg, useI18n } from '../i18n';
 import { Icon } from '../icons';
-import { Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, PageHeader, Person, TableCard, Tabs, useAction, useConfirm, linkButtonClass, rowIconClass } from '../ui';
+import { Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Person, TableCard, Tabs, useAction, useConfirm, linkButtonClass, rowIconClass } from '../ui';
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 
@@ -139,7 +139,6 @@ export default function AdminPage() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('users');
   return (
     <div>
-      <PageHeader title={tx('Quản trị')} subtitle={tx('Tài khoản người dùng và vị trí kho')} />
       <Tabs tabs={TABS.map(([k, l]) => [k, tx(l)] as const)} value={tab} onChange={setTab} />
       {tab === 'users' && <Users />}
       {tab === 'locations' && <Locations />}

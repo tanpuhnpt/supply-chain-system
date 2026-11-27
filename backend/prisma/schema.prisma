@@ -220,6 +220,13 @@ model PoLine {
   contract_done      Boolean    @default(false)
   prepayment_done    Boolean    @default(false)
   final_payment_done Boolean    @default(false)
+  // Cột nhập tay của chế độ Bảng tính (migration 7_line_sheet_fields)
+  drawing_no         String?
+  qty_per_set        Decimal?   @db.Decimal
+  price_compare_url  String?
+  is_confirmed       Boolean    @default(false)
+  note               String?
+  code_change_log    String?
 
   po                PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   material          Material              @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

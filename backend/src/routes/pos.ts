@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   prisma, Prisma, tx, wrap, parse, z, authenticate, requireRole, assertPoAccess, assertLineAccess, notify, lockRow, flattenUser,
-  getSetting, bad, notFound, poStakeholders, prismaCode, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
+  getSetting, bad, notFound, HttpError, poStakeholders, prismaCode, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
 } from '../core.js';
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
@@ -158,6 +158,14 @@ const LINE_SELECT = Prisma.sql`
   SELECT l.id, l.po_id, l.line_no, l.line_code, l.category_key, l.category_names, l.bom_item_id, l.material_id, l.supplier_name,
     l.purchase_qty, l.contract_qty, l.unit_price, l.contract_date::text AS contract_date, l.lead_time_days,
     l.expected_date::text AS expected_date, l.status, l.is_key_focus, l.contract_done, l.prepayment_done, l.final_payment_done,
+    l.drawing_no, l.qty_per_set, l.price_compare_url, l.is_confirmed, l.note, l.code_change_log,
+    -- Ngày thực tế nhận đủ hàng: lần gần nhất dòng chuyển sang delivered (chỉ khi đang ở trạng thái đó)
+    CASE WHEN l.status = 'delivered' THEN (SELECT MAX(h.at) FROM po_line_status_history h WHERE h.po_line_id = l.id AND h.to_status = 'delivered') END AS actual_done_at,
+    -- Tồn kho của vật tư (mọi chỗ, không riêng dòng này): tổng và từng chỗ còn hàng
+    COALESCE((SELECT SUM(b.qty) FROM inventory_balances b WHERE b.material_id = l.material_id), 0) AS stock_qty,
+    COALESCE((SELECT json_agg(json_build_object('location', loc.code, 'position', b.position, 'qty', b.qty) ORDER BY loc.code, b.position)
+      FROM inventory_balances b JOIN locations loc ON loc.id = b.location_id
+      WHERE b.material_id = l.material_id AND b.qty <> 0), '[]'::json) AS stock_places,
     m.code AS material_code, m.name AS material_name, m.spec AS material_spec, m.material AS material_grade, m.unit,
     COALESCE((SELECT SUM(t.qty_delta) FROM stock_transactions t WHERE t.po_line_id = l.id AND t.type = 'inbound'), 0) AS received_qty,
     (SELECT COUNT(*) FROM comments cm WHERE cm.po_line_id = l.id) AS comment_count,
@@ -221,25 +229,51 @@ const lineShape = z.object({
   is_key_focus: z.boolean(), contract_done: z.boolean(), prepayment_done: z.boolean(), final_payment_done: z.boolean(),
 });
 
+/** Các bước thanh toán của một dòng, theo thứ tự. */
+const PAYMENT_STEPS = ['contract_done', 'prepayment_done', 'final_payment_done'] as const;
+type PaymentFlags = Record<(typeof PAYMENT_STEPS)[number], boolean>;
+
+/** Bước thanh toán chỉ đi tới và lần lượt: không bỏ tick bước đã xong, không tick một bước khi bước trước chưa xong.
+    Gửi lại đúng giá trị đang có thì bỏ qua (biểu mẫu cũ vẫn gửi đủ ba cờ). */
+function assertPaymentSteps(cur: PaymentFlags, b: Partial<PaymentFlags>) {
+  const next = { ...cur, ...b };
+  PAYMENT_STEPS.forEach((k, i) => {
+    if (b[k] === undefined || b[k] === cur[k]) return;
+    if (!b[k]) throw bad('Bước thanh toán đã xác nhận thì không hoàn tác được');
+    if (i > 0 && !next[PAYMENT_STEPS[i - 1]]) throw bad('Phải xong bước thanh toán trước đó');
+  });
+}
+
 /** Chuỗi "YYYY-MM-DD" → Date (UTC) cho cột `date`. */
 const toDate = (v: string | null | undefined) => (v ? new Date(v) : null);
 
 export const linesRouter = Router();
 linesRouter.use(authenticate, requireRole('admin', 'purchaser'));
 
-linesRouter.patch('/:id', wrap(async (req, res) => {
-  const id = Number(req.params.id);
-  await assertLineAccess(req.user, id);
-  const b = parse(lineShape.partial().extend({
-    status: z.enum(['pending', 'inquiry', 'prototyping', 'in_production']).optional(), // half/delivered do hệ thống đặt
-    // Thông tin vật tư, chỉ sửa được ở dòng sinh từ BOM (mỗi dòng có vật tư riêng)
-    material_name: z.string().trim().min(1, 'Tên không được trống').optional(),
-    material_spec: z.string().trim().nullable().optional(),
-    material_grade: z.string().trim().nullable().optional(),
-    supplier_name: z.string().trim().max(200).nullable().optional(), // trống = bỏ nhà cung cấp
-  }).strict(), req.body);
+/** Các trường sửa được của một dòng (modal "Sửa dòng", bảng tính, bước thanh toán, Key Focus). */
+const linePatchShape = lineShape.partial().extend({
+  status: z.enum(['pending', 'inquiry', 'prototyping', 'in_production']).optional(), // half/delivered do hệ thống đặt
+  // Thông tin vật tư, chỉ sửa được ở dòng sinh từ BOM (mỗi dòng có vật tư riêng)
+  material_name: z.string().trim().min(1, 'Tên không được trống').optional(),
+  material_spec: z.string().trim().nullable().optional(),
+  material_grade: z.string().trim().nullable().optional(),
+  supplier_name: z.string().trim().max(200).nullable().optional(), // trống = bỏ nhà cung cấp
+  // Cột nhập tay của chế độ Bảng tính; chữ trống = bỏ giá trị
+  drawing_no: z.string().trim().max(200).nullable().optional(),
+  qty_per_set: z.number().min(0).nullable().optional(),
+  price_compare_url: z.string().trim().max(2000)
+    .refine((v) => !v || /^https?:\/\/\S+$/i.test(v), 'Link phải bắt đầu bằng http:// hoặc https://').nullable().optional(),
+  is_confirmed: z.boolean().optional(),
+  note: z.string().trim().max(2000).nullable().optional(),
+  code_change_log: z.string().trim().max(2000).nullable().optional(),
+  });
+const linePatch = linePatchShape.strict();
+type LinePatch = z.infer<typeof linePatch>;
+
+/** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng. */
+async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) {
   if (!Object.keys(b).length) throw bad('Không có gì để sửa');
-  const { contract_date, material_name, material_spec, material_grade, supplier_name, ...rest } = b;
+  const { contract_date, material_name, material_spec, material_grade, supplier_name, drawing_no, price_compare_url, note, code_change_log, ...rest } = b;
   const material: Prisma.MaterialUpdateInput = {};
   if (material_name !== undefined) material.name = material_name;
   if (material_spec !== undefined) material.spec = material_spec || null;
@@ -247,25 +281,61 @@ linesRouter.patch('/:id', wrap(async (req, res) => {
   const data: Prisma.PoLineUncheckedUpdateInput = { ...rest };
   if (contract_date !== undefined) data.contract_date = toDate(contract_date);
   if (supplier_name !== undefined) data.supplier_name = supplier_name || null;
-  const result = await tx(async (db) => {
-    await lockRow(db, 'po_lines', id);
-    const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
-    if (b.status && ['half_delivery', 'delivered'].includes(cur.status))
-      throw bad('Dòng đã có hàng nhận, trạng thái do hệ thống quản lý');
-    if (Object.keys(material).length) {
-      if (!cur.bom_item_id) throw bad('Chỉ sửa được thông tin vật tư của dòng sinh từ BOM');
-      await db.material.update({ where: { id: cur.material_id }, data: material });
-    }
-    await db.poLine.update({ where: { id }, data });
-    if (b.status && b.status !== cur.status) {
-      await db.poLineStatusHistory.create({
-        data: { po_line_id: id, from_status: cur.status, to_status: b.status, user_id: req.user.id },
-      });
-    }
-    if ('contract_qty' in b) await recomputeLineStatus(db, id, req.user.id);
-    return db.poLine.findUniqueOrThrow({ where: { id } });
+  if (drawing_no !== undefined) data.drawing_no = drawing_no || null;
+  if (price_compare_url !== undefined) data.price_compare_url = price_compare_url || null;
+  if (note !== undefined) data.note = note || null;
+  if (code_change_log !== undefined) data.code_change_log = code_change_log || null;
+  await lockRow(db, 'po_lines', id);
+  const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
+  if (b.status && ['half_delivery', 'delivered'].includes(cur.status))
+    throw bad('Dòng đã có hàng nhận, trạng thái do hệ thống quản lý');
+  assertPaymentSteps(cur, b);
+  if (Object.keys(material).length) {
+    if (!cur.bom_item_id) throw bad('Chỉ sửa được thông tin vật tư của dòng sinh từ BOM');
+    await db.material.update({ where: { id: cur.material_id }, data: material });
+  }
+  await db.poLine.update({ where: { id }, data });
+  if (b.status && b.status !== cur.status) {
+    await db.poLineStatusHistory.create({
+      data: { po_line_id: id, from_status: cur.status, to_status: b.status, user_id: user.id },
+    });
+  }
+  if ('contract_qty' in b) await recomputeLineStatus(db, id, user.id);
+  return db.poLine.findUniqueOrThrow({ where: { id } });
+}
+
+linesRouter.patch('/:id', wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  await assertLineAccess(req.user, id);
+  const b = parse(linePatch, req.body);
+  res.json(formatLine(await tx((db) => applyLinePatch(db, req.user, id, b))));
+}));
+
+/* Bảng tính: lưu một lượt mọi thay đổi trên nhiều dòng của một PO, trong một transaction: có một dòng lỗi thì không dòng nào
+   được ghi, lỗi báo kèm mã dòng. Cùng quy tắc với PATCH /lines/:id. */
+posRouter.patch('/:id/lines', wrap(async (req, res) => {
+  const poId = Number(req.params.id);
+  await assertPoAccess(req.user, poId);
+  const { changes: raw } = parse(z.object({
+    changes: z.array(z.object({ id: z.number().int() }).passthrough()).min(1, 'Không có gì để lưu').max(2000),
+  }).strict(), req.body);
+  if (new Set(raw.map((c) => c.id)).size !== raw.length) throw bad('Mỗi dòng chỉ được gửi một lần');
+  const lines = await prisma.poLine.findMany({ where: { po_id: poId, id: { in: raw.map((c) => c.id) } }, select: { id: true, line_code: true } });
+  const codeOf = new Map(lines.map((l) => [Number(l.id), l.line_code]));
+  if (raw.some((c) => !codeOf.has(c.id))) throw bad('Có dòng không thuộc PO này');
+  // Kiểm tra từng dòng riêng để lỗi ghi mã dòng thay vì vị trí trong mảng
+  const changes = raw.map(({ id, ...body }) => {
+    try { return { id, ...parse(linePatch, body) }; }
+    catch (e) { throw e instanceof HttpError ? bad(`Dòng ${codeOf.get(id)}: ${e.message}`) : e; }
   });
-  res.json(formatLine(result));
+  await tx(async (db) => {
+    // Khóa dòng theo thứ tự id để hai lượt lưu cùng lúc không chờ nhau vòng tròn
+    for (const { id, ...b } of [...changes].sort((x, y) => x.id - y.id)) {
+      try { await applyLinePatch(db, req.user, id, b); }
+      catch (e) { throw e instanceof HttpError ? bad(`Dòng ${codeOf.get(id)}: ${e.message}`) : e; }
+    }
+  });
+  res.json({ updated: changes.length });
 }));
 
 linesRouter.get('/:id/history', wrap(async (req, res) => {

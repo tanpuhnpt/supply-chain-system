@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   CameraIcon, FitIcon, GridIcon, LayerBottomIcon, LayerDownIcon, LayerTopIcon, LayerUpIcon,
   RenumberIcon, TrashIcon, UploadIcon, ZoomInIcon, ZoomOutIcon,
@@ -43,6 +43,8 @@ interface StageProps {
   lang: Lang;
   dataRev: number;
   viewRev: number;
+  /** Nút quay về, nằm đầu thanh trên cùng. */
+  back?: ReactNode;
 }
 
 /** Khu vẽ: thanh công cụ, thước toạ độ, lưới không giới hạn, bản vẽ, marker; phóng to/thu nhỏ; tải ảnh.
@@ -54,7 +56,7 @@ interface StageProps {
     • Esc → bỏ chọn; Delete → xoá marker (hoặc bản vẽ) đang chọn
     • Lăn chuột / vuốt touchpad → di chuyển khung nhìn; Ctrl + lăn chuột → phóng to/thu nhỏ
     Khi BOM bị khóa (bom.lock) chỉ còn xem: chọn marker, di chuyển khung nhìn, phóng to, chụp ảnh. */
-function Stage({ bom, saveState }: StageProps) {
+function Stage({ bom, saveState, back }: StageProps) {
   const s = bom.state;
   const ui = bom.ui;
   const t = bom.t;
@@ -406,24 +408,21 @@ function Stage({ bom, saveState }: StageProps) {
   }
 
   const selIndex = s.images.findIndex((im) => im.id === ui.imageSelected);
-  const hintKey: MessageKey = locked ? 'bom.hintLocked'
-    : !s.images.length ? 'bom.hintNoImage' : (ui.imageSelected ? 'bom.hintSelected' : 'bom.hintImage');
 
   return (
     <div id="stageCol" className={locked ? 'locked' : undefined}>
-      <div id="banner">
-        <span>{t('bom.banner')}</span>
-        <span id="saveState" className="saveState" role="status" aria-live="polite" data-kind={saveState}>{t(SAVE_KEY[saveState])}</span>
-      </div>
-
+      {/* Một thanh duy nhất: nút quay về, công cụ, trạng thái lưu. Thiếu chỗ thì xuống hàng (không cuộn ngang);
+          màn hẹp ẩn chữ của các nút phụ, tên nút vẫn còn ở aria-label và khi rê chuột. */}
       <div id="toolbar">
+        {back}
+        <span className="sep" />
         <button className="tbtn" title={t('bom.zoomOut')} aria-label={t('bom.zoomOut')} onClick={() => setZoom(s.zoom / 1.25)}><ZoomOutIcon /></button>
         <span id="zoomLabel">{Math.round(s.zoom * 100)}%</span>
         <button className="tbtn" title={t('bom.zoomIn')} aria-label={t('bom.zoomIn')} onClick={() => setZoom(s.zoom * 1.25)}><ZoomInIcon /></button>
         <button className="tbtn" title={t('bom.zoomFit')} aria-label={t('bom.zoomFit')} onClick={() => { bom.fitView(); bom.commit({ view: true }); }}><FitIcon /></button>
         <span className="sep" />
         <button
-          className="tbtn" title={t('bom.renumberTip')} disabled={locked}
+          className="tbtn" title={t('bom.renumberTip')} aria-label={t('bom.renumber')} disabled={locked}
           onClick={() => {
             if (!s.items.length) { bom.toast(t('bom.toastNoMarkers')); return; }
             renumberByPosition(s);
@@ -433,13 +432,13 @@ function Stage({ bom, saveState }: StageProps) {
         >
           <RenumberIcon /><span>{t('bom.renumber')}</span>
         </button>
-        <button className="tbtn" aria-pressed={s.grid} onClick={() => { s.grid = !s.grid; bom.commit({ view: true }); }}>
+        <button className="tbtn" title={t('bom.grid')} aria-label={t('bom.grid')} aria-pressed={s.grid} onClick={() => { s.grid = !s.grid; bom.commit({ view: true }); }}>
           <GridIcon /><span>{t('bom.grid')}</span>
         </button>
         <label className="cellSize" title={t('bom.cellSizeTip')}>
           <span>{t('bom.cellSize')}</span>{' '}
           <input
-            type="number" id="cellInput" min={MIN_CELL} max={MAX_CELL} step="10" disabled={locked}
+            type="number" id="cellInput" aria-label={t('bom.cellSize')} min={MIN_CELL} max={MAX_CELL} step="10" disabled={locked}
             key={s.cell} defaultValue={s.cell}
             onBlur={(e) => {
               const val = clamp(Math.round(Number(e.target.value)) || MIN_CELL, MIN_CELL, MAX_CELL);
@@ -449,13 +448,14 @@ function Stage({ bom, saveState }: StageProps) {
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           />{' '}px
         </label>
-        <button className="tbtn" onClick={() => void saveSnapshot(bom)}><CameraIcon /><span>{t('bom.snapshot')}</span></button>
+        <button className="tbtn" title={t('bom.snapshot')} aria-label={t('bom.snapshot')} onClick={() => void saveSnapshot(bom)}><CameraIcon /><span>{t('bom.snapshot')}</span></button>
         <span className="sep" />
         <button className="tbtn primary" disabled={locked} onClick={() => fileRef.current?.click()}><UploadIcon /><span>{t('bom.addImage')}</span></button>
         <input
           ref={fileRef} type="file" accept="image/*" multiple hidden
           onChange={(e) => { void loadImageFiles(e.target.files); e.target.value = ''; }}
         />
+        <span id="saveState" className="saveState" role="status" aria-live="polite" data-kind={saveState}>{t(SAVE_KEY[saveState])}</span>
       </div>
 
       <div id="stageWrap" onDragEnter={(e) => e.preventDefault()} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
@@ -520,7 +520,6 @@ function Stage({ bom, saveState }: StageProps) {
             <button className="lb-del" title={t('bom.deleteImage')} aria-label={t('bom.deleteImage')} onClick={() => void deleteImage()}><TrashIcon /></button>
           </div>
         )}
-        <div id="hintBar">{t(hintKey)}</div>
       </div>
     </div>
   );

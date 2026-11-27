@@ -26,11 +26,11 @@ function Steps({ line }: { line: PoLine }) {
       {STEPS.map(([flag, label], i) => (
         <div key={flag} className="relative flex flex-col items-center gap-0.5">
           {i < STEPS.length - 1 && (
-            <span className={'absolute top-[7px] left-[calc(50%+8px)] h-0.5 w-[calc(100%-16px)] ' + (line[flag] ? 'bg-emerald-500' : 'bg-line')} />
+            <span className={'absolute top-[7px] left-[calc(50%+8px)] h-0.5 w-[calc(100%-16px)] ' + (line[flag] ? 'bg-emerald-600' : 'bg-line')} />
           )}
           <span
             data-done={line[flag]}
-            className={'flex size-4 items-center justify-center rounded-full border-2 text-[10px] leading-none ' + (line[flag] ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-line-strong bg-white')}
+            className={'flex size-4 items-center justify-center rounded-full border-2 text-[10px] leading-none ' + (line[flag] ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line-strong bg-white')}
           >
             {line[flag] && '✓'}
           </span>
@@ -69,8 +69,9 @@ function DayComments({ line, title, comments, all, onClose, onOpenAll }: {
   );
 }
 
-export default function Gantt({ poId, lines, keyFocus, onToggleKeyFocus, onOpenComments }: {
-  poId: number; lines: PoLine[]; keyFocus: boolean; onToggleKeyFocus: () => void;
+/** Lọc Key Focus nằm ở thanh lọc của trang, dùng chung cho cả hai cách xem. */
+export default function Gantt({ poId, lines, onOpenComments }: {
+  poId: number; lines: PoLine[];
   /** Mở khung bình luận đầy đủ của dòng; `focusId`: bình luận cần cuộn tới. */
   onOpenComments: (line: PoLine, focusId: number | null) => void;
 }) {
@@ -149,18 +150,10 @@ export default function Gantt({ poId, lines, keyFocus, onToggleKeyFocus, onOpenC
             <button className={segmentClass(view === 'day')} aria-pressed={view === 'day'} onClick={() => setView('day')}>{t('gantt.dayView')}</button>
             <button className={segmentClass(view === 'week')} aria-pressed={view === 'week'} onClick={() => setView('week')}>{t('gantt.weekView')}</button>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center divide-x divide-line overflow-hidden rounded-full border border-line">
+          <div className="flex items-center divide-x divide-line overflow-hidden rounded-full border border-line">
               <button className={tool} title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')} disabled={zoom === ZOOMS[0]} onClick={() => zoomStep(-1)}>−</button>
               <span data-zoom className="w-16 text-center font-mono text-xs">{zoom} %</span>
               <button className={tool} title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')} disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => zoomStep(1)}>+</button>
-            </div>
-            <button
-              aria-pressed={keyFocus} onClick={onToggleKeyFocus}
-              className={'min-h-8 border px-3 py-1 text-xs font-semibold ' + (keyFocus ? 'border-brand bg-brand text-white' : 'border-line-strong bg-white text-body hover:bg-soft')}
-            >
-              <Icon name="star" size={13} filled={keyFocus} />{t('gantt.keyFocus')}
-            </button>
           </div>
         </div>
         <ErrorMsg error={error} />

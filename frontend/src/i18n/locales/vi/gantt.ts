@@ -1,8 +1,7 @@
 /* Biểu đồ Gantt ở trang theo dõi đơn hàng — tiếng Việt. */
 export const viGantt = {
-  'gantt.dayView': 'Day view',
-  'gantt.weekView': 'Week view',
-  'gantt.keyFocus': 'Key Focus',
+  'gantt.dayView': 'Xem theo ngày',
+  'gantt.weekView': 'Xem theo tuần',
   'gantt.zoomIn': 'Phóng to',
   'gantt.zoomOut': 'Thu nhỏ',
   'gantt.details': 'Thông tin vật tư',
