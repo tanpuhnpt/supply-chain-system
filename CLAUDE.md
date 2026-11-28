@@ -28,7 +28,7 @@ Single test (from `backend/`):
 node --import tsx --test --test-reporter=spec --test-name-pattern="<part of the test name>" test/api.test.ts
 ```
 
-All tests live in `backend/test/api.test.ts` and share one database in file order. Some depend on data created by earlier tests and fail when run alone, so confirm a failure with `npm test`.
+`backend/test/api.test.ts` only imports `helpers.ts` (database and server setup, `api`, `loginAs`) and the groups in `test/suites/`. All tests share one database and run in import order. Some depend on data created by earlier tests and fail when run alone, so confirm a failure with `npm test`; add a test to the matching suite and do not run a suite file by itself.
 
 Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `TEST_PG_URL`). They create `<db>_test`, run `migrate deploy` then `db push`, seed demo data, listen on port 4999, and drop the database afterwards.
 
