@@ -6,6 +6,7 @@ import { LanguageSwitcher, msg, useI18n, type UiText } from './i18n';
 import { Icon, type IconName } from './icons';
 import { chipClass, iconButtonClass, linkButtonClass, textButtonClass, useDismiss } from './ui';
 import { NOTIFICATION_GROUPS, notificationParts, type NotificationGroup } from './notifications';
+import { useServerEvents } from './serverEvents';
 import UserMenu from './UserMenu';
 import type { Notification, NotificationList, Role, User } from './types';
 import Login from './pages/Login';
@@ -51,7 +52,9 @@ function Bell({ role }: { role: Role }) {
   const [open, setOpen] = useState(false);
   const groups = NOTIFICATION_GROUPS.filter((g) => (g.roles as readonly Role[]).includes(role));
   const load = () => get<NotificationList>(`/notifications?limit=${limit}${group ? `&group=${group}` : ''}`).then(setData).catch(() => {});
-  useEffect(() => { void load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [limit, group]);
+  // Máy chủ báo khi có thông báo mới; hỏi lại mỗi 5 phút phòng khi kênh sự kiện bị chặn (proxy)
+  useEffect(() => { void load(); const t = setInterval(load, 5 * 60_000); return () => clearInterval(t); }, [limit, group]);
+  useServerEvents((e) => { if (e.type === 'notifications' || e.type === 'sync') void load(); });
   /* Mỗi lần mở khung bắt đầu lại từ những thông báo mới nhất (giữ nhóm đang chọn). */
   const toggle = () => {
     if (!open) { if (limit === PAGE) void load(); else setLimit(PAGE); }
