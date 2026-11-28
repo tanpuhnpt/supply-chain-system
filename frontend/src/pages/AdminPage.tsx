@@ -13,7 +13,8 @@ function RoleSelect({ value, onChange, label }: { value: Role; onChange: (r: Rol
   const { tx } = useI18n();
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as Role)}>
-      {ROLES.map((k) => <option key={k} value={k}>{tx(ROLE_LABEL[k])}</option>)}
+      {/* Không cấp được quyền quản trị viên: chỉ hiện mục này ở tài khoản đang là quản trị viên */}
+      {ROLES.filter((k) => k !== 'admin' || value === 'admin').map((k) => <option key={k} value={k}>{tx(ROLE_LABEL[k])}</option>)}
     </select>
   );
 }
@@ -58,7 +59,8 @@ function Users() {
     if (role === u.role) return;
     if (!(await confirm({
       title: tx('Đổi vai trò của {user}?', { user: u.full_name }), okText: tx('Đổi vai trò'),
-      message: tx('{from} → {to}. Quyền mới có hiệu lực ngay ở lần thao tác kế tiếp của người này.', { from: tx(ROLE_LABEL[u.role]), to: tx(ROLE_LABEL[role]) }),
+      message: tx('{from} → {to}. Quyền mới có hiệu lực ngay ở lần thao tác kế tiếp của người này.', { from: tx(ROLE_LABEL[u.role]), to: tx(ROLE_LABEL[role]) })
+        + (u.role === 'admin' ? ' ' + tx('Sau khi đổi, không cấp lại được quyền quản trị viên.') : ''),
     }))) return;
     void update(u.id, { role });
   };

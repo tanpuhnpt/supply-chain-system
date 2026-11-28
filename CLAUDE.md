@@ -72,7 +72,7 @@ Route files in `backend/src/routes/` contain the business logic; there is no ser
 
 Sessions are cookies (`triho.sid`) stored in PostgreSQL. `authenticate` reloads the user on every request, so role changes and deactivation apply immediately. Roles:
 
-- `admin`: everything.
+- `admin`: everything. Admin accounts come only from `npm run seed`: the user API refuses to create one or to change another role into `admin`.
 - `purchaser`: only assigned POs, enforced with `assertPoAccess`, `assertLineAccess` or the SQL fragment `purchaserScope`. Unassigned POs return 404, not 403.
 - `warehouse`: no access to the PO routes. It gets PO line data only through `/api/stock` (such as `receivable-lines` and `material-lines`), which must not expose prices, suppliers or payment data.
 

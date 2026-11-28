@@ -382,6 +382,7 @@ export const zhUi = {
   "Cảnh báo trước hạn": "到期前预警",
   "Đổi ngưỡng cảnh báo": "修改预警阈值",
   "{n} dòng sắp đến hạn": "{n} 行即将到期",
+  "Sau khi đổi, không cấp lại được quyền quản trị viên.": "更改后无法再授予管理员权限。",
   "{n} sắp đến hạn": "{n} 行即将到期",
   "Ngưỡng cảnh báo của PO {po}": "PO {po} 的预警阈值",
   "Dòng chưa giao đủ được cảnh báo \"Sắp đến hạn\" khi còn không quá số ngày này tới ngày hoàn thành dự kiến (ngày phát hợp đồng + chu kỳ sản xuất). Qua ngày đó thì thành \"Quá hạn\".": "未交齐的行在距预计完成日期（合同下发日期 + 生产周期）不超过此天数时显示“即将到期”预警；超过该日期则变为“逾期”。",
