@@ -1028,6 +1028,28 @@ test('cập nhật dòng theo BOM: đổi mã có lịch sử, xóa dòng chưa 
   assert.equal((await byItem('a'))!.code_change_log.split('\n').length, 2);
 });
 
+test('lỗi trả kèm mã; mọi mã đều có câu hiển thị ở giao diện', async () => {
+  const { ERRORS } = await import('../src/errors.js');
+  const ui = fs.readFileSync(path.join(import.meta.dirname, '../../frontend/src/errors.ts'), 'utf8');
+  assert.deepEqual(Object.keys(ERRORS).filter((code) => !new RegExp(`\\n  ${code}: msg\\(`).test(ui)), []);
+
+  assert.equal((await api('POST', '/auth/login', null, { username: 'admin', password: 'sai' })).data.code, 'login_failed');
+  const admin = await login('admin', 'admin123');
+  const short = await api('POST', '/users', admin, { full_name: 'x', username: 'ngan', password: '1', role: 'warehouse' });
+  assert.deepEqual([short.status, short.data.code], [400, 'password_short']);
+  assert.equal((await api('GET', '/khong-co', admin)).data.code, 'not_found');
+  const missing = await api('GET', '/stock/material?code=KHONG-CO', admin);
+  assert.deepEqual([missing.data.code, missing.data.params], ['material_code_not_found', { code: 'KHONG-CO' }]);
+  // JSON hỏng: không gửi thông điệp gốc của máy chủ ra ngoài
+  const broken = await fetch(base + '/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+  assert.deepEqual(await broken.json(), { error: 'Dữ liệu không hợp lệ', code: 'invalid_input' });
+  // Lưu nhiều dòng: giữ mã lỗi của dòng, kèm mã dòng
+  const po = (await api('GET', '/pos', admin)).data.find((p: Row) => p.po_number === 'PO-0806');
+  const line = (await api('GET', `/pos/${po.id}/lines`, admin)).data[0];
+  const rejected = await api('PATCH', `/pos/${po.id}/lines`, admin, { changes: [{ id: line.id, material_name: 'x' }] });
+  assert.deepEqual([rejected.data.code, rejected.data.params.line], ['material_not_from_bom', line.line_code]);
+});
+
 /** Mở luồng sự kiện như trình duyệt; `next` chờ sự kiện đầu tiên khớp điều kiện, `seen` là mọi sự kiện đã nhận. */
 async function listenEvents(cookie: string) {
   const abort = new AbortController();

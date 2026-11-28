@@ -1,9 +1,12 @@
 import type { LineStatus, Role } from './types';
 import { msg, txNow, type UiText } from './i18n/ui';
+import { UiError, apiError, responseError, send } from './errors';
+
+export { errorText } from './errors';
 
 // Phiên đăng nhập nằm trong cookie httpOnly do server cấp; trình duyệt tự gửi kèm mỗi request cùng origin.
 async function request<T>(method: string, url: string, body?: unknown): Promise<{ data: T; res: Response }> {
-  const res = await fetch('/api' + url, {
+  const res = await send('/api' + url, {
     method,
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
@@ -12,8 +15,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   // /auth/me và /auth/login tự xử lý 401 (chưa đăng nhập / sai mật khẩu); nơi khác thì phiên đã hết hạn
   if (res.status === 401 && !url.startsWith('/auth/')) window.location.assign('/login');
   const data = await res.json().catch(() => ({}));
-  // Thông báo lỗi do máy chủ viết (tiếng Việt); chỉ lỗi không có nội dung mới dịch ở đây
-  if (!res.ok) throw new Error((data as { error?: string }).error || txNow('Lỗi {status}', { status: res.status }));
+  if (!res.ok) throw apiError(res.status, data);
   return { data: data as T, res };
 }
 export const api = async <T>(method: string, url: string, body?: unknown): Promise<T> => (await request<T>(method, url, body)).data;
@@ -33,11 +35,11 @@ async function showPdf(url: string, init: RequestInit = {}) {
   // Mở thẻ ngay trong lúc người dùng bấm (mở sau khi tải xong dễ bị trình duyệt chặn)
   const tab = window.open('', '_blank');
   try {
-    const res = await fetch('/api' + url, { credentials: 'same-origin', ...init });
-    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || txNow('Không tải được PDF'));
+    const res = await send('/api' + url, { credentials: 'same-origin', ...init });
+    if (!res.ok) throw await responseError(res);
     const blob = URL.createObjectURL(await res.blob());
     if (tab) tab.location.href = blob;
-    else if (!window.open(blob, '_blank')) throw new Error(txNow('Trình duyệt chặn mở thẻ mới. Hãy cho phép cửa sổ bật lên rồi bấm "Xem PDF".'));
+    else if (!window.open(blob, '_blank')) throw new UiError(txNow('Trình duyệt chặn mở thẻ mới. Hãy cho phép cửa sổ bật lên rồi bấm "Xem PDF".'));
   } catch (e) {
     tab?.close();
     throw e;
@@ -50,7 +52,7 @@ export const previewPdf = (draft: unknown) =>
 
 /** Ảnh của dòng phiếu: thu nhỏ, chuyển sang JPEG ngay trên máy rồi mới gửi lên. Trả về địa chỉ ảnh. */
 export async function uploadDocImage(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(txNow('Không đọc được ảnh')); });
+  const bitmap = await createImageBitmap(file).catch(() => { throw new UiError(txNow('Không đọc được ảnh')); });
   const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -61,17 +63,17 @@ export async function uploadDocImage(file: File): Promise<string> {
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
-  if (!jpeg) throw new Error(txNow('Không đọc được ảnh'));
-  const res = await fetch('/api/documents/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
-  const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (!res.ok || !data.url) throw new Error(data.error || txNow('Không tải được ảnh lên'));
+  if (!jpeg) throw new UiError(txNow('Không đọc được ảnh'));
+  const res = await send('/api/documents/images', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: jpeg });
+  const data = (await res.json().catch(() => ({}))) as { url?: string };
+  if (!res.ok) throw apiError(res.status, data);
+  if (!data.url) throw new UiError(txNow('Không tải được ảnh lên'));
   return data.url;
 }
 
 /** Thêm `item` vào danh sách nếu chưa có, bỏ đi nếu đã có. */
 export const toggleItem = <T,>(list: T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Tên vai trò và trạng thái dòng PO; hiển thị qua tx() để đổi theo ngôn ngữ. */
 export const ROLE_LABEL: Record<Role, UiText> = { admin: msg('Quản trị viên'), purchaser: msg('Người mua hàng'), warehouse: msg('Nhân viên kho') };

@@ -16,8 +16,8 @@ const publicUser = (u: PublicUserSource) => ({
 authRouter.post('/login', wrap(async (req, res) => {
   const { username, password } = parse(z.object({ username: z.string().min(1), password: z.string().min(1) }), req.body);
   const u = await prisma.user.findUnique({ where: { username } });
-  if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Sai tài khoản hoặc mật khẩu');
-  if (!u.is_active) throw new HttpError(403, 'Tài khoản đã bị khóa');
+  if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'login_failed');
+  if (!u.is_active) throw new HttpError(403, 'account_locked');
   await startSession(req, u);
   res.json({ user: publicUser(u) });
 }));
@@ -32,9 +32,9 @@ authRouter.get('/me', authenticate, (req, res) => res.json(publicUser(req.user))
 
 authRouter.post('/change-password', authenticate, wrap(async (req, res) => {
   const { old_password, new_password } = parse(
-    z.object({ old_password: z.string(), new_password: z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự') }), req.body);
+    z.object({ old_password: z.string(), new_password: z.string().min(6, 'password_short') }), req.body);
   const u = await prisma.user.findUniqueOrThrow({ where: { id: req.user.id }, select: { password_hash: true } });
-  if (!(await bcrypt.compare(old_password, u.password_hash))) throw bad('Mật khẩu cũ không đúng');
+  if (!(await bcrypt.compare(old_password, u.password_hash))) throw bad('old_password_wrong');
   await prisma.user.update({ where: { id: req.user.id }, data: { password_hash: await bcrypt.hash(new_password, 10) } });
   await revokeUserSessions(prisma, req.user.id, req.sessionID); // đăng xuất các thiết bị khác
   res.json({ ok: true });
@@ -53,15 +53,15 @@ usersRouter.get('/', requireRole('admin'), wrap(async (_req, res) => {
 
 const roleEnum = z.enum(['admin', 'purchaser', 'warehouse']);
 // Quản trị viên chỉ tạo bằng `npm run seed`: giao diện và API không tạo mới, không nâng tài khoản khác lên
-const NO_ADMIN = 'Không cấp được quyền quản trị viên';
 
 usersRouter.post('/', requireRole('admin'), wrap(async (req, res) => {
   const b = parse(z.object({
-    full_name: z.string().min(1), username: z.string().min(3), password: z.string().min(6), role: roleEnum,
+    full_name: z.string().min(1, 'full_name_required'), username: z.string().min(3, 'username_short'),
+    password: z.string().min(6, 'password_short'), role: roleEnum,
   }), req.body);
-  if (b.role === 'admin') throw bad(NO_ADMIN);
+  if (b.role === 'admin') throw bad('admin_not_grantable');
   const user = await tx(async (db) => {
-    if (await db.user.findUnique({ where: { username: b.username } })) throw bad('Tên đăng nhập đã tồn tại');
+    if (await db.user.findUnique({ where: { username: b.username } })) throw bad('username_taken');
     const created = await db.user.create({
       data: { full_name: b.full_name, username: b.username, password_hash: await bcrypt.hash(b.password, 10), role: b.role },
     });
@@ -73,16 +73,16 @@ usersRouter.post('/', requireRole('admin'), wrap(async (req, res) => {
 usersRouter.patch('/:id', requireRole('admin'), wrap(async (req, res) => {
   const id = Number(req.params.id);
   const b = parse(z.object({
-    full_name: z.string().min(1).optional(), role: roleEnum.optional(),
-    is_active: z.boolean().optional(), password: z.string().min(6).optional(),
+    full_name: z.string().min(1, 'full_name_required').optional(), role: roleEnum.optional(),
+    is_active: z.boolean().optional(), password: z.string().min(6, 'password_short').optional(),
   }), req.body);
   if (id === req.user.id && (b.is_active === false || (b.role && b.role !== 'admin')))
-    throw bad('Không thể tự khóa hoặc hạ quyền chính mình');
+    throw bad('self_lockout');
   const user = await tx(async (db) => {
     await lockRow(db, 'users', id);
     const cur = await db.user.findUnique({ where: { id } });
-    if (!cur) throw new HttpError(404, 'Không tìm thấy người dùng');
-    if (b.role === 'admin' && cur.role !== 'admin') throw bad(NO_ADMIN);
+    if (!cur) throw new HttpError(404, 'user_not_found');
+    if (b.role === 'admin' && cur.role !== 'admin') throw bad('admin_not_grantable');
     const next = {
       full_name: b.full_name ?? cur.full_name, role: b.role ?? cur.role, is_active: b.is_active ?? cur.is_active,
       password_hash: b.password ? await bcrypt.hash(b.password, 10) : cur.password_hash,

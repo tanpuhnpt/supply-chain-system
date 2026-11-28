@@ -11,6 +11,7 @@ import { stockRouter } from './routes/stock.js';
 import { documentsRouter } from './routes/documents.js';
 import { miscRouter } from './routes/misc.js';
 import { eventsRouter } from './events.js';
+import { HttpError } from './errors.js';
 
 /** `mountFrontend` được gọi SAU các route API và API 404, TRƯỚC error handler (Vite middleware hoặc static + SPA fallback). */
 export function createApp(mountFrontend?: (app: express.Express) => void) {
@@ -48,18 +49,20 @@ export function createApp(mountFrontend?: (app: express.Express) => void) {
   app.use('/api/events', eventsRouter);
   app.use('/api', miscRouter);
 
-  app.use('/api', (_req, res) => res.status(404).json({ error: 'Không tìm thấy' }));
+  app.use('/api', (_req, res) => res.status(404).json(new HttpError(404, 'not_found').body()));
 
   mountFrontend?.(app);
 
   app.use((err: Error & { status?: number; code?: string }, _req: Request, res: Response, _next: NextFunction) => {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    const reply = (e: HttpError) => res.status(e.status).json(e.body());
+    if (err instanceof HttpError) return reply(err);
+    // Lỗi của middleware (đọc JSON, ảnh quá lớn…): không gửi thông điệp gốc ra ngoài
+    if (err.status) return reply(new HttpError(err.status, err.status === 413 ? 'payload_too_large' : 'invalid_input'));
     // Lỗi từ trigger/ràng buộc CSDL (ví dụ trả lời của trả lời)
-    if (err.code === 'P0001') return res.status(400).json({ error: err.message });
-    if (prismaCode(err) === 'P2003') return res.status(400).json({ error: 'Tham chiếu không hợp lệ' });
-    if (err.code === '23503') return res.status(400).json({ error: 'Tham chiếu không hợp lệ' });
+    if (err.code === 'P0001') return reply(new HttpError(400, 'rule_violation', undefined, err.message));
+    if (prismaCode(err) === 'P2003' || err.code === '23503') return reply(new HttpError(400, 'invalid_reference'));
     console.error(err);
-    res.status(500).json({ error: 'Lỗi máy chủ' });
+    reply(new HttpError(500, 'server_error'));
   });
   return app;
 }

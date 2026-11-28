@@ -19,7 +19,7 @@ async function balance(db: Db, materialId: number, locationId: number, position:
 }
 
 /** Tên vị trí cụ thể gõ tay: chuẩn hóa dấu và khoảng trắng để cùng một chỗ không thành hai dòng tồn. */
-const positionText = z.string('Thiếu vị trí cụ thể')
+const positionText = z.string('position_required')
   .transform((s) => s.normalize('NFC').trim().replace(/\s+/g, ' ')).pipe(z.string().max(200));
 
 /** Chỗ đã từng ghi với cùng tên (không phân biệt hoa thường) thì dùng lại cách viết cũ. */
@@ -33,9 +33,9 @@ async function knownPosition(db: Db, materialId: number | bigint, locationId: nu
 
 async function checkMaterialLocation(db: Db, materialId: number, locationId: number) {
   const m = await db.material.findUnique({ where: { id: materialId }, select: { id: true, code: true, min_qty: true } });
-  if (!m) throw bad('Vật tư không tồn tại');
+  if (!m) throw bad('material_missing');
   const l = await db.location.findFirst({ where: { id: locationId, is_active: true }, select: { id: true } });
-  if (!l) throw bad('Vị trí kho không tồn tại hoặc đã vô hiệu hóa');
+  if (!l) throw bad('location_invalid');
   return m;
 }
 
@@ -75,14 +75,14 @@ stockRouter.get('/material-lines', wrap(async (req, res) => {
 // --- Một vật tư: thông tin, tồn theo vị trí, ngưỡng (mở bằng QR hoặc tìm kiếm) ----------
 stockRouter.get('/material', wrap(async (req, res) => {
   const q = parse(z.object({ id: z.coerce.number().int().optional(), code: z.string().trim().min(1).optional() }), req.query);
-  if (q.id === undefined && !q.code) throw bad('Thiếu mã vật tư');
+  if (q.id === undefined && !q.code) throw bad('material_code_required');
   // So mã không phân biệt hoa thường (trùng khít thì ưu tiên)
   const match = q.id !== undefined ? Prisma.sql`m.id = ${q.id}` : Prisma.sql`lower(m.code) = lower(${q.code})`;
   const [material] = await prisma.$queryRaw<Row[]>`
     SELECT m.id, m.code, m.name, m.spec, m.material, m.unit, m.image_url, m.min_qty
      FROM materials m
      WHERE ${match} ORDER BY (m.code = ${q.code ?? ''}) DESC, m.id LIMIT 1`;
-  if (!material) throw notFound(q.code ? `Không tìm thấy vật tư có mã "${q.code}"` : 'Không tìm thấy vật tư');
+  if (!material) throw q.code ? notFound('material_code_not_found', { code: q.code }) : notFound('material_not_found');
   const balances = await prisma.$queryRaw<Row[]>`
     SELECT b.location_id, loc.code AS location_code, b.position, b.qty
      FROM inventory_balances b JOIN locations loc ON loc.id = b.location_id
@@ -166,12 +166,12 @@ stockRouter.get('/transactions', wrap(async (req, res) => {
 stockRouter.post('/inbound', requireRole('admin', 'purchaser', 'warehouse'), wrap(async (req, res) => {
   const b = parse(z.object({
     po_line_id: z.number().int(), location_id: z.number().int(),
-    position: positionText.pipe(z.string().min(1, 'Thiếu vị trí cụ thể')),
-    qty: z.number().positive('Số lượng phải > 0'), note: z.string().optional().nullable(),
+    position: positionText.pipe(z.string().min(1, 'position_required')),
+    qty: z.number().positive('qty_positive'), note: z.string().optional().nullable(),
   }), req.body);
   const result = await tx(async (db) => {
     const line = await lineForStock(req.user, b.po_line_id, db);
-    if (line.status === 'delivered') throw bad('Dòng đã nhận đủ hàng');
+    if (line.status === 'delivered') throw bad('line_delivered');
     await lockMaterial(db, line.material_id);
     await checkMaterialLocation(db, Number(line.material_id), b.location_id);
     const position = await knownPosition(db, line.material_id, b.location_id, b.position);
@@ -190,19 +190,19 @@ stockRouter.post('/inbound', requireRole('admin', 'purchaser', 'warehouse'), wra
 // --- Xuất kho ------------------------------------------------------------------------
 stockRouter.post('/outbound', requireRole('admin', 'purchaser', 'warehouse'), wrap(async (req, res) => {
   const b = parse(z.object({
-    material_id: z.number().int(), location_id: z.number().int(), qty: z.number().positive('Số lượng phải > 0'),
-    position: z.string('Thiếu vị trí cụ thể').nullable(), // đúng chỗ đang có hàng; null = hàng chưa ghi vị trí
+    material_id: z.number().int(), location_id: z.number().int(), qty: z.number().positive('qty_positive'),
+    position: z.string('position_required').nullable(), // đúng chỗ đang có hàng; null = hàng chưa ghi vị trí
     po_line_id: z.number().int().optional().nullable(), note: z.string().optional().nullable(),
   }), req.body);
   const result = await tx(async (db) => {
     if (b.po_line_id) {
       const line = await lineForStock(req.user, b.po_line_id, db);
-      if (Number(line.material_id) !== b.material_id) throw bad('Dòng PO không thuộc vật tư đang xuất');
+      if (Number(line.material_id) !== b.material_id) throw bad('line_material_mismatch');
     }
     await lockMaterial(db, b.material_id);
     const mat = await checkMaterialLocation(db, b.material_id, b.location_id);
     const have = await balance(db, b.material_id, b.location_id, b.position);
-    if (b.qty > have) throw bad(`Không đủ tồn ở vị trí đã chọn: còn ${have}, yêu cầu xuất ${b.qty}`);
+    if (b.qty > have) throw bad('stock_short', { have, qty: b.qty });
     const created = await db.stockTransaction.create({
       data: {
         material_id: b.material_id, location_id: b.location_id, po_line_id: b.po_line_id ?? null, type: 'outbound',
@@ -267,7 +267,7 @@ stockRouter.put('/rules/:materialId', requireRole('admin'), wrap(async (req, res
   const { min_qty } = parse(z.object({ min_qty: z.number().min(0).nullable() }), req.body);
   const id = Number(req.params.materialId);
   const { count } = await prisma.material.updateMany({ where: { id }, data: { min_qty } });
-  if (!count) throw notFound('Không tìm thấy vật tư');
+  if (!count) throw notFound('material_not_found');
   res.json({ material_id: id, min_qty });
 }));
 

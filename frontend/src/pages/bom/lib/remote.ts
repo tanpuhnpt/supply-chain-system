@@ -1,4 +1,4 @@
-import { errorText } from '../../../api';
+import { apiError, errorText, responseError, send } from '../../../errors';
 import type { Translate } from '../../../i18n';
 import type { BomState } from './types';
 
@@ -86,11 +86,6 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
 
   const toLogin = () => { window.location.assign('/login'); };
 
-  async function errorOf(res: Response): Promise<string> {
-    const data = await res.json().catch(() => ({}));
-    return data.error || 'HTTP ' + res.status;
-  }
-
   const readOnly = () => R.closed;
 
   /* Tải bàn làm việc. Trả về null nếu ổn, ngược lại là thông báo lỗi không thể tiếp tục. */
@@ -98,12 +93,12 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     if (!Number.isInteger(poId) || poId <= 0) return hooks.tr('bom.remoteNoPo');
     let res: Response;
     try {
-      res = await fetch(base, { credentials: 'same-origin' });
+      res = await send(base, { credentials: 'same-origin' });
     } catch (e) {
       return hooks.tr('bom.remoteLoadFail', { msg: errorText(e) });
     }
-    if (res.status === 401) { toLogin(); return hooks.tr('bom.remoteLoadFail', { msg: 'HTTP 401' }); }
-    if (!res.ok) return hooks.tr('bom.remoteLoadFail', { msg: await errorOf(res) });
+    if (res.status === 401) toLogin();
+    if (!res.ok) return hooks.tr('bom.remoteLoadFail', { msg: errorText(await responseError(res)) });
     const data = await res.json();
     R.poNumber = data.po.po_number;
     R.closed = data.po.closed;
@@ -118,11 +113,11 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     for (const im of hooks.getState().images) {
       if (typeof im.src !== 'string' || !im.src.startsWith('data:')) continue;
       const blob = await (await fetch(im.src)).blob();
-      const res = await fetch(base + '/images', {
+      const res = await send(base + '/images', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'image/png' }, body: blob
       });
-      if (res.status === 401) { toLogin(); throw new Error('401'); }
-      if (!res.ok) throw new Error(await errorOf(res));
+      if (res.status === 401) toLogin();
+      if (!res.ok) throw await responseError(res);
       im.src = (await res.json()).url;
     }
   }
@@ -139,11 +134,11 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     try {
       await uploadPendingImages();
       saves++;
-      const res = await fetch(base, {
+      const res = await send(base, {
         method: 'PUT', credentials: 'same-origin', headers: saveHeaders, body: serialize()
       });
       if (res.status === 401) { toLogin(); return; }
-      if (!res.ok) throw new Error(await errorOf(res));
+      if (!res.ok) throw await responseError(res);
       savedAt = (await res.json()).updated_at;
       hooks.onStatus(dirty ? 'pending' : 'saved');
     } catch (e) {
@@ -183,14 +178,14 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
   };
 
   R.generateLines = async (dryRun) => {
-    const res = await fetch(base + '/generate-lines', {
+    const res = await send(base + '/generate-lines', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dry_run: dryRun }),
     });
-    if (res.status === 401) { toLogin(); throw new Error('401'); }
+    if (res.status === 401) toLogin();
     const data = await res.json().catch(() => ({}));
     if (res.status === 422) return { issues: data.issues as Issue[] };
-    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+    if (!res.ok) throw apiError(res.status, data);
     if (!dryRun) R.generatedAt = data.generated_at;
     return { created: data.created, updated: data.updated, renamed: data.renamed, removed: data.removed } as SyncSummary;
   };
