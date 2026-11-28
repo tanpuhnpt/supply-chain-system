@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  prisma, Prisma, tx, wrap, parse, z, config, authenticate, requireRole, assertPoAccess, lockRow, bad, notFound, prismaCode, publish,
+  prisma, Prisma, tx, wrap, parse, z, config, authenticate, requireRole, assertPoAccess, lockRow, bad, notFound, prismaCode, publish, HttpError,
   type Db,
 } from '../core.js';
 import { planLines, type Issue, type PlannedLine } from '../bomLines.js';
@@ -27,8 +27,8 @@ const IMAGE_URL_RE = /\/bom\/images\/(\d+)(?:[?#].*)?$/;
 
 async function loadPo(db: Db, poId: number, { forWrite = false } = {}) {
   const po = await db.purchaseOrder.findUnique({ where: { id: poId }, select: { id: true, po_number: true, status: true } });
-  if (!po) throw notFound('Không tìm thấy PO');
-  if (forWrite && po.status === 'closed') throw bad('PO đã đóng, không sửa được BOM');
+  if (!po) throw notFound('po_not_found');
+  if (forWrite && po.status === 'closed') throw bad('bom_closed');
   return po;
 }
 
@@ -226,7 +226,7 @@ bomRouter.post('/:id/bom/generate-lines', ...guard, wrap(async (req, res) => {
     const po = await loadPo(db, poId, { forWrite: true });
     const ws = await db.bomWorkspace.findUnique({ where: { po_id: poId } });
     const { create, update, remove, issues } = await planSync(db, poId, ws?.state, po.po_number);
-    if (issues.length) return { status: 422, body: { error: 'Chưa cập nhật được dòng vật tư', issues } };
+    if (issues.length) return { status: 422, body: { ...new HttpError(422, 'bom_generate_failed').body(), issues } };
 
     const summary = {
       created: create.length,
@@ -243,7 +243,7 @@ bomRouter.post('/:id/bom/generate-lines', ...guard, wrap(async (req, res) => {
       where: { po_id: poId }, data: { generated_at: new Date(), generated_by: req.user.id }, select: { generated_at: true },
     });
     return { status: 201, body: { ...summary, ...saved } };
-  }).catch((e) => { if (prismaCode(e) === 'P2002') throw bad('Mã dòng hoặc mã vật tư đã tồn tại, hãy thử lại'); throw e; });
+  }).catch((e) => { if (prismaCode(e) === 'P2002') throw bad('bom_code_taken'); throw e; });
 
   res.status(result.status).json(result.body);
 }));
@@ -256,9 +256,9 @@ bomRouter.post('/:id/bom/images', ...guard, rawImage, wrap(async (req, res) => {
   await assertPoAccess(req.user, poId);
   await loadPo(prisma, poId, { forWrite: true });
   const buf = req.body;
-  if (!Buffer.isBuffer(buf) || !buf.length) throw bad('Thiếu dữ liệu ảnh (gửi nội dung ảnh với Content-Type image/*)');
+  if (!Buffer.isBuffer(buf) || !buf.length) throw bad('image_missing');
   const ext = sniffImage(buf);
-  if (!ext) throw bad('Chỉ nhận ảnh PNG, JPEG, GIF, WebP hoặc BMP');
+  if (!ext) throw bad('image_type');
 
   const fileUrl = `bom/${randomUUID()}.${ext}`;
   const full = path.join(config.uploadDir, fileUrl);
@@ -281,13 +281,13 @@ bomRouter.get('/:id/bom/images/:imageId', ...guard, wrap(async (req, res, next) 
   const imageId = idParam(req.params.imageId);
   await assertPoAccess(req.user, poId);
   const row = await prisma.bomImage.findFirst({ where: { id: imageId, po_id: poId }, select: { file_url: true } });
-  if (!row) throw notFound('Không tìm thấy ảnh');
+  if (!row) throw notFound('image_not_found');
   res.set({
     'Content-Type': MIME[path.extname(row.file_url).slice(1)] ?? 'application/octet-stream',
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=86400',
   });
   res.sendFile(path.join(config.uploadDir, row.file_url), (err) => {
-    if (err && !res.headersSent) next(notFound('Không tìm thấy ảnh'));
+    if (err && !res.headersSent) next(notFound('image_not_found'));
   });
 }));

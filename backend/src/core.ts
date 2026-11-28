@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient, type UserRole } from './generated/prisma/client.js';
 import { backendRoot } from './paths.js';
+import { HttpError, bad, forbidden, notFound, isErrorCode } from './errors.js';
 
 export type Role = UserRole;
 export { Prisma };
@@ -67,16 +68,7 @@ export const ymd = (d: Date | null | undefined): string | null => (d ? d.toISOSt
 export type Row = any;
 
 // --- Lỗi -----------------------------------------------------------------
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-export const bad = (m: string) => new HttpError(400, m);
-export const forbidden = (m = 'Không đủ quyền') => new HttpError(403, m);
-export const notFound = (m = 'Không tìm thấy') => new HttpError(404, m);
+export { HttpError, bad, forbidden, notFound }; // định nghĩa và danh sách mã lỗi: errors.ts
 
 /** Mã lỗi Prisma (ví dụ P2002 = trùng khóa duy nhất, P2003 = sai khóa ngoại). */
 export const prismaCode = (e: unknown): string | undefined =>
@@ -88,8 +80,11 @@ export const wrap = (fn: (req: Request, res: Response, next: NextFunction) => un
 export function parse<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
   const r = schema.safeParse(data);
   if (!r.success) {
-    const msg = r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
-    throw bad(msg);
+    const known = r.error.issues.map((i) => i.message).find(isErrorCode);
+    if (known) throw bad(known);
+    // Lỗi không đặt mã: chi tiết kỹ thuật chỉ để log và gỡ lỗi, giao diện hiện câu chung
+    const detail = r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
+    throw new HttpError(400, 'invalid_input', undefined, detail);
   }
   return r.data;
 }
@@ -134,7 +129,7 @@ export const revokeUserSessions = (db: Db, userId: number, exceptSid: string | n
 
 export const authenticate = wrap(async (req, _res, next) => {
   const userId = req.session?.userId;
-  if (!userId) throw new HttpError(401, 'Chưa đăng nhập hoặc phiên đã hết hạn');
+  if (!userId) throw new HttpError(401, 'session_expired');
   // Đọc lại từ CSDL để khóa tài khoản / đổi vai trò có hiệu lực ngay
   const u = await prisma.user.findUnique({
     where: { id: userId },
@@ -142,7 +137,7 @@ export const authenticate = wrap(async (req, _res, next) => {
   });
   if (!u || !u.is_active) {
     await endSession(req).catch(() => {});
-    throw new HttpError(401, 'Tài khoản không tồn tại hoặc đã bị khóa');
+    throw new HttpError(401, 'account_unavailable');
   }
   req.user = { ...u, id: Number(u.id) };
   next();
@@ -166,13 +161,13 @@ export async function assertPoAccess(user: AuthUser, poId: number, db: Db = pris
     if (a) return;
   }
   // 404 thay vì 403 để không lộ PO có tồn tại
-  throw notFound('Không tìm thấy PO');
+  throw notFound('po_not_found');
 }
 
 /** Dòng PO kèm số PO. */
 export async function lineWithPo(lineId: number, db: Db = prisma) {
   const line = await db.poLine.findUnique({ where: { id: lineId }, include: { po: { select: { po_number: true } } } });
-  if (!line) throw notFound('Không tìm thấy dòng PO');
+  if (!line) throw notFound('line_not_found');
   return line;
 }
 

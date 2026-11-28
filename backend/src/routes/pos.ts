@@ -89,7 +89,7 @@ posRouter.get('/', wrap(async (req, res) => {
 
 posRouter.post('/', wrap(async (req, res) => {
   const b = parse(z.object({
-    po_number: z.string().min(1), customer: z.string().optional().nullable(), note: z.string().optional().nullable(),
+    po_number: z.string().min(1, 'po_number_required'), customer: z.string().optional().nullable(), note: z.string().optional().nullable(),
     assignee_ids: z.array(z.number().int()).optional(), // chỉ Admin được chỉ định người khác
   }), req.body);
   const po = await tx(async (db) => {
@@ -100,14 +100,14 @@ posRouter.post('/', wrap(async (req, res) => {
     const assignees = req.user.role === 'admin' ? (b.assignee_ids ?? []) : [req.user.id];
     await assign(db, created.id, assignees, req.user);
     return created;
-  }).catch((e) => { if (prismaCode(e) === 'P2002') throw bad('Số PO đã tồn tại'); throw e; });
+  }).catch((e) => { if (prismaCode(e) === 'P2002') throw bad('po_number_taken'); throw e; });
   res.status(201).json(po);
 }));
 
 async function assign(db: Db, poId: number | bigint, userIds: number[], actor: AuthUser) {
   if (!userIds.length) return [];
   const valid = await db.user.findMany({ where: { id: { in: userIds }, role: 'purchaser', is_active: true }, select: { id: true } });
-  if (valid.length !== new Set(userIds).size) throw bad('Chỉ giao được cho người mua hàng đang hoạt động');
+  if (valid.length !== new Set(userIds).size) throw bad('assignee_invalid');
   await db.poAssignment.createMany({
     data: valid.map((u) => ({ po_id: poId, user_id: u.id, assigned_by: actor.id })), skipDuplicates: true,
   });
@@ -118,7 +118,7 @@ posRouter.get('/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   await assertPoAccess(req.user, id);
   const po = await prisma.purchaseOrder.findUnique({ where: { id }, include: withAssignees });
-  if (!po) throw notFound('Không tìm thấy PO');
+  if (!po) throw notFound('po_not_found');
   const { assignments, ...rest } = po;
   res.json({ ...rest, assignees: assigneesOf(assignments) });
 }));
@@ -129,14 +129,14 @@ posRouter.patch('/:id', wrap(async (req, res) => {
   const b = parse(z.object({
     customer: z.string().nullable().optional(), note: z.string().nullable().optional(),
     status: z.enum(['open', 'closed']).optional(),
-    due_warning_days: z.number().int('Ngưỡng cảnh báo phải là số ngày nguyên').min(0, 'Ngưỡng cảnh báo phải >= 0')
-      .max(365, 'Ngưỡng cảnh báo tối đa 365 ngày').optional(),
+    due_warning_days: z.number().int('warning_days_integer').min(0, 'warning_days_negative')
+      .max(365, 'warning_days_max').optional(),
   }), req.body);
-  if (!Object.keys(b).length) throw bad('Không có gì để sửa');
+  if (!Object.keys(b).length) throw bad('nothing_to_update');
   const row = await tx(async (db) => {
     await lockRow(db, 'purchase_orders', id);
     const cur = await db.purchaseOrder.findUnique({ where: { id } });
-    if (!cur) throw notFound('Không tìm thấy PO');
+    if (!cur) throw notFound('po_not_found');
     const updated = await db.purchaseOrder.update({ where: { id }, data: b });
     return updated;
   });
@@ -150,7 +150,7 @@ posRouter.put('/:id/assignments', requireRole('admin'), wrap(async (req, res) =>
   const result = await tx(async (db) => {
     await lockRow(db, 'purchase_orders', id);
     const po = await db.purchaseOrder.findUnique({ where: { id } });
-    if (!po) throw notFound('Không tìm thấy PO');
+    if (!po) throw notFound('po_not_found');
     const before = (await db.poAssignment.findMany({ where: { po_id: id }, select: { user_id: true } })).map((r) => Number(r.user_id));
     const want = [...new Set(user_ids)];
     await assign(db, id, want, req.user);
@@ -250,7 +250,7 @@ linesRouter.use(authenticate, requireRole('admin', 'purchaser'));
 const linePatchShape = lineShape.partial().extend({
   status: z.enum(['pending', 'inquiry', 'prototyping', 'in_production']).optional(), // half/delivered do hệ thống đặt
   // Thông tin vật tư, chỉ sửa được ở dòng sinh từ BOM (mỗi dòng có vật tư riêng)
-  material_name: z.string().trim().min(1, 'Tên không được trống').optional(),
+  material_name: z.string().trim().min(1, 'material_name_required').optional(),
   material_spec: z.string().trim().nullable().optional(),
   material_grade: z.string().trim().nullable().optional(),
   supplier_name: z.string().trim().max(200).nullable().optional(), // trống = bỏ nhà cung cấp
@@ -258,7 +258,7 @@ const linePatchShape = lineShape.partial().extend({
   drawing_no: z.string().trim().max(200).nullable().optional(),
   qty_per_set: z.number().min(0).nullable().optional(),
   price_compare_url: z.string().trim().max(2000)
-    .refine((v) => !v || /^https?:\/\/\S+$/i.test(v), 'Link phải bắt đầu bằng http:// hoặc https://').nullable().optional(),
+    .refine((v) => !v || /^https?:\/\/\S+$/i.test(v), 'link_invalid').nullable().optional(),
   is_confirmed: z.boolean().optional(),
   note: z.string().trim().max(2000).nullable().optional(),
   code_change_log: z.string().trim().max(2000).nullable().optional(),
@@ -280,7 +280,7 @@ async function writeBackToBom(db: Db, poId: bigint, itemId: string, m: { name: s
 
 /** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng. */
 async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) {
-  if (!Object.keys(b).length) throw bad('Không có gì để sửa');
+  if (!Object.keys(b).length) throw bad('nothing_to_update');
   const { contract_date, material_name, material_spec, material_grade, supplier_name, drawing_no, price_compare_url, note, code_change_log, ...rest } = b;
   const material: Prisma.MaterialUpdateInput = {};
   if (material_name !== undefined) material.name = material_name;
@@ -299,9 +299,9 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
   await lockRow(db, 'po_lines', id);
   const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
   if (b.status && ['half_delivery', 'delivered'].includes(cur.status))
-    throw bad('Dòng đã có hàng nhận, trạng thái do hệ thống quản lý');
+    throw bad('line_status_locked');
   if (Object.keys(material).length) {
-    if (!cur.bom_item_id) throw bad('Chỉ sửa được thông tin vật tư của dòng sinh từ BOM');
+    if (!cur.bom_item_id) throw bad('material_not_from_bom');
     const m = await db.material.update({ where: { id: cur.material_id }, data: material, select: { name: true, spec: true, material: true } });
     await writeBackToBom(db, cur.po_id, cur.bom_item_id, m);
   }
@@ -322,28 +322,32 @@ linesRouter.patch('/:id', wrap(async (req, res) => {
   res.json(formatLine(await tx((db) => applyLinePatch(db, req.user, id, b))));
 }));
 
+/** Lỗi của một dòng khi lưu nhiều dòng: giữ mã lỗi, thêm mã dòng (`params.line`). */
+const lineError = (e: unknown, line: string) =>
+  (e instanceof HttpError ? new HttpError(400, e.code, { ...e.params, line }, `Dòng ${line}: ${e.message}`) : e);
+
 /* Bảng tính: lưu một lượt mọi thay đổi trên nhiều dòng của một PO, trong một transaction: có một dòng lỗi thì không dòng nào
    được ghi, lỗi báo kèm mã dòng. Cùng quy tắc với PATCH /lines/:id. */
 posRouter.patch('/:id/lines', wrap(async (req, res) => {
   const poId = Number(req.params.id);
   await assertPoAccess(req.user, poId);
   const { changes: raw } = parse(z.object({
-    changes: z.array(z.object({ id: z.number().int() }).passthrough()).min(1, 'Không có gì để lưu').max(2000),
+    changes: z.array(z.object({ id: z.number().int() }).passthrough()).min(1, 'nothing_to_save').max(2000),
   }).strict(), req.body);
-  if (new Set(raw.map((c) => c.id)).size !== raw.length) throw bad('Mỗi dòng chỉ được gửi một lần');
+  if (new Set(raw.map((c) => c.id)).size !== raw.length) throw bad('line_duplicated');
   const lines = await prisma.poLine.findMany({ where: { po_id: poId, id: { in: raw.map((c) => c.id) } }, select: { id: true, line_code: true } });
   const codeOf = new Map(lines.map((l) => [Number(l.id), l.line_code]));
-  if (raw.some((c) => !codeOf.has(c.id))) throw bad('Có dòng không thuộc PO này');
+  if (raw.some((c) => !codeOf.has(c.id))) throw bad('line_not_in_po');
   // Kiểm tra từng dòng riêng để lỗi ghi mã dòng thay vì vị trí trong mảng
   const changes = raw.map(({ id, ...body }) => {
     try { return { id, ...parse(linePatch, body) }; }
-    catch (e) { throw e instanceof HttpError ? bad(`Dòng ${codeOf.get(id)}: ${e.message}`) : e; }
+    catch (e) { throw lineError(e, codeOf.get(id)!); }
   });
   await tx(async (db) => {
     // Khóa dòng theo thứ tự id để hai lượt lưu cùng lúc không chờ nhau vòng tròn
     for (const { id, ...b } of [...changes].sort((x, y) => x.id - y.id)) {
       try { await applyLinePatch(db, req.user, id, b); }
-      catch (e) { throw e instanceof HttpError ? bad(`Dòng ${codeOf.get(id)}: ${e.message}`) : e; }
+      catch (e) { throw lineError(e, codeOf.get(id)!); }
     }
   });
   res.json({ updated: changes.length });
@@ -383,14 +387,14 @@ linesRouter.post('/:id/comments', wrap(async (req, res) => {
   const id = Number(req.params.id);
   const line = await assertLineAccess(req.user, id);
   const b = parse(z.object({
-    body: z.string().trim().min(1, 'Nội dung trống'), parent_id: z.number().int().nullable().optional(),
+    body: z.string().trim().min(1, 'comment_empty'), parent_id: z.number().int().nullable().optional(),
   }), req.body);
   const comment = await tx(async (db) => {
     let parentId: bigint | null = null;
     let parentAuthor: number | null = null;
     if (b.parent_id) {
       const p = await db.comment.findUnique({ where: { id: b.parent_id } });
-      if (!p || Number(p.po_line_id) !== id) throw bad('Bình luận được trả lời không thuộc dòng này');
+      if (!p || Number(p.po_line_id) !== id) throw bad('comment_parent_invalid');
       // Trả lời một câu trả lời thì gắn về bình luận gốc (chỉ hai cấp)
       parentId = p.parent_id ?? p.id;
       parentAuthor = Number(p.user_id);

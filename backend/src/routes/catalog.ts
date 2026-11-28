@@ -23,7 +23,7 @@ type Model = 'material' | 'location';
 const delegate = (model: Model) => prisma[model] as unknown as Delegate;
 
 const duplicate = (e: unknown): never => {
-  if (prismaCode(e) === 'P2002') throw bad('Giá trị trùng (mã đã tồn tại)');
+  if (prismaCode(e) === 'P2002') throw bad('duplicate_value');
   throw e;
 };
 
@@ -57,7 +57,7 @@ function crud(
   catalogRouter.patch(`/${path}/:id`, writerOnly, wrap(async (req, res) => {
     const id = Number(req.params.id);
     const b = parse(patchSchema, req.body);
-    if (!Object.keys(b).length) throw bad('Không có gì để sửa');
+    if (!Object.keys(b).length) throw bad('nothing_to_update');
     const d = delegate(model);
     if (!(await d.findUnique({ where: { id } }))) throw notFound();
     const row = await d.update({ where: { id }, data: b }).catch(duplicate);

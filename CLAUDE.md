@@ -59,7 +59,7 @@ The Prisma client is generated into `backend/src/generated/` (ignored, do not ed
 
 Route files in `backend/src/routes/` contain the business logic; there is no service layer. `core.ts` holds config, the Prisma client and the shared helpers:
 
-- `wrap`, `parse` (zod), `tx`, and `bad` / `forbidden` / `notFound`. The error handler in `app.ts` returns `{ error }` and turns trigger errors and foreign-key violations into 400.
+- `wrap`, `parse` (zod), `tx`, and `bad` / `forbidden` / `notFound`, which take an error code from `errors.ts`; for a validation message set the code as the zod message. The error handler in `app.ts` returns `{ error, code, params }` and turns trigger errors and foreign-key violations into 400.
 - Concurrency: `lockRow` (row locks) and `advisoryLock` (namespace 1 = stock per material, 2 = document number per date).
 - Responses keep the database's snake_case names. `core.ts` patches `toJSON` so `BigInt` and `Decimal` serialize as numbers; use `num()` for arithmetic and `ymd()` for `date` columns.
 - Queries mix the Prisma client and `$queryRaw`.
@@ -113,6 +113,7 @@ Nothing is shared between the workspaces:
 | API response shapes | `types.ts` |
 | notification sentences in `notify()` calls; `NOTIFICATION_GROUPS` in `routes/misc.ts` | patterns and groups in `notifications.ts` |
 | `AppEvent` in `core.ts` | `ServerEvent` in `serverEvents.ts` |
+| error codes in `errors.ts` (a test checks this) | `API_ERRORS` in `errors.ts` |
 
 ### Layout sizes
 
@@ -127,7 +128,7 @@ On phones the section menu is a bar fixed to the bottom, the language switcher s
 
 ### Translations
 
-`frontend/src/i18n/` provides `vi` and `zh`; a missing `zh` translation is a type error. The BOM workbench and Gantt chart use message keys (`locales/{vi,zh}/bom.ts`, `gantt.ts`, read with `t`). Every other screen writes the Vietnamese text in place and wraps it in `tx('…')` (inside components, from `useI18n`) or `msg('…')` (constants outside components, shown later through `tx`); `locales/zh/ui.ts` maps each Vietnamese sentence to Chinese, so a new or changed sentence needs a line there. Error messages come from the backend and stay Vietnamese. Notifications are stored as Vietnamese sentences; `notifications.ts` parses them back into parameters and shows them through `tx`, so a changed sentence needs its pattern updated (unmatched ones show as stored). Data that users name in both languages uses `LocalizedName`.
+`frontend/src/i18n/` provides `vi` and `zh`; a missing `zh` translation is a type error. The BOM workbench and Gantt chart use message keys (`locales/{vi,zh}/bom.ts`, `gantt.ts`, read with `t`). Every other screen writes the Vietnamese text in place and wraps it in `tx('…')` (inside components, from `useI18n`) or `msg('…')` (constants outside components, shown later through `tx`); `locales/zh/ui.ts` maps each Vietnamese sentence to Chinese, so a new or changed sentence needs a line there. Error messages: the backend replies `{ error, code, params }` from the catalogue in `backend/src/errors.ts`; the frontend writes and translates its own sentence per `code` (`frontend/src/errors.ts`) and never shows `error`. Throw `UiError` for a frontend message the user should see; `errorText` replaces any other error with a generic sentence. Notifications are stored as Vietnamese sentences; `notifications.ts` parses them back into parameters and shows them through `tx`, so a changed sentence needs its pattern updated (unmatched ones show as stored). Data that users name in both languages uses `LocalizedName`.
 
 ## Project rules
 

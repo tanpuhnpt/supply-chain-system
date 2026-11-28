@@ -20,7 +20,7 @@ async function saveFile(file: string, data: Buffer) {
 // Chỉ nhận JPEG (giao diện tự chuyển và thu nhỏ ảnh trước khi gửi) vì đây là định dạng nhúng PDF an toàn
 documentsRouter.post('/images', express.raw({ type: 'image/*', limit: '5mb' }), wrap(async (req, res) => {
   const buf = req.body;
-  if (!Buffer.isBuffer(buf) || sniffImage(buf) !== 'jpg') throw bad('Chỉ nhận ảnh JPEG');
+  if (!Buffer.isBuffer(buf) || sniffImage(buf) !== 'jpg') throw bad('image_not_jpeg');
   const name = `${randomUUID()}.jpg`;
   await saveFile(path.join(IMAGE_DIR, name), buf);
   res.status(201).json({ url: IMAGE_URL_PREFIX + name });
@@ -28,10 +28,10 @@ documentsRouter.post('/images', express.raw({ type: 'image/*', limit: '5mb' }), 
 
 documentsRouter.get('/images/:name', wrap(async (req, res, next) => {
   const name = String(req.params.name);
-  if (!IMAGE_NAME_RE.test(name)) throw notFound('Không tìm thấy ảnh');
+  if (!IMAGE_NAME_RE.test(name)) throw notFound('image_not_found');
   res.set({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
   res.sendFile(path.join(IMAGE_DIR, name), (err) => {
-    if (err && !res.headersSent) next(notFound('Không tìm thấy ảnh'));
+    if (err && !res.headersSent) next(notFound('image_not_found'));
   });
 }));
 
@@ -48,18 +48,18 @@ async function nextDocNo(db: Db, date: string) {
 }
 
 const imageRef = z.string().refine(
-  (v) => v.startsWith(IMAGE_URL_PREFIX) && IMAGE_NAME_RE.test(v.slice(IMAGE_URL_PREFIX.length)), 'Ảnh phải được tải lên trước',
+  (v) => v.startsWith(IMAGE_URL_PREFIX) && IMAGE_NAME_RE.test(v.slice(IMAGE_URL_PREFIX.length)), 'image_not_uploaded',
 ).optional().nullable();
-const boxCount = z.number().int().positive('Số thùng phải là số nguyên > 0');
+const boxCount = z.number().int().positive('box_count_invalid');
 const lineSchema = z.object({
-  product_name: z.string().trim().min(1, 'Thiếu tên').max(300), material_code: z.string('Thiếu mã').trim().min(1, 'Thiếu mã').max(100),
-  qty_per_box: z.number().int('Số lượng mỗi thùng phải là số nguyên').positive('Số lượng mỗi thùng phải > 0'),
+  product_name: z.string().trim().min(1, 'doc_name_required').max(300), material_code: z.string('doc_code_required').trim().min(1, 'doc_code_required').max(100),
+  qty_per_box: z.number().int('qty_per_box_integer').positive('qty_per_box_positive'),
   boxes: boxCount.default(1), image_url: imageRef,
 });
 
 const docSchema = z.object({
   doc_type: z.enum(['inbound', 'outbound']),
-  doc_date: isoDate.refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'Ngày không hợp lệ').optional(),
+  doc_date: isoDate.refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'date_invalid').optional(),
   partner_name: z.string().trim().max(300).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
   // Sinh phiếu từ giao dịch kho (nguồn chính); boxes mặc định 1, image_url thay ảnh của vật tư
@@ -72,19 +72,19 @@ const docSchema = z.object({
 async function prepare(db: Db, body: unknown) {
   const b = parse(docSchema, body);
   const picked = b.from_transactions ?? [];
-  if (!picked.length && !b.lines?.length) throw bad('Phiếu cần ít nhất một dòng');
-  if (new Set(picked.map((t) => t.id)).size !== picked.length) throw bad('Một giao dịch chỉ được đưa vào phiếu một lần');
+  if (!picked.length && !b.lines?.length) throw bad('doc_no_lines');
+  if (new Set(picked.map((t) => t.id)).size !== picked.length) throw bad('doc_txn_duplicated');
 
   const rows = await db.stockTransaction.findMany({ where: { id: { in: picked.map((t) => t.id) } }, include: { material: true } });
   const byId = new Map(rows.map((r) => [Number(r.id), r]));
   const fromStock = picked.map((t) => {
     const row = byId.get(t.id);
-    if (!row) throw bad(`Giao dịch ${t.id} không tồn tại`);
-    if (row.type !== b.doc_type) throw bad(`Giao dịch ${t.id} là ${row.type}, không khớp phiếu ${b.doc_type}`);
+    if (!row) throw bad('doc_txn_missing', { id: t.id });
+    if (row.type !== b.doc_type) throw bad('doc_txn_type_mismatch', { id: t.id, type: row.type, doc_type: b.doc_type });
     const total = row.qty_delta.abs();
     const boxes = t.boxes ?? 1;
     const perBox = total.div(boxes);
-    if (!perBox.isInteger()) throw bad(`Giao dịch ${t.id}: tổng ${total} chia ${boxes} thùng không ra số nguyên mỗi thùng`);
+    if (!perBox.isInteger()) throw bad('doc_boxes_uneven', { id: t.id, total: total.toNumber(), boxes });
     return {
       stock_transaction_id: row.id as bigint | null, product_name: row.material.name, material_code: row.material.code as string | null,
       qty_per_box: perBox, boxes, image_url: t.image_url ?? row.material.image_url,
@@ -96,7 +96,7 @@ async function prepare(db: Db, body: unknown) {
   }));
 
   const partner = b.partner_name;
-  if (!partner) throw bad(`Thiếu ${b.doc_type === 'inbound' ? 'nhà cung cấp' : 'khách hàng'}`);
+  if (!partner) throw bad(b.doc_type === 'inbound' ? 'doc_supplier_required' : 'doc_customer_required');
 
   return {
     doc_type: b.doc_type,
@@ -114,7 +114,7 @@ async function loadDoc(id: number) {
   const doc = await prisma.document.findUnique({
     where: { id }, include: { operator: { select: { full_name: true } }, lines: { orderBy: { line_no: 'asc' } } },
   });
-  if (!doc) throw notFound('Không tìm thấy phiếu');
+  if (!doc) throw notFound('doc_not_found');
   const { operator, ...rest } = doc;
   return { ...formatDoc(rest), operator_name: operator.full_name };
 }
