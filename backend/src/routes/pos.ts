@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   prisma, Prisma, tx, wrap, parse, z, authenticate, requireRole, assertPoAccess, assertLineAccess, notify, lockRow, flattenUser,
-  bad, notFound, HttpError, poStakeholders, prismaCode, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
+  bad, notFound, HttpError, poStakeholders, prismaCode, publish, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
 } from '../core.js';
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
@@ -274,7 +274,8 @@ async function writeBackToBom(db: Db, poId: bigint, itemId: string, m: { name: s
   const item = Array.isArray(state?.items) ? state.items.find((i) => i?.id === itemId) : undefined;
   if (!item) return;
   item.data = { ...item.data, name: m.name, spec: m.spec ?? '', mat: m.material ?? '' };
-  await db.bomWorkspace.update({ where: { po_id: poId }, data: { state: state as Prisma.InputJsonObject } });
+  await db.bomWorkspace.update({ where: { po_id: poId }, data: { state: state as Prisma.InputJsonObject, updated_at: new Date() } });
+  await publish(db, { type: 'bom', po: Number(poId), origin: null });
 }
 
 /** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng. */
@@ -405,6 +406,7 @@ linesRouter.post('/:id/comments', wrap(async (req, res) => {
     if (parentAuthor && parentAuthor !== req.user.id && !mentioned.includes(parentAuthor))
       await notify(db, [parentAuthor], 'comment_reply', 'comments', c.id,
         `${req.user.full_name} trả lời bình luận của bạn ở dòng ${line.line_code}`);
+    await publish(db, { type: 'comments', po: Number(line.po_id), line: id });
     return c;
   });
   res.status(201).json({ ...comment, full_name: req.user.full_name });

@@ -10,6 +10,7 @@ import { bomRouter } from './routes/bom.js';
 import { stockRouter } from './routes/stock.js';
 import { documentsRouter } from './routes/documents.js';
 import { miscRouter } from './routes/misc.js';
+import { eventsRouter } from './events.js';
 
 /** `mountFrontend` được gọi SAU các route API và API 404, TRƯỚC error handler (Vite middleware hoặc static + SPA fallback). */
 export function createApp(mountFrontend?: (app: express.Express) => void) {
@@ -44,6 +45,7 @@ export function createApp(mountFrontend?: (app: express.Express) => void) {
   app.use('/api/lines', linesRouter);
   app.use('/api/stock', stockRouter);
   app.use('/api/documents', documentsRouter);
+  app.use('/api/events', eventsRouter);
   app.use('/api', miscRouter);
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Không tìm thấy' }));

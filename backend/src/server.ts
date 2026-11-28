@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { config, prisma, sessionPool } from './core.js';
 import { createFrontend } from './frontend.js';
+import { closeEvents } from './events.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -36,7 +37,7 @@ async function main() {
     setTimeout(() => process.exit(1), 10_000).unref(); // chốt chặn nếu có kết nối treo
     httpServer.close();
     httpServer.closeAllConnections(); // keep-alive / HMR WebSocket không giữ process
-    Promise.allSettled([frontend.close(), prisma.$disconnect(), sessionPool.end()]).then(() => process.exit(0));
+    Promise.allSettled([closeEvents(), frontend.close(), prisma.$disconnect(), sessionPool.end()]).then(() => process.exit(0));
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
