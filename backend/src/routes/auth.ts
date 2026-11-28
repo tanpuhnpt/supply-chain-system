@@ -18,7 +18,6 @@ authRouter.post('/login', wrap(async (req, res) => {
   const u = await prisma.user.findUnique({ where: { username } });
   if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Sai tài khoản hoặc mật khẩu');
   if (!u.is_active) throw new HttpError(403, 'Tài khoản đã bị khóa');
-  await prisma.user.update({ where: { id: u.id }, data: { last_login_at: new Date() } });
   await startSession(req, u);
   res.json({ user: publicUser(u) });
 }));
@@ -47,7 +46,7 @@ usersRouter.use(authenticate);
 // Danh sách rút gọn để chọn người mua hàng khi giao PO
 usersRouter.get('/', requireRole('admin'), wrap(async (_req, res) => {
   res.json(await prisma.user.findMany({
-    select: { id: true, full_name: true, username: true, role: true, is_active: true, last_login_at: true, created_at: true },
+    select: { id: true, full_name: true, username: true, role: true, is_active: true, created_at: true },
     orderBy: { id: 'asc' },
   }));
 }));

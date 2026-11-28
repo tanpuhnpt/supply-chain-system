@@ -43,6 +43,7 @@ Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `T
 `backend/prisma/schema.prisma` cannot express the `inventory_balances` view, the triggers, the CHECK constraints or the generated column `po_lines.expected_date`. These exist only in migration SQL under `backend/prisma/migrations/`, and `db push` does not create them.
 
 - Anything meant to last needs a hand-written migration (`N_snake_name/migration.sql`), including data-moving SQL. Drop and recreate the view when a column it uses changes.
+- Prisma applies migrations in name order, so `10_` would run before `1_`. After `9_` the names continue `9a_`, `9b_`, …
 - A new dev database needs `npm run migrate` before any `db push`. After using `db push`, do not run `migrate:dev` on that database.
 - Tests cannot detect a missing migration because they also run `db push`. On a database built only by `migrate deploy`, this should report no difference (from `backend/`): `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`
 
