@@ -481,7 +481,14 @@ export default function StockPage() {
 
   /* Vật tư đang mở (quét QR, tìm kiếm hoặc bấm mã ở bảng tồn). */
   const [material, setMaterial] = useState<MaterialDetail | null>(null);
-  const openMaterial = (by: MaterialKey) => { setError(''); void fetchMaterial(by).then(setMaterial).catch(fail); };
+  const openMaterial = (by: MaterialKey) => {
+    setError('');
+    void fetchMaterial(by).then(setMaterial).catch((e) => {
+      // Quét hay gõ một mã không có: đóng vật tư đang mở, để không nhầm nó là vật tư vừa quét rồi nhập, xuất sai
+      if ('code' in by) setMaterial(null);
+      fail(e);
+    });
+  };
   useEffect(() => { // sau giao dịch hoặc đổi ngưỡng: tải lại số tồn trên khung vật tư
     if (material) void fetchMaterial({ id: material.id }).then((m) => setMaterial((cur) => (cur?.id === m.id ? m : cur))).catch(fail);
   }, [version]);

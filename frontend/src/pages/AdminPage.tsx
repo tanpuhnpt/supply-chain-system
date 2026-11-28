@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { get, post, patch, ROLE_LABEL, fmtDate, fmtDay } from '../api';
+import { get, post, patch, ROLE_LABEL, fmtDay } from '../api';
 import { useAuth } from '../auth';
 import CatalogTable from '../CatalogTable';
 import type { Role, User } from '../types';
@@ -13,7 +13,8 @@ function RoleSelect({ value, onChange, label }: { value: Role; onChange: (r: Rol
   const { tx } = useI18n();
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as Role)}>
-      {ROLES.map((k) => <option key={k} value={k}>{tx(ROLE_LABEL[k])}</option>)}
+      {/* Không cấp được quyền quản trị viên: chỉ hiện mục này ở tài khoản đang là quản trị viên */}
+      {ROLES.filter((k) => k !== 'admin' || value === 'admin').map((k) => <option key={k} value={k}>{tx(ROLE_LABEL[k])}</option>)}
     </select>
   );
 }
@@ -58,7 +59,8 @@ function Users() {
     if (role === u.role) return;
     if (!(await confirm({
       title: tx('Đổi vai trò của {user}?', { user: u.full_name }), okText: tx('Đổi vai trò'),
-      message: tx('{from} → {to}. Quyền mới có hiệu lực ngay ở lần thao tác kế tiếp của người này.', { from: tx(ROLE_LABEL[u.role]), to: tx(ROLE_LABEL[role]) }),
+      message: tx('{from} → {to}. Quyền mới có hiệu lực ngay ở lần thao tác kế tiếp của người này.', { from: tx(ROLE_LABEL[u.role]), to: tx(ROLE_LABEL[role]) })
+        + (u.role === 'admin' ? ' ' + tx('Sau khi đổi, không cấp lại được quyền quản trị viên.') : ''),
     }))) return;
     void update(u.id, { role });
   };
@@ -79,7 +81,7 @@ function Users() {
         <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Thêm người dùng')}</button>
       </>}>
         <table>
-          <thead><tr><th>{tx('Họ tên')}</th><th>{tx('Tài khoản')}</th><th>{tx('Vai trò')}</th><th>{tx('Trạng thái')}</th><th>{tx('Đăng nhập gần nhất')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
+          <thead><tr><th>{tx('Họ tên')}</th><th>{tx('Tài khoản')}</th><th>{tx('Vai trò')}</th><th>{tx('Trạng thái')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
@@ -87,7 +89,6 @@ function Users() {
                 <td data-label={tx('Tài khoản')}>{u.username}</td>
                 <td data-label={tx('Vai trò')}><RoleSelect label={tx('Vai trò của {user}', { user: u.username })} value={u.role} onChange={(role) => void changeRole(u, role)} /></td>
                 <td data-label={tx('Trạng thái')}><Badge tone={u.is_active ? 'ok' : 'danger'}>{u.is_active ? tx('Hoạt động') : tx('Đã khóa')}</Badge></td>
-                <td className="whitespace-nowrap" data-label={tx('Đăng nhập gần nhất')}>{fmtDate(u.last_login_at) || <span className="text-mute">{tx('Chưa đăng nhập')}</span>}</td>
                 <td className="whitespace-nowrap text-mute" data-label={tx('Ngày tạo')}>{fmtDay(u.created_at)}</td>
                 <td>
                   <div className="flex justify-end gap-1">
@@ -102,7 +103,7 @@ function Users() {
                 </td>
               </tr>
             ))}
-            {users.length === 0 && <EmptyRow cols={7}>{tx('Chưa có người dùng khác')}</EmptyRow>}
+            {users.length === 0 && <EmptyRow cols={6}>{tx('Chưa có người dùng khác')}</EmptyRow>}
           </tbody>
         </table>
       </TableCard>

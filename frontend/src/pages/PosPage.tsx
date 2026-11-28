@@ -114,11 +114,11 @@ export default function PosPage() {
           <StatCard label={tx('Dòng đã giao đủ')} value={`${stats.delivered_count}/${stats.line_count}`} icon="truck" tone="sky">
             <Progress value={stats.delivered_count} max={stats.line_count} label={tx('Tỷ lệ dòng đã giao đủ')} />
           </StatCard>
-          <StatCard label={tx('Dòng quá hạn')} value={stats.overdue_count} alert={stats.overdue_count > 0} icon="clock" tone="coral">
-            <span className={'block text-xs ' + (stats.due_soon_count ? 'font-medium text-amber-800' : 'text-mute')}>{tx('{n} dòng sắp đến hạn', { n: stats.due_soon_count })}</span>
+          <StatCard label={tx('Dòng sắp đến hạn')} value={stats.due_soon_count} icon="clock" tone="amber">
+            <span className={'block text-xs ' + (stats.overdue_count ? 'font-medium text-danger' : 'text-mute')}>{tx('{n} dòng quá hạn', { n: stats.overdue_count })}</span>
           </StatCard>
           {/* Điện thoại ẩn thẻ này để ba thẻ còn lại nằm một hàng; tổng số dòng đã có ở thẻ "Dòng đã giao đủ" */}
-          {!isAdmin && <StatCard className="phone:hidden" label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="amber"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
+          {!isAdmin && <StatCard className="phone:hidden" label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="coral"><span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span></StatCard>}
         </StatGrid>
       )}
       <ErrorMsg error={list.error || statsError} />

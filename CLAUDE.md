@@ -43,6 +43,7 @@ Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `T
 `backend/prisma/schema.prisma` cannot express the `inventory_balances` view, the triggers, the CHECK constraints or the generated column `po_lines.expected_date`. These exist only in migration SQL under `backend/prisma/migrations/`, and `db push` does not create them.
 
 - Anything meant to last needs a hand-written migration (`N_snake_name/migration.sql`), including data-moving SQL. Drop and recreate the view when a column it uses changes.
+- Prisma applies migrations in name order, so `10_` would run before `1_`. After `9_` the names continue `9a_`, `9b_`, …
 - A new dev database needs `npm run migrate` before any `db push`. After using `db push`, do not run `migrate:dev` on that database.
 - Tests cannot detect a missing migration because they also run `db push`. On a database built only by `migrate deploy`, this should report no difference (from `backend/`): `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`
 
@@ -71,7 +72,7 @@ Route files in `backend/src/routes/` contain the business logic; there is no ser
 
 Sessions are cookies (`triho.sid`) stored in PostgreSQL. `authenticate` reloads the user on every request, so role changes and deactivation apply immediately. Roles:
 
-- `admin`: everything.
+- `admin`: everything. Admin accounts come only from `npm run seed`: the user API refuses to create one or to change another role into `admin`.
 - `purchaser`: only assigned POs, enforced with `assertPoAccess`, `assertLineAccess` or the SQL fragment `purchaserScope`. Unassigned POs return 404, not 403.
 - `warehouse`: no access to the PO routes. It gets PO line data only through `/api/stock` (such as `receivable-lines` and `material-lines`), which must not expose prices, suppliers or payment data.
 

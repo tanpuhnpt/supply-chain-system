@@ -18,7 +18,6 @@ authRouter.post('/login', wrap(async (req, res) => {
   const u = await prisma.user.findUnique({ where: { username } });
   if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'Sai tài khoản hoặc mật khẩu');
   if (!u.is_active) throw new HttpError(403, 'Tài khoản đã bị khóa');
-  await prisma.user.update({ where: { id: u.id }, data: { last_login_at: new Date() } });
   await startSession(req, u);
   res.json({ user: publicUser(u) });
 }));
@@ -47,17 +46,20 @@ usersRouter.use(authenticate);
 // Danh sách rút gọn để chọn người mua hàng khi giao PO
 usersRouter.get('/', requireRole('admin'), wrap(async (_req, res) => {
   res.json(await prisma.user.findMany({
-    select: { id: true, full_name: true, username: true, role: true, is_active: true, last_login_at: true, created_at: true },
+    select: { id: true, full_name: true, username: true, role: true, is_active: true, created_at: true },
     orderBy: { id: 'asc' },
   }));
 }));
 
 const roleEnum = z.enum(['admin', 'purchaser', 'warehouse']);
+// Quản trị viên chỉ tạo bằng `npm run seed`: giao diện và API không tạo mới, không nâng tài khoản khác lên
+const NO_ADMIN = 'Không cấp được quyền quản trị viên';
 
 usersRouter.post('/', requireRole('admin'), wrap(async (req, res) => {
   const b = parse(z.object({
     full_name: z.string().min(1), username: z.string().min(3), password: z.string().min(6), role: roleEnum,
   }), req.body);
+  if (b.role === 'admin') throw bad(NO_ADMIN);
   const user = await tx(async (db) => {
     if (await db.user.findUnique({ where: { username: b.username } })) throw bad('Tên đăng nhập đã tồn tại');
     const created = await db.user.create({
@@ -80,6 +82,7 @@ usersRouter.patch('/:id', requireRole('admin'), wrap(async (req, res) => {
     await lockRow(db, 'users', id);
     const cur = await db.user.findUnique({ where: { id } });
     if (!cur) throw new HttpError(404, 'Không tìm thấy người dùng');
+    if (b.role === 'admin' && cur.role !== 'admin') throw bad(NO_ADMIN);
     const next = {
       full_name: b.full_name ?? cur.full_name, role: b.role ?? cur.role, is_active: b.is_active ?? cur.is_active,
       password_hash: b.password ? await bcrypt.hash(b.password, 10) : cur.password_hash,

@@ -398,6 +398,16 @@ test('quản lý người dùng: chỉ Admin, không tự khóa mình', async ()
   assert.equal((await api('POST', '/users', b1, { full_name: 'x', username: 'xxx', password: '123456', role: 'warehouse' })).status, 403);
   const me = (await api('GET', '/auth/me', admin)).data;
   assert.equal((await api('PATCH', `/users/${me.id}`, admin, { is_active: false })).status, 400);
+  // Không tạo được quản trị viên, không nâng tài khoản khác lên quản trị viên
+  assert.equal((await api('POST', '/users', admin, { full_name: 'x', username: 'admin2', password: '123456', role: 'admin' })).status, 400);
+  const users = (await api('GET', '/users', admin)).data as Row[];
+  const buyer = users.find((u) => u.username === 'buyer1')!;
+  assert.equal((await api('PATCH', `/users/${buyer.id}`, admin, { role: 'admin' })).status, 400);
+  assert.ok(!('last_login_at' in buyer));
+  assert.equal((await api('GET', '/users', admin)).data.find((u: Row) => u.id === buyer.id).role, 'purchaser');
+  // Gửi lại vai trò sẵn có của một quản trị viên thì vẫn sửa được
+  const self = users.find((u) => u.username === 'admin')!;
+  assert.equal((await api('PATCH', `/users/${self.id}`, admin, { role: 'admin', full_name: self.full_name })).status, 200);
   const nu = await api('POST', '/users', admin, { full_name: 'Kho Hai', username: 'kho2', password: '123456', role: 'warehouse' });
   assert.equal(nu.status, 201);
   await api('PATCH', `/users/${nu.data.id}`, admin, { is_active: false });
