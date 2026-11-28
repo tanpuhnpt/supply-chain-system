@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { msg, pickName, useI18n, type Tx } from '../i18n';
 import { Icon, type IconName } from '../icons';
 import { MentionInput, MentionText, type Mentionable } from '../mentions';
+import { useServerEvents } from '../serverEvents';
 import type { SheetChanges, SheetField, SheetValue } from './LineSheet';
 import {
   Avatar, Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Num, PageHeader, Person, Progress, SearchInput,
@@ -306,6 +307,7 @@ function Comments({ line, focusId, onClose, onChanged }: {
   const { error, busy, run } = useAction();
   const load = () => get<CommentThread[]>(`/lines/${line.id}/comments`).then(setTree);
   useEffect(() => { void load(); }, [line.id]);
+  useServerEvents((e) => { if (e.type === 'sync' || (e.type === 'comments' && e.line === line.id)) void load().catch(() => {}); });
   useEffect(() => { void get<Mentionable[]>(`/lines/${line.id}/mentionable`).then(setPeople).catch(() => {}); }, [line.id]);
 
   /* Mở từ thông báo: cuộn tới đúng bình luận và tô nổi vài giây (chỉ một lần). */
@@ -471,6 +473,17 @@ export default function PoDetail() {
   };
   useEffect(() => { loadAll(); }, [id]);
   useEffect(() => { void loadLines(); }, [search]);
+  /* Có bình luận mới: chỉ cập nhật số bình luận, không thay dữ liệu khác của dòng đang xem hay đang sửa. */
+  useServerEvents((e) => {
+    if (e.type !== 'sync' && !(e.type === 'comments' && e.po === Number(id))) return;
+    void get<PoLine[]>(`/pos/${id}/lines`).then((all) => {
+      const counts = new Map(all.map((l) => [l.id, l.comment_count]));
+      setLines((current) => {
+        const stale = (l: PoLine) => counts.has(l.id) && counts.get(l.id) !== l.comment_count;
+        return current.some(stale) ? current.map((l) => (stale(l) ? { ...l, comment_count: counts.get(l.id)! } : l)) : current;
+      });
+    }).catch(() => {});
+  });
 
   /* Mở từ thông báo: ?line=<id> làm nổi dòng đó, thêm &comments=1 thì mở luôn bình luận. */
   const targetLine = params.get('line');

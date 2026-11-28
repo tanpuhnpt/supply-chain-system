@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  prisma, Prisma, tx, wrap, parse, z, config, authenticate, requireRole, assertPoAccess, lockRow, bad, notFound, prismaCode,
+  prisma, Prisma, tx, wrap, parse, z, config, authenticate, requireRole, assertPoAccess, lockRow, bad, notFound, prismaCode, publish,
   type Db,
 } from '../core.js';
 import { planLines, type Issue, type PlannedLine } from '../bomLines.js';
@@ -46,6 +46,14 @@ bomRouter.get('/:id/bom', ...guard, wrap(async (req, res) => {
   });
 }));
 
+// Chỉ lấy mốc lưu gần nhất, để bàn làm việc đang mở biết mình có còn mới không (sau khi mất kết nối sự kiện).
+bomRouter.get('/:id/bom/updated-at', ...guard, wrap(async (req, res) => {
+  const poId = idParam(req.params.id);
+  await assertPoAccess(req.user, poId);
+  const ws = await prisma.bomWorkspace.findUnique({ where: { po_id: poId }, select: { updated_at: true } });
+  res.json({ updated_at: ws?.updated_at ?? null });
+}));
+
 // --- Lưu bàn làm việc ----------------------------------------------------------------
 // Bản gửi sau cùng ghi đè bản đang có (không so phiên bản).
 bomRouter.put('/:id/bom', ...guard, wrap(async (req, res) => {
@@ -60,6 +68,8 @@ bomRouter.put('/:id/bom', ...guard, wrap(async (req, res) => {
     const saved = await db.bomWorkspace.upsert({
       where: { po_id: poId }, create: { po_id: poId, ...data }, update: data, select: { updated_at: true },
     });
+    // Báo các bàn làm việc khác đang mở BOM này (bỏ qua nơi gửi, nhận ra bằng X-Client-Id)
+    await publish(db, { type: 'bom', po: poId, origin: req.get('x-client-id')?.slice(0, 64) ?? null });
 
     // Dọn ảnh không còn được tham chiếu (bản vẽ đã xóa). Chừa ảnh mới tải lên trong 1 phút
     // vì có thể đang chờ lần lưu kế tiếp.

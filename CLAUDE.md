@@ -90,6 +90,12 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 
 Each PO's workbench is one JSON document (`bom_workspaces.state`). The last save wins; there is no conflict detection. Saves and line generation for one PO are serialized by locking the PO row. The BOM never locks. "Generate lines" (`POST /pos/:id/bom/generate-lines`, repeatable, `dry_run` returns counts) brings the PO's BOM lines in line with the markers: a new marker gets one material and one line; a changed marker updates code, category, name, spec and material (a code change is appended to `po_lines.code_change_log`); a removed marker deletes its line, comments and material unless it has stock transactions or a stocktake (issue `line_in_use`). Any issue means nothing is written. Editing name, spec or material on a BOM line writes them back to its marker (`writeBackToBom` in `routes/pos.ts`). Line edits lock the PO row before the line row, the same order as BOM saves and line generation. On the frontend `bom.state` is mutated in place and every change ends with `bom.commit()`; see the header of `pages/bom/useBomController.ts`.
 
+### Server events (SSE)
+
+`GET /api/events` (`backend/src/events.ts`) pushes "something changed" signals; the browser refetches through the normal API, so events carry no data. Types: `notifications`, `bom`, `comments`. Writers call `publish(db, event)` from `core.ts` (`pg_notify`, delivered only on commit); `notify()` already does. One dedicated `LISTEN` connection fans out to the open streams, checking recipients at delivery time (`bom` and `comments`: admins and assigned purchasers). Streams are closed every 5 minutes so the browser reconnects through `authenticate`. A reverse proxy must not buffer the response and should serve HTTP/2.
+
+The frontend shares one `EventSource` (`serverEvents.ts`, `useServerEvents`), closed while the tab is hidden; a `sync` event after every (re)connect means refetch. When a BOM is changed elsewhere (another save, told apart by the `X-Client-Id` header, or a line edit written back), the open workbench pauses saving until the user picks reload or keep-mine; the server still lets the last save win. Anything that changes `bom_workspaces.state` must set `updated_at` and publish `bom`.
+
 ### Documents and uploads
 
 Documents cannot be edited. PDFs are rendered with pdfkit using a font that covers Vietnamese and Chinese. PDFs and images are stored under `UPLOAD_DIR` (default `backend/uploads`), which must be backed up with the database.
@@ -105,6 +111,7 @@ Nothing is shared between the workspaces:
 | mention detection in `mentions.ts` | `mentions.tsx` |
 | API response shapes | `types.ts` |
 | notification sentences in `notify()` calls; `NOTIFICATION_GROUPS` in `routes/misc.ts` | patterns and groups in `notifications.ts` |
+| `AppEvent` in `core.ts` | `ServerEvent` in `serverEvents.ts` |
 
 ### Layout sizes
 

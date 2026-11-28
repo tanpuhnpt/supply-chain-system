@@ -23,6 +23,8 @@ export interface RemoteHooks {
   onStatus: (kind: SaveStatus) => void;
   /** Lỗi lưu (hiện thông báo ngắn). */
   onError: (msg: string) => void;
+  /** BOM trên máy chủ đã đổi ở nơi khác (true: đang tạm dừng lưu, chờ người dùng chọn). */
+  onStale: (stale: boolean) => void;
   tr: Translate;
 }
 
@@ -44,6 +46,14 @@ export interface Remote {
   hasUnsaved: () => boolean;
   flushOnLeave: () => void;
   destroy: () => void;
+  /** Mã của bàn làm việc này, gửi kèm mỗi lần lưu để bỏ qua sự kiện do chính mình gây ra. */
+  clientId: string;
+  /** Có thay đổi từ nơi khác: tạm dừng lưu để không ghi đè trước khi người dùng chọn. */
+  markStale: () => void;
+  /** So mốc lưu trên máy chủ với bản đang mở (khi có thể đã lọt sự kiện). */
+  checkStale: () => Promise<void>;
+  /** Người dùng chọn giữ bản đang mở: lưu đè lên máy chủ rồi tiếp tục tự lưu. */
+  keepMine: () => void;
 }
 
 
@@ -63,11 +73,16 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
   const R = {
     poId, poNumber: '', closed: false, generatedAt: null,
     initialState: null as Partial<BomState> | null,
+    // Không dùng crypto.randomUUID: không có khi mở bằng HTTP qua địa chỉ mạng nội bộ
+    clientId: Math.random().toString(36).slice(2) + Date.now().toString(36),
   } as Remote;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let saving = false;
   let dirty = false;
   let destroyed = false;
+  let stale = false;
+  let savedAt: string | null = null; // mốc lưu của bản đang mở (do máy chủ đặt)
+  let saves = 0; // số lần gửi lưu, để biết mốc đổi có phải do chính mình
 
   const toLogin = () => { window.location.assign('/login'); };
 
@@ -93,6 +108,7 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     R.poNumber = data.po.po_number;
     R.closed = data.po.closed;
     R.generatedAt = data.generated_at ?? null;
+    savedAt = data.updated_at ?? null;
     R.initialState = data.state && Object.keys(data.state).length ? data.state : null;
     return null;
   };
@@ -112,20 +128,23 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
   }
 
   const serialize = () => JSON.stringify({ state: hooks.getState() });
+  const saveHeaders = { 'Content-Type': 'application/json', 'X-Client-Id': R.clientId };
 
   async function flush() {
-    if (saving || !dirty || readOnly()) return;
+    if (saving || !dirty || stale || readOnly()) return;
     saving = true;
     dirty = false;
     hooks.onStatus('saving');
     let failed = false;
     try {
       await uploadPendingImages();
+      saves++;
       const res = await fetch(base, {
-        method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: serialize()
+        method: 'PUT', credentials: 'same-origin', headers: saveHeaders, body: serialize()
       });
       if (res.status === 401) { toLogin(); return; }
       if (!res.ok) throw new Error(await errorOf(res));
+      savedAt = (await res.json()).updated_at;
       hooks.onStatus(dirty ? 'pending' : 'saved');
     } catch (e) {
       failed = true;
@@ -134,7 +153,7 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
       hooks.onError(hooks.tr('bom.remoteSaveFail', { msg: errorText(e) }));
     } finally {
       saving = false;
-      if (dirty && !destroyed) { clearTimeout(timer); timer = setTimeout(flush, failed ? 5000 : 300); }
+      if (dirty && !stale && !destroyed) { clearTimeout(timer); timer = setTimeout(flush, failed ? 5000 : 300); }
     }
   }
 
@@ -154,6 +173,7 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
 
   R.saveNow = async () => {
     if (readOnly() || destroyed) return false;
+    if (stale) { hooks.onError(hooks.tr('bom.stalePaused')); return false; }
     dirty = true;
     await idle();
     clearTimeout(timer);
@@ -177,11 +197,11 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
 
   /* Rời trang khi còn thay đổi chưa lưu: cố gửi lần cuối (keepalive). */
   R.flushOnLeave = () => {
-    if (!dirty || saving || readOnly()) return;
+    if (!dirty || saving || stale || readOnly()) return;
     if (hooks.getState().images.some((im) => String(im.src).startsWith('data:'))) return;
     fetch(base, {
       method: 'PUT', credentials: 'same-origin', keepalive: true,
-      headers: { 'Content-Type': 'application/json' }, body: serialize()
+      headers: saveHeaders, body: serialize()
     }).catch(() => { /* quá 64KB hoặc mất mạng: bỏ qua, đã có cảnh báo beforeunload */ });
   };
 
@@ -190,6 +210,31 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     clearTimeout(timer);
     if (dirty && !saving) flush();
     destroyed = true;
+  };
+
+  R.markStale = () => {
+    if (stale || destroyed || readOnly()) return;
+    stale = true;
+    clearTimeout(timer);
+    hooks.onStale(true);
+  };
+
+  R.checkStale = async () => {
+    await idle();
+    const before = saves;
+    const res = await fetch(base + '/updated-at', { credentials: 'same-origin' }).catch(() => null);
+    if (!res?.ok) return; // không hỏi được thì thôi, lần nối lại sau sẽ hỏi tiếp
+    const { updated_at } = await res.json();
+    // Trong lúc hỏi mà mình vừa lưu thì mốc lệch là do mình
+    if (saves === before && updated_at !== savedAt) R.markStale();
+  };
+
+  R.keepMine = () => {
+    stale = false;
+    hooks.onStale(false);
+    dirty = true;
+    clearTimeout(timer);
+    void flush();
   };
 
   return R;

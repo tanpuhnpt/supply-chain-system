@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import './bom.css';
 import { useI18n } from '../../i18n';
+import { useServerEvents } from '../../serverEvents';
 import { createState } from './lib/model';
 import { createRemote, type SaveStatus } from './lib/remote';
 import { useBomController } from './useBomController';
@@ -22,14 +23,19 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
   const { bom, revs, toast, dialog, closeDialog, confirmReq, resolveConfirm } = useBomController();
   const [railWidth, setRailWidth] = useRailWidth();
   bom.lang = lang; // đồng bộ ngôn ngữ giao diện toàn hệ thống cho bộ điều khiển (bom.t dùng giá trị này)
+  const [stale, setStale] = useState(false); // BOM đã đổi ở nơi khác, đang tạm dừng lưu
+  const [reloads, setReloads] = useState(0); // tăng để tải lại bàn làm việc
 
   /* Tải bàn làm việc của PO; rời trang thì lưu nốt phần chưa lưu. */
   useEffect(() => {
     let alive = true;
+    setPhase({ kind: 'loading' });
+    setStale(false);
     const remote = createRemote(poId, {
       getState: () => bom.state,
       onStatus: setSaveState,
       onError: bom.toast,
+      onStale: setStale,
       tr: (key, params) => bom.t(key, params),
     });
     bom.remote = remote;
@@ -59,7 +65,17 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
       remote.destroy();
       bom.remote = null;
     };
-  }, [poId, bom]);
+  }, [poId, bom, reloads]);
+
+  /* Người khác (hoặc thẻ khác) lưu BOM này, hay tên vật tư được sửa ở dòng PO: báo cho người dùng chọn. */
+  useServerEvents((e) => {
+    const remote = bom.remote;
+    if (!remote || phase.kind !== 'ready') return;
+    if (e.type === 'bom' && e.po === poId && e.origin !== remote.clientId) remote.markStale();
+    else if (e.type === 'sync') void remote.checkStale();
+  });
+  // Thay đổi xảy ra trong lúc đang tải thì không có sự kiện nào bắt được: hỏi lại một lần khi tải xong
+  useEffect(() => { if (phase.kind === 'ready') void bom.remote?.checkStale(); }, [phase, bom]);
 
   return (
     <div className="bomapp">
@@ -72,6 +88,15 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
           <Rail bom={bom} lang={lang} dataRev={revs.data} width={railWidth} />
           {dialog?.type === 'settings' && <SettingsDialog bom={bom} onDone={closeDialog} />}
           {confirmReq && <ConfirmDialog bom={bom} req={confirmReq} onResult={resolveConfirm} />}
+          {stale && (
+            <div id="staleBar" role="alert">
+              <p>{t('bom.staleMessage')}</p>
+              <div>
+                <button type="button" className="primary" onClick={() => setReloads((n) => n + 1)}>{t('bom.staleReload')}</button>
+                <button type="button" onClick={() => bom.remote?.keepMine()}>{t('bom.staleKeep')}</button>
+              </div>
+            </div>
+          )}
           <div id="toast" className={toast.on ? 'on' : ''}>{toast.msg}</div>
         </>
       )}

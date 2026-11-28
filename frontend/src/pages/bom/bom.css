@@ -67,6 +67,22 @@
 
 .bomapp #toast.on { opacity: 1; transform: translate(-50%, 0) }
 
+/* BOM đã đổi ở nơi khác: thanh báo nổi phía trên, chờ người dùng chọn tải lại hay giữ bản đang mở */
+.bomapp #staleBar {
+  position: fixed; left: 50%; top: 64px; z-index: 40; transform: translateX(-50%);
+  width: min(560px, calc(100% - 16px));
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 14px;
+  background: var(--panel); border: 2px solid var(--warn); border-radius: 14px; box-shadow: var(--shadow);
+}
+
+.bomapp #staleBar p { flex: 1 1 260px }
+
+.bomapp #staleBar > div { display: flex; flex-wrap: wrap; gap: 8px }
+
+.bomapp #staleBar button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-weight: 600 }
+
+.bomapp #staleBar button.primary { background: var(--accent); border-color: var(--accent); color: #fff }
+
 
 /* Các điều kiện điện thoại và cảm ứng dưới đây chép từ `phone` và `touch` trong styles.css.
    Luật cho điện thoại đặt ở cuối file để đè được các luật chung. */

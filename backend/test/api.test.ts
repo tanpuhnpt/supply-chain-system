@@ -78,6 +78,7 @@ before(async () => {
 
 after(async () => {
   server?.close();
+  await (await import('../src/events.js')).closeEvents();
   await db?.prisma.$disconnect();
   await db?.sessionPool.end();
   const admin = new pg.Client({ connectionString: adminUrl });
@@ -1015,6 +1016,85 @@ test('cập nhật dòng theo BOM: đổi mã có lịch sử, xóa dòng chưa 
   assert.equal((await byItem('d'))!.line_code, 'PO-SYNC-1-01-D01');
   assert.equal((await byItem('a'))!.line_code, 'PO-SYNC-2-04-E01');
   assert.equal((await byItem('a'))!.code_change_log.split('\n').length, 2);
+});
+
+/** Mở luồng sự kiện như trình duyệt; `next` chờ sự kiện đầu tiên khớp điều kiện, `seen` là mọi sự kiện đã nhận. */
+async function listenEvents(cookie: string) {
+  const abort = new AbortController();
+  const res = await fetch(base + '/events', { headers: { Cookie: cookie }, signal: abort.signal });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type') ?? '', /^text\/event-stream/);
+  const seen: Row[] = [];
+  void (async () => {
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() as string;
+      for (const b of blocks) if (b.startsWith('data: ')) seen.push(JSON.parse(b.slice(6)));
+    }
+  })().catch(() => {}); // đóng luồng ở cuối test
+  const next = async (match: (e: Row) => boolean) => {
+    for (let i = 0; i < 200; i++) {
+      const found = seen.find(match);
+      if (found) return found;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error(`Không nhận được sự kiện; đã nhận: ${JSON.stringify(seen)}`);
+  };
+  return { seen, next, close: () => abort.abort() };
+}
+
+test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình luận, thông báo, BOM lưu và BOM đổi từ dòng PO', async () => {
+  assert.equal((await api('GET', '/events')).status, 401);
+  const admin = await login('admin', 'admin123');
+  const b1 = await login('buyer1', 'buyer123');
+  const b2 = await login('buyer2', 'buyer123');
+  const kho = await login('kho1', 'kho123');
+  const po = (await api('POST', '/pos', b1, { po_number: 'PO-SSE' })).data; // buyer1 tự tạo nên được giao
+  const state = {
+    cell: 100,
+    cats: [{ id: 'c1', names: { vi: 'Khung', zh: '框架' } }],
+    images: [{ id: 'im1', src: '', ox: 0, oy: 0, w: 1000, h: 1000 }],
+    items: [{ id: 'a', no: 1, catId: 'c1', imgId: 'im1', x: 0.05, y: 0.05, data: { name: 'Tấm A' } }],
+  };
+  const streams = await Promise.all([admin, b1, b2, kho].map(listenEvents));
+  const [sAdmin, sB1, sB2, sKho] = streams;
+  try {
+    const saved = await fetch(`${base}/pos/${po.id}/bom`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: b1, 'X-Client-Id': 'tab-1' }, body: JSON.stringify({ state }),
+    });
+    assert.equal(saved.status, 200);
+    const savedAt = ((await saved.json()) as Row).updated_at;
+    assert.deepEqual(await sAdmin.next((e) => e.type === 'bom'), { type: 'bom', po: po.id, origin: 'tab-1' });
+    assert.equal((await api('GET', `/pos/${po.id}/bom/updated-at`, b1)).data.updated_at, savedAt);
+    assert.equal((await api('GET', `/pos/${po.id}/bom/updated-at`, b2)).status, 404);
+
+    // Sửa tên vật tư ở dòng PO ghi ngược vào BOM: báo và đổi mốc lưu
+    assert.equal((await api('POST', `/pos/${po.id}/bom/generate-lines`, admin, {})).status, 201);
+    const line = (await api('GET', `/pos/${po.id}/lines`, admin)).data[0];
+    assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { material_name: 'Tấm B' })).status, 200);
+    await sB1.next((e) => e.type === 'bom' && e.origin === null);
+    assert.notEqual((await api('GET', `/pos/${po.id}/bom/updated-at`, b1)).data.updated_at, savedAt);
+
+    assert.equal((await api('POST', `/lines/${line.id}/comments`, admin, { body: 'Xem giúp' })).status, 201);
+    assert.deepEqual(await sB1.next((e) => e.type === 'comments'), { type: 'comments', po: po.id, line: line.id });
+    await sB1.next((e) => e.type === 'notifications');
+
+    // Người không được giao và kho không nhận gì (chờ thêm một nhịp cho chắc)
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(sB2.seen, []);
+    assert.deepEqual(sKho.seen, []);
+
+    // Đánh dấu đã đọc: chỉ các thẻ của chính người đó được báo
+    const before = sAdmin.seen.length;
+    await api('POST', '/notifications/read', b2, {});
+    await sB2.next((e) => e.type === 'notifications');
+    assert.equal(sAdmin.seen.length, before);
+  } finally {
+    streams.forEach((s) => s.close());
+  }
 });
 
 test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính trên toàn bộ PO khớp bộ lọc', async () => {

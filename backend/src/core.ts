@@ -182,6 +182,20 @@ export async function assertLineAccess(user: AuthUser, lineId: number, db: Db = 
   return line;
 }
 
+// --- Sự kiện đẩy tới trình duyệt (SSE, xem events.ts) ------------------------
+export const EVENT_CHANNEL = 'triho_events';
+
+/** Chỉ báo "cái gì vừa đổi", không kèm dữ liệu: trình duyệt tự gọi lại API nên quyền xem giữ nguyên như API.
+    `origin`: mã của bàn làm việc BOM đã gây ra thay đổi, để nó bỏ qua sự kiện của chính mình (null: đổi từ nơi khác). */
+export type AppEvent =
+  | { type: 'notifications'; users: number[] }
+  | { type: 'bom'; po: number; origin: string | null }
+  | { type: 'comments'; po: number; line: number };
+
+/** Phát qua pg_notify: gọi trong transaction thì chỉ tới nơi khi commit, rollback thì không phát. */
+export const publish = (db: Db, event: AppEvent) =>
+  db.$executeRaw`SELECT pg_notify(${EVENT_CHANNEL}, ${JSON.stringify(event)})`;
+
 // --- Thông báo -----------------------------------------------------
 export async function notify(
   db: Db, userIds: number[], type: string, refEntity: string, refId: number | bigint, body: string,
@@ -189,6 +203,7 @@ export async function notify(
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
   await db.notification.createMany({ data: ids.map((user_id) => ({ user_id, type, ref_entity: refEntity, ref_id: refId, body })) });
+  await publish(db, { type: 'notifications', users: ids });
 }
 
 /** Admin + người mua hàng được giao PO. */

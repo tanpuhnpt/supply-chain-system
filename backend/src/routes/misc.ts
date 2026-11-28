@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  prisma, wrap, parse, z, authenticate, requireRole, type AuthUser,
+  prisma, wrap, parse, z, authenticate, requireRole, publish, type AuthUser,
 } from '../core.js';
 import type { Notification } from '../generated/prisma/client.js';
 
@@ -66,6 +66,7 @@ miscRouter.post('/notifications/read', wrap(async (req, res) => {
     where: { user_id: req.user.id, ...(ids?.length ? { id: { in: ids } } : {}) },
     data: { is_read: true },
   });
+  await publish(prisma, { type: 'notifications', users: [req.user.id] }); // số chưa đọc ở các thẻ khác của người này
   res.json({ ok: true });
 }));
 
