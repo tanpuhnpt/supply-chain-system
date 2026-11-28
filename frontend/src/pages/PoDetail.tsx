@@ -246,8 +246,8 @@ function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilte
       >
         <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
       </StatCard>
-      <StatCard label={tx('Quá hạn')} value={s.overdue_count} alert={s.overdue_count > 0} icon="clock" tone="coral" pressed={filter.overdue} onClick={() => onFilter({ ...filter, overdue: !filter.overdue })}>
-        <span className={'block text-xs ' + (s.due_soon_count ? 'font-medium text-amber-800' : 'text-mute')}>{tx('{n} dòng sắp đến hạn', { n: s.due_soon_count })}</span>
+      <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" pressed={filter.dueSoon} onClick={() => onFilter({ ...filter, dueSoon: !filter.dueSoon })}>
+        <span className={'block text-xs ' + (s.overdue_count ? 'font-medium text-danger' : 'text-mute')}>{tx('{n} dòng quá hạn', { n: s.overdue_count })}</span>
       </StatCard>
       <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
     </div>
