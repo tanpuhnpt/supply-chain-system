@@ -1,14 +1,35 @@
 import http from 'node:http';
+import os from 'node:os';
 import { createApp } from './app.js';
 import { config, prisma, sessionPool } from './core.js';
 import { createFrontend } from './frontend.js';
 import { closeEvents } from './events.js';
 
 const isProd = process.env.NODE_ENV === 'production';
+const host = process.env.HOST || '0.0.0.0';
 
 if (config.sessionSecret === 'dev-secret-change-me' && isProd) {
   console.error('Phải đặt SESSION_SECRET khi chạy production');
   process.exit(1);
+}
+
+// IPv4 đầu tiên không phải loopback. Trong WSL đây là IP nội bộ, nên đặt LAN_HOST để in IP của máy Windows.
+function getNetworkIp(): string | undefined {
+  try {
+    return Object.values(os.networkInterfaces())
+      .flat()
+      .find((net) => net?.family === 'IPv4' && !net.internal)?.address;
+  } catch {
+    return undefined; // không đọc được card mạng thì bỏ qua dòng Network
+  }
+}
+
+function logAddresses() {
+  console.log(`🚀 TRIHO Supply Chain (${isProd ? 'Production' : 'Development: Vite middleware + HMR'}) đang chạy tại:`);
+  console.log(`  ➜ Local:   http://localhost:${config.port}`);
+  if (host !== '0.0.0.0') return; // chỉ nghe trên một địa chỉ riêng thì không chắc máy khác vào được
+  const networkIp = process.env.LAN_HOST || getNetworkIp();
+  if (networkIp) console.log(`  ➜ Network: http://${networkIp}:${config.port} (Truy cập bằng điện thoại cùng mạng Wi-Fi)`);
 }
 
 async function main() {
@@ -26,8 +47,8 @@ async function main() {
     process.exit(1);
   });
 
-  await new Promise<void>((resolve) => httpServer.listen(config.port, '0.0.0.0', resolve));
-  console.log(`${isProd ? 'Production' : 'Development (Vite middleware + HMR)'} chạy tại http://localhost:${config.port}`);
+  await new Promise<void>((resolve) => httpServer.listen(config.port, host, resolve));
+  logAddresses();
 
   let closing = false;
   const shutdown = (signal: string) => {
