@@ -3,7 +3,7 @@ import { post, patch, api } from './api';
 import { useI18n, type UiText } from './i18n';
 import { Icon } from './icons';
 import {
-  EmptyRow, ErrorMsg, Field, Modal, ModalFooter, MoreRows, SearchInput, TableCard, useAction, useConfirm, usePaged,
+  EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Pagination, SearchInput, TableCard, useAction, useConfirm, usePaged,
   linkButtonClass, rowClick, secondaryButtonClass, textButtonClass,
 } from './ui';
 
@@ -84,7 +84,7 @@ function AddModal({ name, title, cols, required, onClose, onAdded }: Pick<Props,
   );
 }
 
-/** Bảng danh mục: tìm, thêm bằng hộp thoại, sửa và vô hiệu hóa tùy loại; danh sách dài tải theo trang. */
+/** Bảng danh mục: tìm, thêm bằng hộp thoại, sửa và vô hiệu hóa tùy loại; danh sách dài thì phân trang. */
 export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, addDialog, required, canDeactivate, info = [], refresh, onOpen }: Props) {
   const { tx } = useI18n();
   const [search, setSearch] = useState('');
@@ -92,7 +92,7 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
   const [editing, setEditing] = useState<{ id: number; values: Record<string, string> } | null>(null);
   const { error, busy, run, setError } = useAction();
   const [confirmDialog, confirm] = useConfirm();
-  const list = usePaged<CatalogRow>(`/catalog/${name}?q=${encodeURIComponent(search)}`, 200, refresh);
+  const list = usePaged<CatalogRow>(`/catalog/${name}?q=${encodeURIComponent(search)}`, refresh);
   const rows = list.items;
 
   const deactivate = async (r: CatalogRow) => {
@@ -121,7 +121,7 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
   return (
     <div>
       <ErrorMsg error={error || list.error} />
-      <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />}
+      <TableCard footer={<Pagination {...list.pager} />}
         toolbar={<>
           <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx(searchPlaceholder)} value={search} onChange={(e) => setSearch(e.target.value)} />
           {canWrite && <button type="button" className="ml-auto" onClick={() => setAdding(true)}><Icon name="plus" />{tx('Thêm')}</button>}

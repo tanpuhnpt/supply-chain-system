@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { get, getPage, post, fmtDate, openPdf, errorText, toggleItem, STATUS_LABEL } from '../api';
+import { get, getPage, post, fmtDate, openPdf, errorText, STATUS_LABEL } from '../api';
 import type { Balance, Doc, LineStatus, Location, Material, MaterialDetail, MaterialLine, ReceivableLine, StockStats, StockTransaction } from '../types';
 import { useAuth } from '../auth';
 import CatalogTable from '../CatalogTable';
 import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
 import {
-  Badge, Combo, EmptyRow, ErrorMsg, Field, MoreRows, Num, OkMsg, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
+  Badge, Combo, EmptyRow, ErrorMsg, Field, Num, OkMsg, Pagination, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
   chipClass, formGridClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged,
   type ComboOption, type Tone,
 } from '../ui';
@@ -118,10 +118,10 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
   const { tx } = useI18n();
   const [search, setSearch] = useState(initialSearch);
   // Lọc tồn thấp, hết hàng trên máy chủ để đúng cả khi danh sách dài hơn một trang
-  const list = usePaged<Balance>(`/stock/balances?q=${encodeURIComponent(search)}${level ? `&level=${level}` : ''}`, 200);
+  const list = usePaged<Balance>(`/stock/balances?q=${encodeURIComponent(search)}${level ? `&level=${level}` : ''}`);
   const rows = list.items;
   return (
-    <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+    <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
       <SearchInput className="w-72 phone:w-full" placeholder={tx('Tìm mã, tên, vị trí…')} value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="flex flex-wrap gap-1.5">
         {LEVELS.map(([k, label]) => <button key={k} className={chipClass(level === k)} aria-pressed={level === k} onClick={() => onLevel(k)}>{tx(label)}</button>)}
@@ -388,37 +388,43 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
   const { tx } = useI18n();
   const [range, setRange] = useState('');
   const [search, setSearch] = useState('');
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picked, setPicked] = useState<Pick<StockTransaction, 'id' | 'type'>[]>([]); // giữ lựa chọn qua các trang
   const url = `/stock/transactions?range=${range}&q=${encodeURIComponent(search)}${material ? `&material_id=${material.id}` : ''}`;
-  const list = usePaged<StockTransaction>(url, 100);
+  const list = usePaged<StockTransaction>(url);
   useEffect(() => { setPicked([]); }, [url]); // đổi bộ lọc thì bỏ chọn để không in nhầm bản ghi đang khuất
   const rows = list.items;
+  const isPicked = (id: number) => picked.some((p) => p.id === id);
+  const toggle = ({ id, type }: StockTransaction) => setPicked((list) => (list.some((p) => p.id === id) ? list.filter((p) => p.id !== id) : [...list, { id, type }]));
   // Chọn toàn nhập hoặc toàn xuất thì lập phiếu nhập, xuất; toàn kiểm kê thì phiếu kiểm kê; lẫn loại thì phiếu tổng hợp
   const print = () => {
-    const types = new Set(rows.filter((t) => picked.includes(t.id)).map((t) => t.type));
+    const types = new Set(picked.map((p) => p.type));
     const [only] = types;
-    onDocument({ docType: types.size > 1 ? 'mixed' : only === 'adjustment' ? 'stocktake' : only, ids: picked });
+    onDocument({ docType: types.size > 1 ? 'mixed' : only === 'adjustment' ? 'stocktake' : only, ids: picked.map((p) => p.id) });
   };
   return (
-    <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+    <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
       {/* Điện thoại: ô tìm và nút in ở hàng trên, các mốc thời gian xuống hàng dưới */}
       <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
         {RANGES.map(([k, l]) => <button key={k} className={chipClass(range === k)} aria-pressed={range === k} onClick={() => setRange(k)}>{tx(l)}</button>)}
       </div>
       <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã, tên, vị trí cụ thể, ghi chú…')} value={search} onChange={(e) => setSearch(e.target.value)} />
-      <button className="ml-auto" disabled={picked.length === 0} onClick={print}>
-        <Icon name="printer" />{tx('In phiếu ({n})', { n: picked.length })}
-      </button>
+      <div className="ml-auto flex items-center gap-3">
+        {/* Dòng đã chọn có thể nằm ở trang khác nên cần nút bỏ hết */}
+        {picked.length > 0 && <button type="button" className={textButtonClass + ' touch:min-h-11'} onClick={() => setPicked([])}>{tx('Bỏ chọn')}</button>}
+        <button disabled={picked.length === 0} onClick={print}>
+          <Icon name="printer" />{tx('In phiếu ({n})', { n: picked.length })}
+        </button>
+      </div>
     </>}>
       <ErrorMsg error={list.error} />
       <table>
         <thead><tr><th><span className="sr-only">{tx('Chọn')}</span></th><th>{tx('Thời gian')}</th><th>{tx('Loại')}</th><th>{tx('Vật tư')}</th><th>{tx('Vị trí')}</th><th className="text-right!">{tx('Số lượng')}</th><th>{tx('Dòng PO')}</th><th>{tx('Người thao tác')}</th><th>{tx('Ghi chú')}</th></tr></thead>
         <tbody>
           {rows.map((t) => (
-            <tr key={t.id} {...rowClick(() => setPicked(toggleItem(picked, t.id)))}>
+            <tr key={t.id} {...rowClick(() => toggle(t))}>
               <td>
                 <label className="flex items-center gap-2 touch:min-h-11">
-                  <input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: Math.abs(t.id) })} checked={picked.includes(t.id)} onChange={() => setPicked(toggleItem(picked, t.id))} />
+                  <input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: Math.abs(t.id) })} checked={isPicked(t.id)} onChange={() => toggle(t)} />
                   <span className="hidden text-xs text-mute phone:inline">{tx('Chọn để in phiếu')}</span>
                 </label>
               </td>

@@ -11,6 +11,7 @@ const opt = <T extends z.ZodType>(s: T) => s.optional().nullable();
 /** Phần chung của các delegate Prisma (material, location) mà `crud` cần. */
 interface Delegate {
   findMany(args: object): Promise<Row[]>;
+  count(args: object): Promise<number>;
   findUnique(args: object): Promise<Row | null>;
   create(args: object): Promise<Row>;
   update(args: object): Promise<Row>;
@@ -45,7 +46,11 @@ function crud(
     if (search && searchCols.length) where.OR = searchCols.map((c) => ({ [c]: { contains: search, mode: 'insensitive' } }));
     if (deactivatable && req.query.all !== '1') where.is_active = true;
     const page = pageOf(req.query, 1000);
-    sendPage(res, await delegate(model).findMany({ where, orderBy: { [order]: 'asc' }, take: page.take, skip: page.offset }), page.limit);
+    const [rows, total] = await Promise.all([
+      delegate(model).findMany({ where, orderBy: { [order]: 'asc' }, take: page.take, skip: page.offset }),
+      delegate(model).count({ where }),
+    ]);
+    sendPage(res, rows, page.limit, undefined, total);
   }));
 
   catalogRouter.post(`/${path}`, writerOnly, wrap(async (req, res) => {

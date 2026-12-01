@@ -156,42 +156,75 @@ export function useAction() {
   return { error, busy, run, setError };
 }
 
-/** Danh sách dài tải theo trang: lần đầu `step` dòng, mỗi lần "Xem thêm" thêm `step` dòng.
-    Đổi `url` (tìm, lọc) thì bắt đầu lại từ trang đầu; đổi `refresh` thì tải lại với số dòng đang xem. */
-export function usePaged<T>(url: string, step: number, refresh?: unknown) {
-  const [more, setMore] = useState({ url, limit: step });
-  const limit = more.url === url ? more.limit : step;
-  const [page, setPage] = useState<{ items: T[]; hasMore: boolean; loaded: boolean }>({ items: [], hasMore: false, loaded: false });
-  const [busy, setBusy] = useState(false);
+/** Số dòng mỗi trang của các danh sách. */
+export const PAGE_SIZE = 10;
+
+/** Danh sách dài phân trang. `url` chứa ô tìm và bộ lọc: đổi `url` thì về trang đầu; đổi `refresh` thì tải lại trang
+    đang xem. Đưa `pager` cho `<Pagination>`. */
+export function usePaged<T>(url: string, refresh?: unknown) {
+  const [at, setAt] = useState({ url, page: 1 });
+  if (at.url !== url) setAt({ url, page: 1 });
+  const page = at.url === url ? at.page : 1;
+  const [data, setData] = useState<{ items: T[]; total: number; loaded: boolean }>({ items: [], total: 0, loaded: false });
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let alive = true;
-    setBusy(true);
-    getPage<T>(url, limit)
-      .then((r) => { if (alive) { setPage({ ...r, loaded: true }); setError(''); } })
-      .catch((e) => { if (alive) setError(errorText(e)); })
-      .finally(() => { if (alive) setBusy(false); });
+    getPage<T>(`${url}${url.includes('?') ? '&' : '?'}offset=${(page - 1) * PAGE_SIZE}`, PAGE_SIZE)
+      .then(({ items, total }) => {
+        if (!alive) return;
+        setData({ items, total, loaded: true });
+        setError('');
+        // Số dòng giảm (xóa, đổi phân công…) làm trang đang xem không còn: lùi về trang cuối
+        const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        if (page > last) setAt({ url, page: last });
+      })
+      .catch((e) => { if (alive) setError(errorText(e)); });
     return () => { alive = false; };
-  }, [url, limit, refresh, version]);
+  }, [url, page, refresh, version]);
+  const goTo = (n: number) => setAt({ url, page: n });
   return {
-    ...page, busy, error,
-    loadMore: () => setMore({ url, limit: limit + step }),
+    ...data, error, goTo,
+    pager: { page, size: PAGE_SIZE, total: data.total, onChange: goTo },
     reload: () => setVersion((v) => v + 1),
   };
 }
 
-/** Chân bảng của danh sách tải theo trang: số dòng đang hiện và nút "Xem thêm" khi máy chủ còn dữ liệu. */
-export function MoreRows({ count, hasMore, busy, onMore }: { count: number; hasMore: boolean; busy?: boolean; onMore: () => void }) {
+/** Số trang hiện trên thanh phân trang: đầu, cuối và quanh trang đang xem; `null` là chỗ lược bớt.
+    Luôn đủ 7 ô khi có nhiều hơn 7 trang, để nút không nhảy chỗ khi chuyển trang. */
+function pageNumbers(page: number, pages: number): (number | null)[] {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  if (pages <= 7) return range(1, pages);
+  if (page <= 4) return [...range(1, 5), null, pages];
+  if (page >= pages - 3) return [1, null, ...range(pages - 4, pages)];
+  return [1, null, page - 1, page, page + 1, null, pages];
+}
+
+/** Chân bảng phân trang theo số trang. `total`: số dòng khớp bộ lọc (máy chủ đếm); ẩn khi chỉ có một trang. */
+export function Pagination({ page, size, total, onChange }: { page: number; size: number; total: number; onChange: (page: number) => void }) {
   const { tx } = useI18n();
-  if (!hasMore) return null;
+  const ref = useRef<HTMLElement>(null);
+  const pages = Math.ceil(total / size);
+  if (pages <= 1) return null;
+  /** Chuyển trang; đầu bảng đã khuất phía trên (sau thanh đầu trang) thì cuộn về đầu bảng. */
+  const go = (n: number) => {
+    const top = ref.current?.parentElement?.getBoundingClientRect().top ?? 0;
+    if (top < 64) window.scrollBy(0, top - 64);
+    onChange(n);
+  };
+  const button = 'size-10 shrink-0 p-0 tabular-nums touch:size-11 phone:w-9';
+  const plain = button + ' border border-line-strong bg-white text-body hover:bg-soft hover:text-ink';
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3 border-t border-line px-4 py-3 text-[13px] text-mute" data-more-rows>
-      <span>{tx('Đang hiện {n} mục đầu. Tìm hoặc lọc để thu hẹp, hoặc', { n: count })}</span>
-      <button type="button" className={secondaryButtonClass + ' min-h-9'} disabled={busy} onClick={onMore}>
-        <Icon name="down" size={14} />{tx('Xem thêm')}
-      </button>
-    </div>
+    <nav ref={ref} aria-label={tx('Phân trang')} className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-[13px] text-mute phone:justify-center phone:px-1">
+      <span>{tx('{a}–{b} trên {n}', { a: (page - 1) * size + 1, b: Math.min(page * size, total), n: total })}</span>
+      <div className="flex flex-wrap items-center justify-center gap-1 phone:gap-0.5">
+        <button type="button" className={plain} aria-label={tx('Trang trước')} disabled={page <= 1} onClick={() => go(page - 1)}><Icon name="next" className="rotate-180" /></button>
+        {pageNumbers(page, pages).map((n, i) => (n === null
+          ? <span key={`gap${i}`} aria-hidden="true" className="w-6 text-center phone:w-5">…</span>
+          : <button key={n} type="button" className={n === page ? button : plain} aria-label={tx('Trang {n}', { n })} aria-current={n === page ? 'page' : undefined} onClick={() => go(n)}>{n}</button>))}
+        <button type="button" className={plain} aria-label={tx('Trang sau')} disabled={page >= pages} onClick={() => go(page + 1)}><Icon name="next" /></button>
+      </div>
+    </nav>
   );
 }
 

@@ -21,10 +21,11 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 export const api = async <T>(method: string, url: string, body?: unknown): Promise<T> => (await request<T>(method, url, body)).data;
 export const get = <T>(u: string) => api<T>('GET', u);
 
-/** Một trang của danh sách dài: máy chủ đặt header X-Has-More = 1 khi còn dòng sau trang này. */
-export async function getPage<T>(url: string, limit: number): Promise<{ items: T[]; hasMore: boolean }> {
+/** Một trang của danh sách dài: máy chủ đặt header X-Has-More = 1 khi còn dòng sau trang này, và X-Total-Count
+    (số dòng khớp bộ lọc) ở các danh sách phân trang theo số trang. */
+export async function getPage<T>(url: string, limit: number): Promise<{ items: T[]; hasMore: boolean; total: number }> {
   const { data, res } = await request<T[]>('GET', `${url}${url.includes('?') ? '&' : '?'}limit=${limit}`);
-  return { items: data, hasMore: res.headers.get('X-Has-More') === '1' };
+  return { items: data, hasMore: res.headers.get('X-Has-More') === '1', total: Number(res.headers.get('X-Total-Count') ?? data.length) };
 }
 export const post = <T = unknown>(u: string, b?: unknown) => api<T>('POST', u, b ?? {});
 export const patch = <T = unknown>(u: string, b: unknown) => api<T>('PATCH', u, b);

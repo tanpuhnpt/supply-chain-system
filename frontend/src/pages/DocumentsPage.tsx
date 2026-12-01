@@ -3,7 +3,7 @@ import { openPdf, errorText, fmtDay } from '../api';
 import type { Doc, DocType } from '../types';
 import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
-import { Badge, EmptyRow, ErrorMsg, MoreRows, OkMsg, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged, type Tone } from '../ui';
+import { Badge, EmptyRow, ErrorMsg, OkMsg, Pagination, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged, type Tone } from '../ui';
 
 const CreateDoc = lazy(() => import('./documents/CreateDoc'));
 
@@ -25,7 +25,7 @@ export default function DocumentsPage() {
   const [created, setCreated] = useState('');
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  const list = usePaged<Doc>(`/documents?q=${encodeURIComponent(search)}&doc_type=${type}`, 100, version);
+  const list = usePaged<Doc>(`/documents?q=${encodeURIComponent(search)}&doc_type=${type}`, version);
   const docs = list.items;
 
   const pdf = (id: number) => { setError(''); void openPdf(id).catch((e) => setError(errorText(e))); };
@@ -34,7 +34,7 @@ export default function DocumentsPage() {
     <div>
       <ErrorMsg error={error || list.error} />
       <OkMsg>{created && tx('Đã tạo phiếu {no}', { no: created })}</OkMsg>
-      <TableCard footer={<MoreRows count={docs.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+      <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
         <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm số phiếu, đối tác, vật tư…')} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
           {FILTERS.map(([k, label]) => <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>{tx(label)}</button>)}
@@ -70,7 +70,7 @@ export default function DocumentsPage() {
         <Suspense fallback={null}>
           <CreateDoc
             onClose={() => setCreating(false)}
-            onDone={(d) => { setCreating(false); setCreated(d.doc_no); setVersion((v) => v + 1); pdf(d.id); }}
+            onDone={(d) => { setCreating(false); setCreated(d.doc_no); list.goTo(1); setVersion((v) => v + 1); pdf(d.id); }}
           />
         </Suspense>
       )}

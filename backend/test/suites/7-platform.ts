@@ -114,6 +114,14 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
     assert.ok(((await r.json()) as Row[]).length <= 1, url);
     assert.match(r.headers.get('X-Has-More') ?? '', /^[01]$/, url);
   }
+  // Danh sách phân trang theo số trang: tổng số dòng khớp bộ lọc, không phụ thuộc trang đang lấy
+  for (const url of ['/pos', '/stock/transactions', '/stock/transactions?type=inbound', '/catalog/materials', '/stock/balances', '/stock/balances?level=empty', '/documents']) {
+    const sep = url.includes('?') ? '&' : '?';
+    const whole = ((await (await page(`${url}${sep}limit=5000`)).json()) as Row[]).length;
+    for (const query of ['limit=1', 'limit=1&offset=100000']) {
+      assert.equal((await page(`${url}${sep}${query}`)).headers.get('X-Total-Count'), String(whole), url);
+    }
+  }
   // Lọc tồn thấp, hết hàng trên máy chủ: đặt ngưỡng rất cao cho một vật tư để chắc chắn có dòng tồn thấp, xong trả lại
   const mat = (await api('GET', '/catalog/materials', admin)).data[0];
   assert.equal((await api('PUT', `/stock/rules/${mat.id}`, admin, { min_qty: 1e9 })).status, 200);

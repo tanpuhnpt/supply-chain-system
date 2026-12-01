@@ -105,18 +105,23 @@ stockRouter.get('/balances', wrap(async (req, res) => {
     where.push(Prisma.sql`m.min_qty IS NOT NULL AND (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) <= m.min_qty`);
   } else if (req.query.level === 'empty') where.push(Prisma.sql`COALESCE(b.qty, 0) = 0`);
   const page = pageOf(req.query, 1000);
-  const rows = await prisma.$queryRaw<Row[]>`
-    SELECT m.id AS material_id, m.code AS material_code, m.name AS material_name, m.unit,
-       b.location_id, loc.code AS location_code, b.position, COALESCE(b.qty, 0) AS qty,
-       m.min_qty,
-       (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) AS total_qty,
-       (COALESCE(b.qty, 0) = 0) AS is_empty
+  const from = Prisma.sql`
      FROM materials m
      LEFT JOIN inventory_balances b ON b.material_id = m.id
      LEFT JOIN locations loc ON loc.id = b.location_id
-     WHERE ${Prisma.join(where, ' AND ')}
-     ORDER BY m.code, loc.code, b.position NULLS FIRST LIMIT ${page.take} OFFSET ${page.offset}`;
-  sendPage(res, rows, page.limit, (r) => ({ ...r, is_low: r.min_qty !== null && num(r.total_qty) <= num(r.min_qty) }));
+     WHERE ${Prisma.join(where, ' AND ')}`;
+  const [rows, [count]] = await Promise.all([
+    prisma.$queryRaw<Row[]>`
+      SELECT m.id AS material_id, m.code AS material_code, m.name AS material_name, m.unit,
+         b.location_id, loc.code AS location_code, b.position, COALESCE(b.qty, 0) AS qty,
+         m.min_qty,
+         (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) AS total_qty,
+         (COALESCE(b.qty, 0) = 0) AS is_empty
+       ${from}
+       ORDER BY m.code, loc.code, b.position NULLS FIRST LIMIT ${page.take} OFFSET ${page.offset}`,
+    prisma.$queryRaw<Row[]>`SELECT COUNT(*) AS n ${from}`,
+  ]);
+  sendPage(res, rows, page.limit, (r) => ({ ...r, is_low: r.min_qty !== null && num(r.total_qty) <= num(r.min_qty) }), count.n);
 }));
 
 stockRouter.get('/stats', wrap(async (_req, res) => {
@@ -152,10 +157,7 @@ stockRouter.get('/transactions', wrap(async (req, res) => {
   }
   const page = pageOf(req.query, 300);
   // Lần kiểm kê đếm khớp không tạo giao dịch: vẫn liệt kê trong lịch sử, `id` âm (= -stocktakes.id) để không trùng giao dịch
-  sendPage(res, await prisma.$queryRaw<Row[]>`
-    SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id, t.system_qty, t.counted_qty,
-       m.code AS material_code, m.name AS material_name, m.image_url, loc.code AS location_code, t.position, u.full_name AS user_name,
-       l.line_code
+  const from = Prisma.sql`
      FROM (
        SELECT x.id, x.type, x.qty_delta, x.note, x.created_at, x.po_line_id, x.material_id, x.location_id, x.position, x.user_id,
           s.system_qty, s.counted_qty
@@ -167,8 +169,17 @@ stockRouter.get('/transactions', wrap(async (req, res) => {
      ) t
      JOIN materials m ON m.id = t.material_id JOIN locations loc ON loc.id = t.location_id
      JOIN users u ON u.id = t.user_id LEFT JOIN po_lines l ON l.id = t.po_line_id
-     ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}
-     ORDER BY t.created_at DESC, t.id DESC LIMIT ${page.take} OFFSET ${page.offset}`, page.limit);
+     ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}`;
+  const [rows, [count]] = await Promise.all([
+    prisma.$queryRaw<Row[]>`
+      SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id, t.system_qty, t.counted_qty,
+         m.code AS material_code, m.name AS material_name, m.image_url, loc.code AS location_code, t.position, u.full_name AS user_name,
+         l.line_code
+       ${from}
+       ORDER BY t.created_at DESC, t.id DESC LIMIT ${page.take} OFFSET ${page.offset}`,
+    prisma.$queryRaw<Row[]>`SELECT COUNT(*) AS n ${from}`,
+  ]);
+  sendPage(res, rows, page.limit, undefined, count.n);
 }));
 
 // --- Nhập kho ------------------------------------------------------------------------

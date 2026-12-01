@@ -196,15 +196,18 @@ documentsRouter.get('/', wrap(async (req, res) => {
   const { q, doc_type } = parse(z.object({ q: z.string().optional(), doc_type: docTypeEnum.or(z.literal('')).optional() }), req.query);
   const contains = { contains: q ?? '', mode: 'insensitive' as const };
   const page = pageOf(req.query, 300);
-  const docs = await prisma.document.findMany({
-    where: {
-      ...(q ? { OR: [{ doc_no: contains }, { partner_name: contains }, { lines: { some: { OR: [{ material_code: contains }, { product_name: contains }] } } }] } : {}),
-      ...(doc_type ? { doc_type } : {}),
-    },
-    include: { operator: { select: { full_name: true } }, _count: { select: { lines: true } } },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
-  });
-  sendPage(res, docs, page.limit, ({ operator, _count, ...d }) => ({ ...formatDoc(d), operator_name: operator.full_name, line_count: _count.lines }));
+  const where: Prisma.DocumentWhereInput = {
+    ...(q ? { OR: [{ doc_no: contains }, { partner_name: contains }, { lines: { some: { OR: [{ material_code: contains }, { product_name: contains }] } } }] } : {}),
+    ...(doc_type ? { doc_type } : {}),
+  };
+  const [docs, total] = await Promise.all([
+    prisma.document.findMany({
+      where, include: { operator: { select: { full_name: true } }, _count: { select: { lines: true } } },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
+    }),
+    prisma.document.count({ where }),
+  ]);
+  sendPage(res, docs, page.limit, ({ operator, _count, ...d }) => ({ ...formatDoc(d), operator_name: operator.full_name, line_count: _count.lines }), total);
 }));
 
 const docId = (v: unknown) => parse(z.coerce.number().int().positive(), v);

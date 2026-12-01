@@ -63,7 +63,7 @@ Route files in `backend/src/routes/` contain the business logic; there is no ser
 - Concurrency: `lockRow` (row locks) and `advisoryLock` (namespace 1 = stock per material, 2 = document number per date).
 - Responses keep the database's snake_case names. `core.ts` patches `toJSON` so `BigInt` and `Decimal` serialize as numbers; use `num()` for arithmetic and `ymd()` for `date` columns.
 - Queries mix the Prisma client and `$queryRaw`.
-- Long lists (`/pos`, `/catalog/*`, `/stock/balances`, `/stock/transactions`, `/stock/receivable-lines`, `/documents`) page with `pageOf` / `sendPage`: `?limit` and `?offset`, and the header `X-Has-More: 1` when rows remain. The frontend reads them with `getPage` / `usePaged`. Totals shown above a paged list come from the server (`/pos/stats`), not from the loaded rows.
+- Long lists (`/pos`, `/catalog/*`, `/stock/balances`, `/stock/transactions`, `/stock/receivable-lines`, `/documents`) page with `pageOf` / `sendPage`: `?limit` and `?offset`, and the header `X-Has-More: 1` when rows remain. Tables with numbered pages (all of these except `receivable-lines`) also send `X-Total-Count`; the frontend shows them 10 rows a page with `usePaged` and `Pagination` (`ui.tsx`), and other callers read one page with `getPage`. Totals shown above a paged list come from the server (`/pos/stats`), not from the loaded rows.
 - ESM with NodeNext: relative imports end in `.js`.
 
 `bomRouter` is mounted on `/api/pos` before `posRouter`, because `posRouter` applies its role guard to everything that reaches it.
