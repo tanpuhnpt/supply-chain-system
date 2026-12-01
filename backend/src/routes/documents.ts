@@ -57,12 +57,15 @@ const lineSchema = z.object({
   boxes: boxCount.default(1), image_url: imageRef,
 });
 
+const docTypeEnum = z.enum(['inbound', 'outbound', 'stocktake', 'mixed']);
 const docSchema = z.object({
-  doc_type: z.enum(['inbound', 'outbound']),
+  doc_type: docTypeEnum,
   doc_date: isoDate.refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'date_invalid').optional(),
   partner_name: z.string().trim().max(300).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
-  // Sinh phiếu từ giao dịch kho (nguồn chính); boxes mặc định 1, image_url thay ảnh của vật tư
+  standard_images: z.boolean().optional(), // ảnh trên phiếu to gấp đôi
+  // Sinh phiếu từ giao dịch kho (nguồn chính); boxes mặc định 1, image_url thay ảnh của vật tư.
+  // id âm: lần kiểm kê đếm khớp (xem GET /stock/transactions), chỉ dùng cho phiếu kiểm kê và phiếu tổng hợp
   from_transactions: z.array(z.object({ id: z.number().int(), boxes: boxCount.optional(), image_url: imageRef })).max(500).optional(),
   // Vẫn cho tạo phiếu tay
   lines: z.array(lineSchema).max(500).optional(),
@@ -75,19 +78,28 @@ async function prepare(db: Db, body: unknown) {
   if (!picked.length && !b.lines?.length) throw bad('doc_no_lines');
   if (new Set(picked.map((t) => t.id)).size !== picked.length) throw bad('doc_txn_duplicated');
 
-  const rows = await db.stockTransaction.findMany({ where: { id: { in: picked.map((t) => t.id) } }, include: { material: true } });
-  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  // Phiếu kiểm kê và phiếu tổng hợp: liệt kê từng giao dịch, không chia thùng, không có dòng tay
+  const summary = b.doc_type === 'stocktake' || b.doc_type === 'mixed';
+  if (summary && b.lines?.length) throw bad('doc_summary_manual');
+
+  const byId = await loadMovements(db, picked.map((t) => t.id));
   const fromStock = picked.map((t) => {
     const row = byId.get(t.id);
     if (!row) throw bad('doc_txn_missing', { id: t.id });
-    if (row.type !== b.doc_type) throw bad('doc_txn_type_mismatch', { id: t.id, type: row.type, doc_type: b.doc_type });
+    if (b.doc_type !== 'mixed' && row.type !== (b.doc_type === 'stocktake' ? 'adjustment' : b.doc_type)) {
+      throw bad('doc_txn_type_mismatch', { id: t.id, type: row.type, doc_type: b.doc_type });
+    }
     const total = row.qty_delta.abs();
-    const boxes = t.boxes ?? 1;
+    const boxes = summary ? 1 : t.boxes ?? 1;
     const perBox = total.div(boxes);
-    if (!perBox.isInteger()) throw bad('doc_boxes_uneven', { id: t.id, total: total.toNumber(), boxes });
+    if (!summary && !perBox.isInteger()) throw bad('doc_boxes_uneven', { id: t.id, total: total.toNumber(), boxes });
     return {
-      stock_transaction_id: row.id as bigint | null, product_name: row.material.name, material_code: row.material.code as string | null,
+      stock_transaction_id: row.stock_transaction_id, product_name: row.material.name, material_code: row.material.code as string | null,
       qty_per_box: perBox, boxes, image_url: t.image_url ?? row.material.image_url,
+      ...(summary ? {
+        line_type: row.type, occurred_at: row.created_at, location_code: row.location.code, position: row.position,
+        qty_delta: row.qty_delta, system_qty: row.system_qty, counted_qty: row.counted_qty,
+      } : {}),
     };
   });
   const manual = (b.lines ?? []).map((l) => ({
@@ -95,16 +107,40 @@ async function prepare(db: Db, body: unknown) {
     qty_per_box: new Prisma.Decimal(l.qty_per_box), boxes: l.boxes, image_url: l.image_url ?? null,
   }));
 
-  const partner = b.partner_name;
-  if (!partner) throw bad(b.doc_type === 'inbound' ? 'doc_supplier_required' : 'doc_customer_required');
+  // Phiếu kiểm kê và phiếu tổng hợp chỉ ghi người thao tác, không có đối tác
+  const partner = summary ? null : b.partner_name || null;
+  if (!partner && !summary) throw bad(b.doc_type === 'inbound' ? 'doc_supplier_required' : 'doc_customer_required');
 
   return {
     doc_type: b.doc_type,
     doc_date: b.doc_date ?? new Date().toISOString().slice(0, 10),
     partner_name: partner,
     notes: b.notes?.trim() || null,
+    standard_images: b.standard_images ?? false,
     lines: [...fromStock, ...manual].map((l, i) => ({ line_no: i + 1, ...l })),
   };
+}
+
+type Movement = Prisma.StockTransactionGetPayload<{ include: { material: true; location: true } }>;
+/** Một dòng lịch sử kho đưa được vào phiếu. */
+type PickedRow = Pick<Movement, 'type' | 'qty_delta' | 'position' | 'created_at' | 'material' | 'location'> & {
+  stock_transaction_id: bigint | null; system_qty: Prisma.Decimal | null; counted_qty: Prisma.Decimal | null;
+};
+
+/** Giao dịch kho được chọn, theo `id` như ở lịch sử kho: dương là giao dịch, âm là lần kiểm kê đếm khớp. */
+async function loadMovements(db: Db, ids: number[]) {
+  const include = { material: true, location: true } as const;
+  const txns = await db.stockTransaction.findMany({ where: { id: { in: ids.filter((id) => id > 0) } }, include: { ...include, stocktakes: true } });
+  const matched = await db.stocktake.findMany({ where: { id: { in: ids.filter((id) => id < 0).map((id) => -id) }, transaction_id: null }, include });
+  const byId = new Map<number, PickedRow>();
+  for (const t of txns) {
+    const count = t.stocktakes[0];
+    byId.set(Number(t.id), { ...t, stock_transaction_id: t.id, system_qty: count?.system_qty ?? null, counted_qty: count?.counted_qty ?? null });
+  }
+  for (const s of matched) {
+    byId.set(-Number(s.id), { ...s, stock_transaction_id: null, type: 'adjustment', qty_delta: new Prisma.Decimal(0) });
+  }
+  return byId;
 }
 
 /** Chứng từ trả về API: doc_date dạng "YYYY-MM-DD". */
@@ -157,18 +193,21 @@ documentsRouter.post('/preview', wrap(async (req, res) => {
 
 // --- Lịch sử phiếu ----------------------------------------------------------------------
 documentsRouter.get('/', wrap(async (req, res) => {
-  const { q, doc_type } = parse(z.object({ q: z.string().optional(), doc_type: z.enum(['inbound', 'outbound']).or(z.literal('')).optional() }), req.query);
+  const { q, doc_type } = parse(z.object({ q: z.string().optional(), doc_type: docTypeEnum.or(z.literal('')).optional() }), req.query);
   const contains = { contains: q ?? '', mode: 'insensitive' as const };
   const page = pageOf(req.query, 300);
-  const docs = await prisma.document.findMany({
-    where: {
-      ...(q ? { OR: [{ doc_no: contains }, { partner_name: contains }, { lines: { some: { OR: [{ material_code: contains }, { product_name: contains }] } } }] } : {}),
-      ...(doc_type ? { doc_type } : {}),
-    },
-    include: { operator: { select: { full_name: true } }, _count: { select: { lines: true } } },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
-  });
-  sendPage(res, docs, page.limit, ({ operator, _count, ...d }) => ({ ...formatDoc(d), operator_name: operator.full_name, line_count: _count.lines }));
+  const where: Prisma.DocumentWhereInput = {
+    ...(q ? { OR: [{ doc_no: contains }, { partner_name: contains }, { lines: { some: { OR: [{ material_code: contains }, { product_name: contains }] } } }] } : {}),
+    ...(doc_type ? { doc_type } : {}),
+  };
+  const [docs, total] = await Promise.all([
+    prisma.document.findMany({
+      where, include: { operator: { select: { full_name: true } }, _count: { select: { lines: true } } },
+      orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
+    }),
+    prisma.document.count({ where }),
+  ]);
+  sendPage(res, docs, page.limit, ({ operator, _count, ...d }) => ({ ...formatDoc(d), operator_name: operator.full_name, line_count: _count.lines }), total);
 }));
 
 const docId = (v: unknown) => parse(z.coerce.number().int().positive(), v);

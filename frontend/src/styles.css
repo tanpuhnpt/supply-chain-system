@@ -3,7 +3,7 @@
 /* Hệ thống phục vụ hai loại thiết bị: điện thoại, và mọi thiết bị còn lại (máy tính bảng dọc, ngang, laptop).
    `phone:` là điện thoại: hẹp dưới 640px, hoặc màn cảm ứng thấp (điện thoại xoay ngang). Kiểu không có tiền tố dành cho
    thiết bị còn lại. `touch:` là màn cảm ứng hoặc hẹp như điện thoại: chỉ dùng cho kích thước vùng bấm.
-   Hai điều kiện này còn được chép nguyên văn trong file này và pages/bom/bom.css; đổi thì đổi đủ mọi nơi. */
+   Hai điều kiện này còn được chép nguyên văn trong file này, pages/bom/bom.css và PHONE_QUERY (ui.tsx); đổi thì đổi đủ mọi nơi. */
 @custom-variant touch {
   @media (width < 40rem), (pointer: coarse) { @slot; }
 }

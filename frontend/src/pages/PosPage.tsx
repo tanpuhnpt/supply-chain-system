@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { msg, useI18n } from '../i18n';
 import { Icon } from '../icons';
 import {
-  Badge, Check, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, MoreRows, Person, Progress, SearchInput, StatCard, StatGrid,
+  Badge, Check, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Pagination, Person, Progress, SearchInput, StatCard, StatGrid,
   TableCard, useAction, useConfirm, usePaged, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass,
 } from '../ui';
 
@@ -74,9 +74,6 @@ interface PoStats {
   po_count: number; open_count: number; unassigned_count: number; line_count: number; delivered_count: number; overdue_count: number; due_soon_count: number;
 }
 
-/** Số PO mỗi lần tải. */
-const STEP = 100;
-
 export default function PosPage() {
   const { tx } = useI18n();
   const user = useAuth();
@@ -93,7 +90,7 @@ export default function PosPage() {
   const [statsError, setStatsError] = useState('');
 
   const query = `q=${encodeURIComponent(search)}${status ? `&status=${status}` : ''}${unassigned ? '&unassigned=1' : ''}`;
-  const list = usePaged<PoRow>(`/pos?${query}`, STEP, version);
+  const list = usePaged<PoRow>(`/pos?${query}`, version); // mới tạo xếp trước (máy chủ sắp theo ngày tạo)
   useEffect(() => {
     let alive = true;
     get<PoStats>(`/pos/stats?${query}`).then((s) => { if (alive) setStats(s); }).catch((e) => { if (alive) setStatsError(errorText(e)); });
@@ -103,7 +100,10 @@ export default function PosPage() {
     if (isAdmin) void loadBuyers().then(setBuyers);
   }, [isAdmin]);
 
-  const done = () => { setAssigning(null); setCreating(false); setVersion((v) => v + 1); };
+  const done = () => {
+    if (creating) list.goTo(1); // PO vừa tạo nằm ở trang đầu
+    setAssigning(null); setCreating(false); setVersion((v) => v + 1);
+  };
   const pos = list.items;
 
   return (
@@ -120,7 +120,7 @@ export default function PosPage() {
         </StatGrid>
       )}
       <ErrorMsg error={list.error || statsError} />
-      <TableCard footer={<MoreRows count={pos.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+      <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
         <SearchInput className="w-72 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã PO, khách hàng…')} value={search} onChange={(e) => setSearch(e.target.value)} />
         {/* Điện thoại: ô tìm và nút tạo ở hàng trên, bộ lọc xuống hàng dưới */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 phone:order-last phone:w-full">

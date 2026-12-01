@@ -65,6 +65,20 @@ test('vật tư đặt ngưỡng mà chưa từng nhập vẫn hiện trong bả
   assert.equal((await api('GET', '/catalog/materials?q=VT-MIN-1', admin)).data[0].min_qty, 4);
   await api('PUT', `/stock/rules/${material.id}`, admin, { min_qty: null });
   assert.equal((await rows()).length, 0);
+
+  // Danh sách gộp (?all=1) vẫn có vật tư chưa vào kho, không tính là hết hàng
+  const [never] = (await api('GET', '/stock/balances?all=1&q=VT-MIN-1', admin)).data;
+  assert.deepEqual([never.location_id, never.qty, never.is_empty], [null, 0, false]);
+  assert.equal((await api('GET', '/stock/balances?all=1&level=empty&q=VT-MIN-1', admin)).data.length, 0);
+  // Lọc "chưa trong kho"; vật tư trong kho không lẫn vào
+  assert.equal((await api('GET', '/stock/balances?level=unstocked&q=VT-MIN-1', admin)).data.length, 1);
+  assert.equal((await api('GET', '/stock/balances?level=unstocked&q=VT-POS-1', admin)).data.length, 0);
+  // Chưa nhập kho theo PO thì không kiểm kê được
+  assert.equal((await api('GET', '/stock/material?code=VT-MIN-1', admin)).data.received, false);
+  assert.equal((await api('GET', '/catalog/materials?received=1&q=VT-MIN-1', admin)).data.length, 0);
+  const location = (await api('GET', '/catalog/locations', admin)).data[0];
+  const count = await api('POST', '/stock/stocktake', admin, { material_id: material.id, location_id: location.id, position: null, counted_qty: 5 });
+  assert.equal(count.data.code, 'stocktake_not_received');
 });
 
 test('nhắc tên bằng @: chỉ người đang được phân công PO, mỗi người một thông báo', async () => {

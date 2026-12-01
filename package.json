@@ -9,6 +9,7 @@
     "dev": "npm run dev -w backend",
     "seed": "npm run seed -w backend",
     "seed:demo": "npm run seed:demo -w backend",
+    "seed:bulk": "npm run seed:bulk -w backend",
     "migrate": "npm run migrate -w backend",
     "db:push": "npm run db:push -w backend --",
     "test": "npm test -w backend",

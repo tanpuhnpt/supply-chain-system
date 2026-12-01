@@ -1,14 +1,21 @@
 import { lazy, Suspense, useState } from 'react';
 import { openPdf, errorText, fmtDay } from '../api';
-import type { Doc } from '../types';
-import { msg, useI18n } from '../i18n';
+import type { Doc, DocType } from '../types';
+import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
-import { Badge, EmptyRow, ErrorMsg, MoreRows, OkMsg, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged } from '../ui';
+import { Badge, EmptyRow, ErrorMsg, OkMsg, Pagination, Person, SearchInput, TableCard, chipClass, linkButtonClass, rowClick, rowIconClass, rowLinkClass, usePaged, type Tone } from '../ui';
 
 const CreateDoc = lazy(() => import('./documents/CreateDoc'));
 
-const FILTERS = [['', msg('Tất cả')], ['inbound', msg('Phiếu nhập')], ['outbound', msg('Phiếu xuất')]] as const;
+const FILTERS = [
+  ['', msg('Tất cả')], ['inbound', msg('Phiếu nhập')], ['outbound', msg('Phiếu xuất')], ['stocktake', msg('Phiếu kiểm kê')], ['mixed', msg('Phiếu tổng hợp')],
+] as const;
 type Filter = (typeof FILTERS)[number][0];
+
+const TYPE_BADGE: Record<DocType, { label: UiText; tone: Tone }> = {
+  inbound: { label: msg('Nhập'), tone: 'ok' }, outbound: { label: msg('Xuất'), tone: 'info' },
+  stocktake: { label: msg('Kiểm kê'), tone: 'warn' }, mixed: { label: msg('Tổng hợp'), tone: 'accent' },
+};
 
 export default function DocumentsPage() {
   const { tx } = useI18n();
@@ -18,7 +25,7 @@ export default function DocumentsPage() {
   const [created, setCreated] = useState('');
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  const list = usePaged<Doc>(`/documents?q=${encodeURIComponent(search)}&doc_type=${type}`, 100, version);
+  const list = usePaged<Doc>(`/documents?q=${encodeURIComponent(search)}&doc_type=${type}`, version);
   const docs = list.items;
 
   const pdf = (id: number) => { setError(''); void openPdf(id).catch((e) => setError(errorText(e))); };
@@ -27,7 +34,7 @@ export default function DocumentsPage() {
     <div>
       <ErrorMsg error={error || list.error} />
       <OkMsg>{created && tx('Đã tạo phiếu {no}', { no: created })}</OkMsg>
-      <TableCard footer={<MoreRows count={docs.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
+      <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
         <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm số phiếu, đối tác, vật tư…')} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
           {FILTERS.map(([k, label]) => <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>{tx(label)}</button>)}
@@ -40,7 +47,7 @@ export default function DocumentsPage() {
             {docs.map((d) => (
               <tr key={d.id} {...rowClick(() => pdf(d.id))}>
                 <td className="font-semibold whitespace-nowrap">{d.doc_no}</td>
-                <td data-label={tx('Loại')}><Badge tone={d.doc_type === 'inbound' ? 'ok' : 'info'}>{d.doc_type === 'inbound' ? tx('Nhập') : tx('Xuất')}</Badge></td>
+                <td data-label={tx('Loại')}><Badge tone={TYPE_BADGE[d.doc_type].tone}>{tx(TYPE_BADGE[d.doc_type].label)}</Badge></td>
                 <td className="whitespace-nowrap" data-label={tx('Ngày')}>{fmtDay(d.doc_date)}</td>
                 <td data-label={tx('Đối tác')}>{d.partner_name ?? <span className="text-mute">—</span>}</td>
                 <td data-label={tx('Người thao tác')}><Person name={d.operator_name} /></td>
@@ -63,7 +70,7 @@ export default function DocumentsPage() {
         <Suspense fallback={null}>
           <CreateDoc
             onClose={() => setCreating(false)}
-            onDone={(d) => { setCreating(false); setCreated(d.doc_no); setVersion((v) => v + 1); pdf(d.id); }}
+            onDone={(d) => { setCreating(false); setCreated(d.doc_no); list.goTo(1); setVersion((v) => v + 1); pdf(d.id); }}
           />
         </Suspense>
       )}

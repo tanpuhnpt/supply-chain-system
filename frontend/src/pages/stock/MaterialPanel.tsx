@@ -1,54 +1,23 @@
-/* Mở một vật tư (quét QR hoặc tìm theo mã, tên) và khung thông tin của vật tư đang mở. */
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { get, put } from '../../api';
-import type { Material, MaterialDetail } from '../../types';
+/* Nút quét QR để mở vật tư, và khung thông tin của vật tư đang mở. */
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
+import { put } from '../../api';
+import type { MaterialDetail } from '../../types';
 import { useI18n } from '../../i18n';
 import { Icon } from '../../icons';
-import { Badge, ErrorMsg, Num, SearchInput, iconButtonClass, linkButtonClass, panelClass, secondaryButtonClass, useAction, useDismiss } from '../../ui';
+import { Badge, ErrorMsg, Num, iconButtonClass, linkButtonClass, panelClass, secondaryButtonClass, useAction } from '../../ui';
 
 // Thư viện đọc mã QR chỉ tải khi bấm "Quét QR"
 const QrScanner = lazy(() => import('./QrScanner'));
 
-const MAX_RESULTS = 8;
-
-/** `open` nhận id (chọn trong kết quả) hoặc mã (quét QR, gõ rồi Enter). */
-export function MaterialFinder({ open }: { open: (by: { id: number } | { code: string }) => void }) {
+/** `onCode` nhận mã vật tư đọc được từ nhãn. */
+export function ScanButton({ onCode }: { onCode: (code: string) => void }) {
   const { tx } = useI18n();
-  const [text, setText] = useState('');
-  const [results, setResults] = useState<Material[]>([]);
   const [scanning, setScanning] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    if (!text.trim()) { setResults([]); return; }
-    void get<Material[]>(`/catalog/materials?limit=${MAX_RESULTS}&q=${encodeURIComponent(text.trim())}`).then((r) => { if (alive) setResults(r); });
-    return () => { alive = false; };
-  }, [text]);
-  const choose = (by: { id: number } | { code: string }) => { setText(''); setScanning(false); open(by); };
-  const ref = useDismiss(results.length > 0, () => setResults([]));
-
   return (
-    <div ref={ref} className="relative w-110 max-w-full phone:w-full">
-      <div className="flex gap-2">
-        <SearchInput
-          className="flex-1" placeholder={tx('Mở vật tư theo mã hoặc tên…')} value={text} onChange={(e) => setText(e.target.value)}
-          // Máy quét cầm tay gõ mã rồi gửi Enter
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) choose({ code: text.trim() }); }}
-        />
-        <button className="shrink-0" onClick={() => setScanning(true)}><Icon name="scan" />{tx('Quét QR')}</button>
-      </div>
-      {results.length > 0 && (
-        <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-pop">
-          {results.map((m) => (
-            <li key={m.id}>
-              <button className="w-full justify-start gap-2 rounded-xl bg-transparent px-2.5 py-1.5 text-left font-normal text-ink hover:bg-soft" onClick={() => choose({ id: m.id })}>
-                <strong>{m.code}</strong> <span className="min-w-0 truncate text-mute">{m.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {scanning && <Suspense fallback={null}><QrScanner onCode={(code) => choose({ code })} onClose={() => setScanning(false)} /></Suspense>}
-    </div>
+    <>
+      <button className="phone:w-full" onClick={() => setScanning(true)}><Icon name="scan" />{tx('Quét QR')}</button>
+      {scanning && <Suspense fallback={null}><QrScanner onCode={(code) => { setScanning(false); onCode(code); }} onClose={() => setScanning(false)} /></Suspense>}
+    </>
   );
 }
 
@@ -80,7 +49,7 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
   material: MaterialDetail; isAdmin: boolean; onAction: (a: MaterialAction) => void; onLabel: () => void; onSaved: () => void; onClose: () => void;
 }) {
   const { tx } = useI18n();
-  const specs = [material.spec, material.material].filter(Boolean).join(' · ');
+  const info = [[tx('Quy cách'), material.spec], [tx('Chất liệu'), material.material], [tx('Đơn vị'), material.unit]] as const;
   /* Điện thoại: mặc định chỉ hiện tổng tồn và thao tác để khung không đẩy nội dung xuống quá xa. */
   const [details, setDetails] = useState(false);
   useEffect(() => { setDetails(false); }, [material.id]);
@@ -91,7 +60,6 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
         <div className="min-w-0">
           <h2 className="break-all">{material.code}</h2>
           <div>{material.name}</div>
-          {specs && <div className="text-xs text-mute">{specs}</div>}
         </div>
         <button className={iconButtonClass} aria-label={tx('Đóng vật tư')} onClick={onClose}><Icon name="close" size={18} /></button>
       </div>
@@ -101,7 +69,8 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span>{tx('Tổng tồn:')} <strong className="text-2xl tabular-nums">{material.total_qty}</strong> {material.unit}</span>
             <span className="flex gap-1">
-              {material.total_qty === 0 && <Badge>{tx('Hết hàng')}</Badge>}
+              {/* Như bảng vật tư: chưa từng vào kho và không đặt ngưỡng thì không gọi là hết hàng */}
+              {material.total_qty === 0 && <Badge>{material.balances.length === 0 && material.min_qty === null ? tx('Chưa trong kho') : tx('Hết hàng')}</Badge>}
               {material.is_low && <Badge tone="danger"><Icon name="alert" size={12} />{tx('Tồn thấp')}</Badge>}
             </span>
           </div>
@@ -116,14 +85,23 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
             ))}
           </ul>
         )}
+        <dl className={'grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]' + more}>
+          {info.map(([label, value]) => (
+            <Fragment key={label}>
+              <dt className="text-mute">{label}</dt>
+              <dd className="wrap-break-word">{value || <span className="text-mute">—</span>}</dd>
+            </Fragment>
+          ))}
+        </dl>
         <div className={more.trim()}><Threshold material={material} editable={isAdmin} onSaved={onSaved} /></div>
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 phone:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
           <button onClick={() => onAction('inbound')}><Icon name="download" />{tx('Nhập kho')}</button>
           <button onClick={() => onAction('outbound')}><Icon name="truck" />{tx('Xuất kho')}</button>
-          {isAdmin && <button className={secondaryButtonClass} onClick={() => onAction('stocktake')}><Icon name="check" />{tx('Kiểm kê')}</button>}
+          {isAdmin && <button className={secondaryButtonClass} disabled={!material.received} onClick={() => onAction('stocktake')}><Icon name="check" />{tx('Kiểm kê')}</button>}
           <button className={secondaryButtonClass} onClick={() => onAction('history')}><Icon name="clock" />{tx('Lịch sử')}</button>
           <button className={secondaryButtonClass + ' col-span-2 phone:col-span-1'} onClick={onLabel}><Icon name="printer" />{tx('In nhãn QR')}</button>
         </div>
+        {isAdmin && !material.received && <p className="text-xs text-mute">{tx('Chỉ kiểm kê được vật tư đã nhập kho theo PO.')}</p>}
         <button type="button" className={linkButtonClass + ' hidden phone:inline-flex'} aria-expanded={details} onClick={() => setDetails(!details)}>
           <Icon name="down" className={details ? 'rotate-180' : ''} />{details ? tx('Ẩn chi tiết') : tx('Xem tồn từng vị trí và chi tiết')}
         </button>

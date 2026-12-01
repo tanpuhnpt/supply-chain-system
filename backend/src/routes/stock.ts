@@ -79,7 +79,9 @@ stockRouter.get('/material', wrap(async (req, res) => {
   // So mã không phân biệt hoa thường (trùng khít thì ưu tiên)
   const match = q.id !== undefined ? Prisma.sql`m.id = ${q.id}` : Prisma.sql`lower(m.code) = lower(${q.code})`;
   const [material] = await prisma.$queryRaw<Row[]>`
-    SELECT m.id, m.code, m.name, m.spec, m.material, m.unit, m.image_url, m.min_qty
+    SELECT m.id, m.code, m.name, m.spec, m.material, m.unit, m.image_url, m.min_qty,
+       -- Đã nhập kho theo dòng PO ít nhất một lần: điều kiện để kiểm kê
+       EXISTS (SELECT 1 FROM stock_transactions t WHERE t.material_id = m.id AND t.type = 'inbound') AS received
      FROM materials m
      WHERE ${match} ORDER BY (m.code = ${q.code ?? ''}) DESC, m.id LIMIT 1`;
   if (!material) throw q.code ? notFound('material_code_not_found', { code: q.code }) : notFound('material_not_found');
@@ -92,31 +94,41 @@ stockRouter.get('/material', wrap(async (req, res) => {
 }));
 
 // --- Tồn kho -----------------------------------------------------------------------
-// Mỗi dòng là một chỗ để vật tư. Vật tư có đặt ngưỡng mà chưa từng nhập vẫn hiện một dòng 0 (chưa có vị trí).
+// Mỗi dòng là một chỗ để vật tư. Mặc định chỉ gồm vật tư "trong kho": đã có biến động kho (xuất hết thì còn một dòng 0)
+// hoặc đã đặt ngưỡng (chưa từng nhập vẫn hiện một dòng 0, chưa có vị trí). `?all=1` thêm các vật tư còn lại, mỗi vật tư một dòng;
+// `?level=unstocked` chỉ lấy các vật tư còn lại đó. `low` và `empty` chỉ xét vật tư trong kho.
 stockRouter.get('/balances', wrap(async (req, res) => {
-  const where: Prisma.Sql[] = [Prisma.sql`(b.material_id IS NOT NULL OR m.min_qty IS NOT NULL)`];
+  const stocked = Prisma.sql`(b.material_id IS NOT NULL OR m.min_qty IS NOT NULL)`;
+  const where: Prisma.Sql[] = [
+    req.query.level === 'unstocked' ? Prisma.sql`NOT ${stocked}` : req.query.all === '1' ? Prisma.sql`TRUE` : stocked,
+  ];
   if (req.query.q) {
     const s = like(req.query.q);
     where.push(Prisma.sql`(m.code ILIKE ${s} OR m.name ILIKE ${s} OR loc.code ILIKE ${s} OR b.position ILIKE ${s})`);
   }
   if (req.query.material_id) where.push(Prisma.sql`m.id = ${Number(req.query.material_id)}`);
-  // ?level=low: vật tư có tổng tồn chạm ngưỡng; ?level=empty: chỗ đang hết hàng (lọc trên máy chủ để đúng khi chia trang)
+  // low: vật tư có tổng tồn chạm ngưỡng; empty: chỗ đang hết hàng (lọc trên máy chủ để đúng khi chia trang)
   if (req.query.level === 'low') {
     where.push(Prisma.sql`m.min_qty IS NOT NULL AND (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) <= m.min_qty`);
-  } else if (req.query.level === 'empty') where.push(Prisma.sql`COALESCE(b.qty, 0) = 0`);
+  } else if (req.query.level === 'empty') where.push(stocked, Prisma.sql`COALESCE(b.qty, 0) = 0`);
   const page = pageOf(req.query, 1000);
-  const rows = await prisma.$queryRaw<Row[]>`
-    SELECT m.id AS material_id, m.code AS material_code, m.name AS material_name, m.unit,
-       b.location_id, loc.code AS location_code, b.position, COALESCE(b.qty, 0) AS qty,
-       m.min_qty,
-       (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) AS total_qty,
-       (COALESCE(b.qty, 0) = 0) AS is_empty
+  const from = Prisma.sql`
      FROM materials m
      LEFT JOIN inventory_balances b ON b.material_id = m.id
      LEFT JOIN locations loc ON loc.id = b.location_id
-     WHERE ${Prisma.join(where, ' AND ')}
-     ORDER BY m.code, loc.code, b.position NULLS FIRST LIMIT ${page.take} OFFSET ${page.offset}`;
-  sendPage(res, rows, page.limit, (r) => ({ ...r, is_low: r.min_qty !== null && num(r.total_qty) <= num(r.min_qty) }));
+     WHERE ${Prisma.join(where, ' AND ')}`;
+  const [rows, [count]] = await Promise.all([
+    prisma.$queryRaw<Row[]>`
+      SELECT m.id AS material_id, m.code AS material_code, m.name AS material_name, m.unit,
+         b.location_id, loc.code AS location_code, b.position, COALESCE(b.qty, 0) AS qty,
+         m.min_qty,
+         (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) AS total_qty,
+         (COALESCE(b.qty, 0) = 0 AND ${stocked}) AS is_empty
+       ${from}
+       ORDER BY m.code, loc.code, b.position NULLS FIRST LIMIT ${page.take} OFFSET ${page.offset}`,
+    prisma.$queryRaw<Row[]>`SELECT COUNT(*) AS n ${from}`,
+  ]);
+  sendPage(res, rows, page.limit, (r) => ({ ...r, is_low: r.min_qty !== null && num(r.total_qty) <= num(r.min_qty) }), count.n);
 }));
 
 stockRouter.get('/stats', wrap(async (_req, res) => {
@@ -151,15 +163,30 @@ stockRouter.get('/transactions', wrap(async (req, res) => {
     where.push(ids.length ? Prisma.sql`t.id IN (${Prisma.join(ids)})` : Prisma.sql`false`);
   }
   const page = pageOf(req.query, 300);
-  sendPage(res, await prisma.$queryRaw<Row[]>`
-    SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id,
-       m.code AS material_code, m.name AS material_name, m.image_url, loc.code AS location_code, t.position, u.full_name AS user_name,
-       l.line_code
-     FROM stock_transactions t
+  // Lần kiểm kê đếm khớp không tạo giao dịch: vẫn liệt kê trong lịch sử, `id` âm (= -stocktakes.id) để không trùng giao dịch
+  const from = Prisma.sql`
+     FROM (
+       SELECT x.id, x.type, x.qty_delta, x.note, x.created_at, x.po_line_id, x.material_id, x.location_id, x.position, x.user_id,
+          s.system_qty, s.counted_qty
+         FROM stock_transactions x LEFT JOIN stocktakes s ON s.transaction_id = x.id
+       UNION ALL
+       SELECT -s.id, 'adjustment'::txn_type, 0, NULL, s.created_at, NULL, s.material_id, s.location_id, s.position, s.user_id,
+          s.system_qty, s.counted_qty
+         FROM stocktakes s WHERE s.transaction_id IS NULL
+     ) t
      JOIN materials m ON m.id = t.material_id JOIN locations loc ON loc.id = t.location_id
      JOIN users u ON u.id = t.user_id LEFT JOIN po_lines l ON l.id = t.po_line_id
-     ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}
-     ORDER BY t.created_at DESC, t.id DESC LIMIT ${page.take} OFFSET ${page.offset}`, page.limit);
+     ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}`;
+  const [rows, [count]] = await Promise.all([
+    prisma.$queryRaw<Row[]>`
+      SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id, t.system_qty, t.counted_qty,
+         m.code AS material_code, m.name AS material_name, m.image_url, loc.code AS location_code, t.position, u.full_name AS user_name,
+         l.line_code
+       ${from}
+       ORDER BY t.created_at DESC, t.id DESC LIMIT ${page.take} OFFSET ${page.offset}`,
+    prisma.$queryRaw<Row[]>`SELECT COUNT(*) AS n ${from}`,
+  ]);
+  sendPage(res, rows, page.limit, undefined, count.n);
 }));
 
 // --- Nhập kho ------------------------------------------------------------------------
@@ -236,6 +263,9 @@ stockRouter.post('/stocktake', requireRole('admin'), wrap(async (req, res) => {
   const result = await tx(async (db) => {
     await lockMaterial(db, b.material_id);
     const mat = await checkMaterialLocation(db, b.material_id, b.location_id);
+    // Chỉ kiểm kê vật tư đã nhập kho theo dòng PO
+    const received = await db.stockTransaction.findFirst({ where: { material_id: b.material_id, type: 'inbound' }, select: { id: true } });
+    if (!received) throw bad('stocktake_not_received');
     const position = b.position ? await knownPosition(db, b.material_id, b.location_id, b.position) : null;
     const system = await balance(db, b.material_id, b.location_id, position);
     const diff = b.counted_qty - system;

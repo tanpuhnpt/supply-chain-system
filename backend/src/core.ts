@@ -104,9 +104,11 @@ export function pageOf(query: Request['query'], def: number) {
   const offset = Math.max(0, Number(query.offset) || 0);
   return { limit, offset, take: limit + 1 };
 }
-/** Trả một trang: header `X-Has-More: 1` khi còn dòng sau trang này (giao diện hiện nút "Xem thêm"). */
-export function sendPage<T>(res: Response, rows: T[], limit: number, map: (r: T) => unknown = (r) => r) {
+/** Trả một trang: header `X-Has-More: 1` khi còn dòng sau trang này. `total` (số dòng khớp bộ lọc, mọi trang) gửi ở
+    header `X-Total-Count`, cho các danh sách phân trang theo số trang trên giao diện. */
+export function sendPage<T>(res: Response, rows: T[], limit: number, map: (r: T) => unknown = (r) => r, total?: number | bigint) {
   res.set('X-Has-More', rows.length > limit ? '1' : '0');
+  if (total !== undefined) res.set('X-Total-Count', String(total));
   res.json(rows.slice(0, limit).map(map));
 }
 

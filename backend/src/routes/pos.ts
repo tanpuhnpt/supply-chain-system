@@ -66,9 +66,13 @@ posRouter.get('/stats', wrap(async (req, res) => {
 
 posRouter.get('/', wrap(async (req, res) => {
   const page = pageOf(req.query, 500);
-  const pos = await prisma.purchaseOrder.findMany({
-    where: poWhere(req), include: withAssignees, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
-  });
+  const where = poWhere(req);
+  const [pos, total] = await Promise.all([
+    prisma.purchaseOrder.findMany({
+      where, include: withAssignees, orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: page.take, skip: page.offset,
+    }),
+    prisma.purchaseOrder.count({ where }),
+  ]);
   const counts = pos.length
     ? await prisma.$queryRaw<Row[]>`
         SELECT l.po_id, COUNT(*) AS line_count,
@@ -84,7 +88,7 @@ posRouter.get('/', wrap(async (req, res) => {
       ...p, line_count: c?.line_count ?? 0, delivered_count: c?.delivered_count ?? 0, overdue_count: c?.overdue_count ?? 0,
       due_soon_count: c?.due_soon_count ?? 0, assignees: assigneesOf(assignments),
     };
-  });
+  }, total);
 }));
 
 posRouter.post('/', wrap(async (req, res) => {

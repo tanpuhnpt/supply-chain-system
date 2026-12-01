@@ -49,6 +49,8 @@ enum TxnType {
 enum DocType {
   inbound
   outbound
+  stocktake
+  mixed
 
   @@map("doc_type")
 }
@@ -397,6 +399,8 @@ model Document {
   notes        String?
   pdf_url      String?
   created_at   DateTime @default(now()) @db.Timestamptz(6)
+  /// Chế độ hình ảnh tiêu chuẩn: ảnh dòng phiếu trên PDF to gấp đôi.
+  standard_images Boolean @default(false)
 
   operator User           @relation(fields: [operator_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   lines    DocumentLine[]
@@ -414,6 +418,14 @@ model DocumentLine {
   qty_per_box          Decimal @db.Decimal
   boxes                Int     @default(1)
   image_url            String?
+  /// Các trường dưới chỉ có ở phiếu kiểm kê và phiếu tổng hợp (chụp lại số liệu lúc lập phiếu).
+  line_type            TxnType?
+  occurred_at          DateTime? @db.Timestamptz(6)
+  location_code        String?
+  position             String?
+  qty_delta            Decimal?  @db.Decimal
+  system_qty           Decimal?  @db.Decimal
+  counted_qty          Decimal?  @db.Decimal
 
   document    Document          @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   transaction StockTransaction? @relation(fields: [stock_transaction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

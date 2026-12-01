@@ -3,14 +3,14 @@ import { post, patch, api } from './api';
 import { useI18n, type UiText } from './i18n';
 import { Icon } from './icons';
 import {
-  EmptyRow, ErrorMsg, Field, Modal, ModalFooter, MoreRows, SearchInput, TableCard, useAction, useConfirm, usePaged,
-  linkButtonClass, rowClick, secondaryButtonClass, textButtonClass,
+  EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Pagination, SearchInput, TableCard, useAction, useConfirm, usePaged,
+  linkButtonClass, secondaryButtonClass,
 } from './ui';
 
 type CatalogRow = { id: number } & Record<string, string | number | null>;
 
 interface Props {
-  name: 'materials' | 'locations';
+  name: 'locations';
   /** [khóa, tên cột] — tên cột viết bằng tiếng Việt, hiển thị qua tx(). */
   cols: readonly (readonly [string, UiText])[];
   /** Được thêm (và sửa, nếu có `required`). */
@@ -23,12 +23,8 @@ interface Props {
   required?: string;
   /** Có nút "Vô hiệu hóa" trên từng dòng. */
   canDeactivate?: boolean;
-  /** Cột chỉ để xem (không thêm, không sửa ở bảng này). */
-  info?: readonly (readonly [string, UiText])[];
   /** Đổi giá trị thì tải lại danh sách. */
   refresh?: number;
-  /** Bấm vào dòng (ngoài các nút) để mở mục đó. */
-  onOpen?: (id: number) => void;
 }
 
 /** Hộp thoại thêm một mục. Bỏ trống ô bắt buộc thì không gửi: ô đó viền đỏ, con trỏ nhảy tới ô trống đầu tiên. */
@@ -84,15 +80,15 @@ function AddModal({ name, title, cols, required, onClose, onAdded }: Pick<Props,
   );
 }
 
-/** Bảng danh mục: tìm, thêm bằng hộp thoại, sửa và vô hiệu hóa tùy loại; danh sách dài tải theo trang. */
-export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, addDialog, required, canDeactivate, info = [], refresh, onOpen }: Props) {
+/** Bảng danh mục: tìm, thêm bằng hộp thoại, sửa và vô hiệu hóa tùy loại; danh sách dài thì phân trang. */
+export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, addDialog, required, canDeactivate, refresh }: Props) {
   const { tx } = useI18n();
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<{ id: number; values: Record<string, string> } | null>(null);
   const { error, busy, run, setError } = useAction();
   const [confirmDialog, confirm] = useConfirm();
-  const list = usePaged<CatalogRow>(`/catalog/${name}?q=${encodeURIComponent(search)}`, 200, refresh);
+  const list = usePaged<CatalogRow>(`/catalog/${name}?q=${encodeURIComponent(search)}`, refresh);
   const rows = list.items;
 
   const deactivate = async (r: CatalogRow) => {
@@ -121,13 +117,13 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
   return (
     <div>
       <ErrorMsg error={error || list.error} />
-      <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />}
+      <TableCard footer={<Pagination {...list.pager} />}
         toolbar={<>
           <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx(searchPlaceholder)} value={search} onChange={(e) => setSearch(e.target.value)} />
           {canWrite && <button type="button" className="ml-auto" onClick={() => setAdding(true)}><Icon name="plus" />{tx('Thêm')}</button>}
         </>}>
         <table>
-          <thead><tr>{[...cols, ...info].map(([k, l]) => <th key={k}>{tx(l)}</th>)}<th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
+          <thead><tr>{cols.map(([k, l]) => <th key={k}>{tx(l)}</th>)}<th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
           <tbody>
             {rows.map((r) => (required && editing?.id === r.id ? (
               <tr key={r.id}>
@@ -136,7 +132,6 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
                     <input className="w-full min-w-28" aria-label={tx(l)} value={editing.values[k]} onChange={(e) => setEditing({ ...editing, values: { ...editing.values, [k]: e.target.value } })} />
                   </td>
                 ))}
-                {info.map(([k, l]) => <td key={k} data-label={tx(l)}>{r[k]}</td>)}
                 <td>
                   <div className="flex justify-end gap-1">
                     <button disabled={busy || !editing.values[required].trim()} onClick={save}>{tx('Lưu')}</button>
@@ -145,14 +140,9 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
                 </td>
               </tr>
             ) : (
-              <tr key={r.id} {...(onOpen ? rowClick(() => onOpen(r.id)) : {})}>
-                {[...cols, ...info].map(([k, l], i) => (
-                  <td key={k} className={i === 0 ? 'font-semibold' : ''} data-label={cardLabel(l, i)}>
-                    {/* Cột đầu là nút để mở được bằng bàn phím */}
-                    {i === 0 && onOpen
-                      ? <button className={textButtonClass + ' font-semibold touch:min-h-11'} onClick={() => onOpen(r.id)}>{r[k]}</button>
-                      : r[k] ?? <span className="text-mute">—</span>}
-                  </td>
+              <tr key={r.id}>
+                {cols.map(([k, l], i) => (
+                  <td key={k} className={i === 0 ? 'font-semibold' : ''} data-label={cardLabel(l, i)}>{r[k] ?? <span className="text-mute">—</span>}</td>
                 ))}
                 <td>
                   <div className="flex justify-end gap-1">
@@ -162,7 +152,7 @@ export default function CatalogTable({ name, cols, canWrite, searchPlaceholder, 
                 </td>
               </tr>
             )))}
-            {list.loaded && rows.length === 0 && <EmptyRow cols={cols.length + info.length + 1}>{tx('Không có mục nào')}</EmptyRow>}
+            {list.loaded && rows.length === 0 && <EmptyRow cols={cols.length + 1}>{tx('Không có mục nào')}</EmptyRow>}
           </tbody>
         </table>
       </TableCard>

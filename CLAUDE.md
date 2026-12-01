@@ -63,7 +63,7 @@ Route files in `backend/src/routes/` contain the business logic; there is no ser
 - Concurrency: `lockRow` (row locks) and `advisoryLock` (namespace 1 = stock per material, 2 = document number per date).
 - Responses keep the database's snake_case names. `core.ts` patches `toJSON` so `BigInt` and `Decimal` serialize as numbers; use `num()` for arithmetic and `ymd()` for `date` columns.
 - Queries mix the Prisma client and `$queryRaw`.
-- Long lists (`/pos`, `/catalog/*`, `/stock/balances`, `/stock/transactions`, `/stock/receivable-lines`, `/documents`) page with `pageOf` / `sendPage`: `?limit` and `?offset`, and the header `X-Has-More: 1` when rows remain. The frontend reads them with `getPage` / `usePaged`. Totals shown above a paged list come from the server (`/pos/stats`), not from the loaded rows.
+- Long lists (`/pos`, `/catalog/*`, `/stock/balances`, `/stock/transactions`, `/stock/receivable-lines`, `/documents`) page with `pageOf` / `sendPage`: `?limit` and `?offset`, and the header `X-Has-More: 1` when rows remain. Tables with numbered pages (all of these except `receivable-lines`) also send `X-Total-Count`; the frontend shows them 10 rows a page with `usePaged` and `Pagination` (`ui.tsx`), and other callers read one page with `getPage`. Totals shown above a paged list come from the server (`/pos/stats`), not from the loaded rows.
 - ESM with NodeNext: relative imports end in `.js`.
 
 `bomRouter` is mounted on `/api/pos` before `posRouter`, because `posRouter` applies its role guard to everything that reaches it.
@@ -83,6 +83,7 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 - `stock_transactions` is an append-only ledger (a trigger blocks UPDATE and DELETE). Balances come from the `inventory_balances` view; corrections are `adjustment` rows created by a stocktake.
 - Stock is counted per place: `(material, location, position)`. `position` is free text inside a location; `null` means unrecorded. Inbound requires it. Outbound and stocktake must send the key explicitly, even when `null`. Typed names are normalized and matched case-insensitively to an existing spelling.
 - The low-stock threshold `materials.min_qty` applies to a material's total across all places.
+- Stocktake only accepts materials that have at least one `inbound` transaction (`stocktake_not_received`). Only BOM line generation creates PO lines, so the Stock page has no way to add materials by hand: its first tab lists every material with its balances (`/stock/balances?all=1`).
 - Inbound always references a PO line. `recomputeLineStatus` (`lineStatus.ts`) sets `half_delivery` and `delivered`; users cannot set them.
 - The payment steps of a PO line (`contract_done`, `prepayment_done`, `final_payment_done`) are independent flags: any step can be ticked or unticked, in any order.
 - Deadlines: `po_lines.expected_date` = `contract_date + lead_time_days`. A line not yet `delivered` is overdue after that date and "due soon" when at most `purchase_orders.due_warning_days` days remain (set per PO, admins only, default 7). Both are the SQL fragments `OVERDUE` / `DUE_SOON` in `routes/pos.ts`. There is no global threshold setting.
