@@ -8,7 +8,8 @@ npm ci                                # Cài đặt dependencies theo package-lo
 cp backend/.env.example backend/.env  # Cấu hình DATABASE_URL, SESSION_SECRET và các biến môi trường khác trong backend/.env
 npm run migrate                       # Áp dụng các migration để tạo cấu trúc database
 npm run seed                          # Seed dữ liệu khởi tạo (tài khoản admin, cấu hình mặc định)
-npm run seed:demo                     # Seed dữ liệu mẫu (không bắt buộc)
+npm run seed:demo                     # Seed dữ liệu mẫu nhỏ (không bắt buộc; test cũng dùng bộ này)
+npm run seed:bulk                     # Hoặc: nhiều dữ liệu giả như hệ thống đang chạy (chỉ khi chưa có PO và giao dịch kho)
 npm run dev                           # http://localhost:3000 (môi trường dev)
 
 docker compose -p supply-chain stop   # Dừng Postgres nếu không còn sử dụng

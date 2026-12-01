@@ -10,6 +10,13 @@ const DEMO_CATEGORIES = {
   c6: { vi: 'Bao bì ngoài', zh: '外包装' }
 }
 
+/** Ba kho dùng cho dữ liệu mẫu. */
+export const LOCATIONS = [
+  { code: 'Supplier', note: 'Hàng đang gửi tại nhà cung cấp, chờ chuyển về' },
+  { code: 'Warehouse', note: 'Kho chính tại xưởng: nguyên liệu, phụ kiện, bao bì' },
+  { code: 'Office', note: 'Tủ mẫu và vật tư văn phòng' }
+]
+
 /** Tạo dữ liệu nền (admin, cấu hình) và — nếu `demo` — dữ liệu mẫu. Schema do `prisma migrate deploy` tạo. */
 export async function seed({ demo = false } = {}) {
   const hash = (p: string) => bcrypt.hash(p, 10)
@@ -51,8 +58,8 @@ export async function seed({ demo = false } = {}) {
   const m2 = await mat('TH395-2-BOX', 'Thùng carton', 'cái')
   const m3 = await mat('TH395-3-SCREW', 'Ốc vít M3', 'cái')
 
-  for (const code of ['9-A1', '9-A2']) {
-    await prisma.location.upsert({ where: { code }, update: {}, create: { code } })
+  for (const l of LOCATIONS) {
+    await prisma.location.upsert({ where: { code: l.code }, update: { note: l.note }, create: l })
   }
 
   const po = async (num: string, customer: string, assignee: number | null) => {
