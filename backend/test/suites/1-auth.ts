@@ -10,6 +10,16 @@ test('đăng nhập sai bị từ chối, đúng thì có phiên', async () => {
   assert.equal((await api('GET', '/pos', 'triho.sid=gia-mao')).status, 401); // cookie không có thật
 });
 
+test('tên đăng nhập được bỏ khoảng trắng ở hai đầu, mật khẩu thì không', async () => {
+  const signIn = async (username: string, password: string) => (await api('POST', '/auth/login', null, { username, password })).status;
+  assert.equal(await signIn('  admin ', 'admin123'), 200);
+  assert.equal(await signIn('admin', ' admin123 '), 401);
+  // Tạo tài khoản cũng bỏ khoảng trắng, nên không lập được tên chỉ khác ở khoảng trắng
+  const admin = await loginAs.admin();
+  const r = await api('POST', '/users', admin, { full_name: 'Trùng tên', username: ' kho1 ', password: 'kho12345', role: 'warehouse' });
+  assert.equal(r.data.code, 'username_taken');
+});
+
 test('cookie phiên là httpOnly, /auth/me trả đúng user, đăng xuất hủy phiên', async () => {
   const r = await api('POST', '/auth/login', null, { username: 'admin', password: 'admin123' });
   assert.equal(r.data.token, undefined); // không còn JWT trong body

@@ -4,7 +4,7 @@ import type { FormEvent } from 'react';
 import type { User } from '../types';
 import { LanguageSwitcher, msg, useI18n, type UiText } from '../i18n';
 import { Icon, type IconName } from '../icons';
-import { ErrorMsg, Field, panelClass, useAction } from '../ui';
+import { ErrorMsg, Field, iconButtonClass, panelClass, useAction } from '../ui';
 
 const MODULES: { icon: IconName; name: UiText; detail: UiText; color: string }[] = [
   { icon: 'purchase', name: msg('Mua hàng'), detail: msg('PO, BOM, tiến độ giao và thanh toán'), color: 'bg-teal-100 text-teal-800' },
@@ -16,7 +16,10 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const { tx } = useI18n();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const { error, busy, run } = useAction();
+
+  const toggleLabel = showPassword ? tx('Ẩn mật khẩu') : tx('Hiện mật khẩu');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -58,11 +61,24 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
           <Field label={tx('Tài khoản')}>
             <input name="username" autoComplete="username" className="min-h-12" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
           </Field>
-          <Field label={tx('Mật khẩu')}>
-            <input name="password" type="password" autoComplete="current-password" className="min-h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
+          {/* Nút xem mật khẩu nằm ngoài <label> của ô nhập, đặt đè lên đầu phải của ô */}
+          <div className="relative">
+            <Field label={tx('Mật khẩu')}>
+              {/* Lúc đang hiện, điện thoại không được tự viết hoa hay sửa chính tả. Ẩn nút xem sẵn có của Edge. */}
+              <input
+                name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password"
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} className="min-h-12 pr-13 [&::-ms-reveal]:hidden"
+                value={password} onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            <span className="absolute right-1 bottom-0 flex h-12 items-center">
+              <button type="button" className={iconButtonClass} aria-label={toggleLabel} title={toggleLabel} onClick={() => setShowPassword((v) => !v)}>
+                <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
+              </button>
+            </span>
+          </div>
           <ErrorMsg error={error} />
-          <button type="submit" className="mt-3 min-h-12 w-full" disabled={busy || !username || !password}>{tx('Đăng nhập')}</button>
+          <button type="submit" className="mt-3 min-h-12 w-full" disabled={busy || !username.trim() || !password}>{tx('Đăng nhập')}</button>
         </form>
       </main>
     </div>
