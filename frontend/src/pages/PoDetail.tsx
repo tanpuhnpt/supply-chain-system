@@ -200,7 +200,7 @@ const Meta = ({ icon, label, children, className = '' }: { icon: IconName; label
 const Info = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex min-w-0 items-center gap-1.5">
     <dt className="shrink-0">{label}:</dt>
-    <dd className="min-w-0 font-medium break-words text-ink">{children}</dd>
+    <dd className="min-w-0 font-medium wrap-break-word text-ink">{children}</dd>
   </div>
 );
 
@@ -334,7 +334,7 @@ function Comments({ line, focusId, onClose, onChanged }: {
       <Avatar name={c.full_name} />
       <div className="min-w-0 flex-1">
         <div className="text-xs"><strong>{c.full_name}</strong> <span className="text-mute">{fmtDate(c.created_at)}</span></div>
-        <div className="break-words whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
+        <div className="wrap-break-word whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
         <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setReplyTo({ id: rootId, name: c.full_name })}>{tx('Trả lời')}</button>
       </div>
     </div>

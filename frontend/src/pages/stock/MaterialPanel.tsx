@@ -110,7 +110,7 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
           <ul className={'divide-y divide-line rounded-xl border border-line text-[13px]' + more}>
             {material.balances.map((b) => (
               <li key={`${b.location_id}-${b.position}`} className="flex justify-between gap-3 px-3 py-2">
-                <span className="min-w-0 break-words">{b.location_code}{b.position && ` · ${b.position}`}</span>
+                <span className="min-w-0 wrap-break-word">{b.location_code}{b.position && ` · ${b.position}`}</span>
                 <strong className="tabular-nums">{b.qty}</strong>
               </li>
             ))}

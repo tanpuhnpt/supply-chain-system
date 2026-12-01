@@ -65,7 +65,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
           + (wide ? 'w-190 phone:max-w-190' : 'w-110 phone:max-w-140')}
       >
         <div className="-mx-5 mb-3 flex items-center justify-between gap-3 border-b border-line py-3 pr-3 pl-5">
-          <h2 className="min-w-0 break-words">{title}</h2>
+          <h2 className="min-w-0 wrap-break-word">{title}</h2>
           <button type="button" className={iconButtonClass} aria-label={tx('Đóng')} onClick={onClose}><Icon name="close" size={18} /></button>
         </div>
         {children}
@@ -294,7 +294,7 @@ export function Combo<T extends string | number>({ value, options, onChange, onQ
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => { e.preventDefault(); choose(o); }}
             >
-              <span className="break-words">{o.label}</span>
+              <span className="wrap-break-word">{o.label}</span>
               {o.hint && <span className="text-xs font-normal text-mute">{o.hint}</span>}
             </li>
           ))}
@@ -351,7 +351,7 @@ export const PageHeader = ({ title, subtitle, back, badge, actions }: {
       <div className="flex min-w-0 items-center gap-2">
         {back && <BackLink to={back.to} label={back.label} className="self-start" />}
         <div className={title ? 'min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1'}>
-          {(title || badge) && <div className="flex flex-wrap items-center gap-2">{title && <h1 className="break-words">{title}</h1>}{badge}</div>}
+          {(title || badge) && <div className="flex flex-wrap items-center gap-2">{title && <h1 className="wrap-break-word">{title}</h1>}{badge}</div>}
           {subtitle && <div className="mt-0.5 text-[13px] text-mute">{subtitle}</div>}
         </div>
       </div>
@@ -446,7 +446,7 @@ export const StatCard = ({ label, value, alert, icon, tone = 'teal', children, o
       <Part className="block w-full min-w-0 flex-1 text-left">
         <Part className={'block text-xs font-medium phone:text-[11px] phone:leading-tight ' + (alert ? 'text-danger' : 'text-mute')}>{label}</Part>
         {/* Điện thoại ba thẻ một hàng: số co theo bề ngang màn hình, số quá dài thì xuống dòng thay vì tràn thẻ */}
-        <Part className={'block text-xl leading-tight font-bold break-words tabular-nums phone:text-[clamp(.875rem,4.2vw,1.25rem)] phone:wrap-anywhere ' + (alert ? 'text-danger' : '')}>{value}</Part>
+        <Part className={'block text-xl leading-tight font-bold wrap-break-word tabular-nums phone:text-[clamp(.875rem,4.2vw,1.25rem)] phone:wrap-anywhere ' + (alert ? 'text-danger' : '')}>{value}</Part>
         {children && <Part className="mt-0.5 block phone:leading-tight phone:*:text-[11px]">{children}</Part>}
       </Part>
     </>

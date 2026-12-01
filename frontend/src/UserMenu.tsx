@@ -68,7 +68,7 @@ export default function UserMenu({ user, onLogout }: { user: User; onLogout: () 
       {open && (
         <div className="absolute top-12 right-0 z-40 w-64 rounded-2xl border border-line bg-white p-1.5 text-ink shadow-pop">
           <div className="mb-1 border-b border-line px-2.5 pt-1.5 pb-2.5">
-            <div className="font-semibold break-words">{user.full_name}</div>
+            <div className="font-semibold wrap-break-word">{user.full_name}</div>
             <div className="text-xs text-mute">{tx(ROLE_LABEL[user.role])}</div>
           </div>
           {/* Điện thoại: chọn ngôn ngữ ở đây vì thanh đầu trang không đủ chỗ */}
