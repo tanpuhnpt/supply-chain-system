@@ -116,13 +116,15 @@
   }
 }
 
-/* Trang bàn làm việc (BOM): vừa khít chiều cao cửa sổ, chỉ các khung bên trong tự cuộn. Điện thoại cuộn bình thường. */
+/* Trang bàn làm việc (BOM): vừa khít chiều cao cửa sổ, chỉ các khung bên trong tự cuộn. */
 .app-fill { display: flex; flex-direction: column; height: 100dvh; }
 .app-fill > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .app-fill > main > * { flex: 1; min-height: 0; }
-@media (width < 40rem), (pointer: coarse) and (height < 32rem) {
-  .app-fill { display: block; height: auto; }
-  .app-fill > main { display: block; }
+/* Điện thoại xoay ngang quá thấp: ẩn thanh đầu trang và menu đáy để khu BOM dùng cả màn hình
+   (về trang PO bằng nút quay về trên thanh công cụ); chừa tai thỏ ở hai bên. */
+@media (pointer: coarse) and (height < 32rem) and (orientation: landscape) {
+  .app-fill > header { display: none; }
+  .app-fill > main { padding: .5rem max(.75rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); }
 }
 
 /* In nhãn QR: khối .print-label gắn thẳng vào body, nằm ngoài màn hình (không dùng display: none vì chữ cần

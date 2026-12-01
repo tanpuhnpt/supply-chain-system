@@ -55,6 +55,14 @@
 
 .bomapp { display: flex; height: 100%; width: 100% }
 
+/* Cảm ứng: trong khu BOM trình duyệt chỉ được cuộn, không chụm hay bấm đúp để phóng to trang. */
+.bomapp, .bomapp button { touch-action: pan-x pan-y }
+
+/* Hai đầu hàng trên cùng và lời nhắc xoay máy: chỉ dành cho điện thoại (xem cuối file). */
+.bomapp :is(#barStart, #barEnd, #rotateHint) { display: none }
+
+.bomapp .backSlot { display: contents }
+
 
 .bomapp #toast {
   position: fixed; left: 50%; bottom: 22px; z-index: 99;
@@ -142,7 +150,11 @@
 
 
 /* ---------- khung vẽ + thước ---------- */
-.bomapp #stageWrap { flex: 1; position: relative; overflow: hidden; background: var(--stage); user-select: none }
+.bomapp #stageWrap {
+  flex: 1; position: relative; overflow: hidden; background: var(--stage);
+  /* Khu vẽ tự xử lý mọi thao tác chạm (Stage.tsx): kéo không cuộn trang, giữ lâu không bôi đen hay mở menu */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
 
 .bomapp #corner {
   position: absolute; left: 0; top: 0; z-index: 6;
@@ -576,13 +588,66 @@
   .bomapp .sep { display: none }
 }
 
-/* Điện thoại: khu vẽ ở trên, cột mã hoá xếp dưới, cuộn cả trang. */
+/* Điện thoại (dùng xoay ngang): mỗi lúc chỉ hiện khu vẽ hoặc cột mã hoá (data-view). Một hàng trên cùng gồm nút quay về,
+   mã PO, thanh công cụ (khi xem bản vẽ) và hai nút chọn phần đang xem; #stageCol display: contents để thanh công cụ
+   nằm chung lưới với hai đầu hàng. Hai cột hai bên rộng bằng nhau nên thanh công cụ nằm giữa màn hình; mã PO dài quá
+   phần của nó thì được ưu tiên hiện đủ, thanh công cụ lệch sang phải. */
 @media (width < 40rem), (pointer: coarse) and (height < 32rem) {
-  .bomapp { flex: none; flex-direction: column; min-height: 100%; overflow: auto }
-  .bomapp #stageCol { height: 62vh; flex: none }
-  .bomapp #rail { width: 100%; border-left: 0; border-top: 1px solid var(--line) }
-  .bomapp #railResizer { display: none }
-  .bomapp #groups { max-height: 52vh }
+  .bomapp { display: grid; grid-template: auto minmax(0, 1fr) / minmax(max-content, 1fr) auto minmax(min-content, 1fr); min-height: 0 }
+  .bomapp .bom-fatal { grid-column: 1 / -1 }
+
+  .bomapp :is(#barStart, #barEnd) { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border-bottom: 1px solid var(--line) }
+  .bomapp #barStart { grid-area: 1 / 1; gap: 2px; padding: 4px 4px 4px 4px; white-space: nowrap }
+  .bomapp #barStart .lb { margin-right: 3px; font-size: 11px; font-weight: 600; color: var(--ink-soft) }
+  .bomapp #barStart .po { font-weight: 600; font-variant-numeric: tabular-nums }
+  .bomapp #barEnd { grid-area: 1 / 3; justify-content: flex-end; padding-left: 4px }
+  .bomapp[data-view="items"] #barEnd { grid-column: 2 / -1 }
+  .bomapp #barEnd .settings { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; color: var(--ink-soft) }
+  .bomapp #barEnd .settings svg { width: 20px; height: 20px }
+  .bomapp #barEnd .seg { flex: none; display: flex; padding: 2px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line) }
+  .bomapp #barEnd .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 40px; padding: 0 10px; border-radius: 999px; color: var(--ink-soft) }
+  .bomapp #barEnd .seg button[aria-pressed="true"] { background: var(--accent); color: #fff }
+  .bomapp #barEnd .seg svg { width: 18px; height: 18px }
+  .bomapp #barEnd .count { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums }
+
+  .bomapp[data-view="drawing"] #stageCol { display: contents }
+  .bomapp[data-view="items"] #stageCol { display: none }
+  .bomapp #toolbar { grid-area: 1 / 2; min-width: 0; justify-content: center; gap: 2px; padding: 4px 0 }
+  .bomapp #stageWrap { grid-area: 2 / 1 / 3 / -1 }
+  .bomapp #toolbar .backSlot,
+  .bomapp #toolbar .saveState,
+  .bomapp .tbtn.primary > span { display: none }
+  /* Thu phóng bằng hai ngón nên bỏ nút −, + và số %; nút "Vừa màn hình" vẫn còn */
+  .bomapp .tbtn.zoomStep,
+  .bomapp #zoomLabel { display: none }
+  .bomapp .cellSize input { width: 52px; padding: 0 4px }
+  /* Chữ trạng thái lưu tự xuống dòng trong chỗ còn lại, không đẩy thanh công cụ thành hai hàng */
+  .bomapp #barEnd .saveState { min-width: 64px; margin: 0; padding: 0; text-align: right; font-size: 11px; line-height: 1.25 }
+
+  .bomapp #rail { grid-area: 2 / 1 / 3 / -1; min-height: 0; width: auto; border-left: 0 }
+  .bomapp[data-view="drawing"] #rail { display: none }
+  .bomapp #railResizer,
+  .bomapp #poRow { display: none }
+  .bomapp #railFoot #generateBtn { flex-basis: 0 }
   /* Thông báo ngắn nằm trên thanh menu ở đáy */
   .bomapp #toast { bottom: calc(80px + env(safe-area-inset-bottom)) }
+}
+
+/* Điện thoại cỡ nhỏ: thu hẹp nút cho thanh công cụ vừa một hàng. */
+@media (width < 48rem) and (pointer: coarse) and (height < 32rem) {
+  .bomapp .tbtn { min-width: 40px; padding: 0 }
+  .bomapp #barEnd .seg button { min-width: 40px; padding: 0 8px }
+}
+
+/* Màn dọc cỡ điện thoại (kể cả cửa sổ hẹp trên máy tính): BOM chỉ dùng khi ngang. */
+@media (width < 40rem) and (orientation: portrait) {
+  .bomapp > :is(#barStart, #barEnd, #stageCol, #rail) { display: none !important }
+  .bomapp #rotateHint {
+    grid-area: 1 / 1 / -1 / -1; position: relative; padding: 24px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    text-align: center; color: var(--ink-soft);
+  }
+  .bomapp #rotateHint .back { position: absolute; left: 12px; top: 12px }
+  .bomapp #rotateHint > svg { width: 56px; height: 56px; color: var(--accent) }
+  .bomapp #rotateHint strong { font-size: 18px; color: var(--ink) }
 }

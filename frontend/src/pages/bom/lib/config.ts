@@ -70,5 +70,6 @@ export const MAX_CELL = 5000;
 export const MIN_ZOOM = 0.03;
 export const MAX_ZOOM = 8;
 export const DRAG_THRESHOLD = 4;
+export const TOUCH_DRAG_THRESHOLD = 10; // ngón tay khi chạm thường xê dịch nhiều hơn chuột
 
 export const MAP_MAX_SIZE = 2400; // kích thước tối đa (px) của ảnh chụp bản vẽ

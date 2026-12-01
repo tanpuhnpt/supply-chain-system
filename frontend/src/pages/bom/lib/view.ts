@@ -33,6 +33,28 @@ export function zoomAt(s: BomState, size: Size, z: number, cx?: number, cy?: num
   return true;
 }
 
+/** Trạng thái lúc hai ngón tay bắt đầu chụm/xoè: điểm giữa (toạ độ khung nhìn), khoảng cách, zoom và pan khi đó. */
+export interface PinchStart { cx: number; cy: number; dist: number; zoom: number; pan: { x: number; y: number } }
+
+/* Chụm/xoè hai ngón: tỉ lệ theo khoảng cách hai ngón; điểm bản vẽ nằm giữa hai ngón đi theo điểm giữa (cx, cy). */
+export function pinchTo(s: BomState, start: PinchStart, cx: number, cy: number, dist: number) {
+  const next = clamp(start.zoom * (dist / start.dist), MIN_ZOOM, MAX_ZOOM);
+  s.pan.x = cx - (start.cx - start.pan.x) * (next / start.zoom);
+  s.pan.y = cy - (start.cy - start.pan.y) * (next / start.zoom);
+  s.zoom = next;
+}
+
+/* Điểm (toạ độ thế giới) đang nằm ngoài khung nhìn thì đưa nó vào giữa. Trả về true nếu có thay đổi. */
+export function revealPoint(s: BomState, size: Size, x: number, y: number): boolean {
+  const margin = 24;
+  const sx = s.pan.x + x * s.zoom;
+  const sy = s.pan.y + y * s.zoom;
+  if (sx >= margin && sx <= size.w - margin && sy >= margin && sy <= size.h - margin) return false;
+  s.pan.x = size.w / 2 - x * s.zoom;
+  s.pan.y = size.h / 2 - y * s.zoom;
+  return true;
+}
+
 /* Vừa màn hình: đưa tất cả bản vẽ vào giữa khung nhìn. */
 export function fitView(s: BomState, size: Size) {
   if (!s.images.length) {
