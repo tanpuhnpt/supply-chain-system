@@ -8,12 +8,6 @@ export interface Category {
   open: boolean;
 }
 
-/** Cột thông tin vật tư. `id` cố định để dữ liệu không mất khi đổi tên cột. */
-export interface Column {
-  id: string;
-  names: LocalizedName;
-}
-
 /** Bản vẽ đặt trên lưới. ox/oy: vị trí (px của lưới); w/h: kích thước hiện tại; nw/nh: kích thước gốc. */
 export interface BomImage {
   id: string;
@@ -27,7 +21,7 @@ export interface BomImage {
   oy: number;
 }
 
-/** Marker. x, y: tỉ lệ 0..1 trên bản vẽ `imgId`; data: giá trị theo id cột. */
+/** Marker. x, y: tỉ lệ 0..1 trên bản vẽ `imgId`; data: tên (name), quy cách (spec), chất liệu (mat) dùng khi sinh dòng vật tư. */
 export interface BomItem {
   id: string;
   no: number;
@@ -52,7 +46,6 @@ export interface BomState {
   /** Bộ đếm tạo id marker. */
   seq: number;
   cats: Category[];
-  columns: Column[];
   items: BomItem[];
 }
 

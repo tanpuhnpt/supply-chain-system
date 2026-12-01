@@ -1,29 +1,26 @@
-/* Truy vấn và thao tác dữ liệu: nhóm, cột, marker, toạ độ lưới, mã vật tư.
+/* Truy vấn và thao tác dữ liệu: nhóm, marker, toạ độ lưới, mã vật tư.
    Các hàm nhận `s` (trạng thái BOM) và thay đổi trực tiếp — việc vẽ lại do nơi gọi đảm nhận (bom.commit). */
-import { COLUMNS, CATEGORIES, PALETTE, DEFAULT_CELL, FIXED_COLS } from './config';
-import { messageIn, pickName, type Lang } from '../../../i18n';
+import { CATEGORIES, PALETTE, DEFAULT_CELL } from './config';
+import { pickName, type Lang } from '../../../i18n';
 import { colName, pad2, clamp, uid } from './utils';
-import type { BomImage, BomItem, BomState, Category, Column, LayerMove } from './types';
+import type { BomImage, BomItem, BomState, Category, LayerMove } from './types';
 
 /* ---------- khởi tạo ---------- */
 const defaultCategories = (): Category[] => CATEGORIES.map((c, i) => ({
   id: c.id, names: { vi: c.vi, zh: c.zh }, color: PALETTE[i % PALETTE.length], open: true,
 }));
 
-export const defaultColumns = (): Column[] => COLUMNS.map((c) => ({ id: c.id, names: { vi: c.vi, zh: c.zh } }));
-
 /** Trạng thái ban đầu; `saved` là dữ liệu đã lưu trên máy chủ (nếu có). Số PO luôn lấy từ máy chủ. */
 export function createState(saved: Partial<BomState> | null, poNumber: string): BomState {
   const s: BomState = {
     po: poNumber, zoom: 1, pan: { x: 40, y: 40 }, grid: true, cell: DEFAULT_CELL,
-    images: [], current: 0, seq: 0, cats: defaultCategories(), columns: defaultColumns(), items: [],
+    images: [], current: 0, seq: 0, cats: defaultCategories(), items: [],
   };
   if (saved && Array.isArray(saved.cats) && Array.isArray(saved.items)) {
     Object.assign(s, saved);
     s.pan = saved.pan || { x: 40, y: 40 };
     if (!(s.cell > 0)) s.cell = DEFAULT_CELL;
     if (!s.cats.length) s.cats = defaultCategories();
-    if (!Array.isArray(s.columns) || !s.columns.length || !s.columns[0].names) s.columns = defaultColumns();
     s.images = (Array.isArray(s.images) ? s.images : []).filter((im) => im && im.src && im.id);
     s.images.forEach((im) => { im.ox = im.ox || 0; im.oy = im.oy || 0; });
     s.items.forEach((it) => { if (!it.data) it.data = {}; });
@@ -40,7 +37,6 @@ const catIndex = (s: BomState, id: string) => s.cats.findIndex((c) => c.id === i
 export const itemById = (s: BomState, id: string) => s.items.find((it) => it.id === id) ?? null;
 export const itemsOf = (s: BomState, catId: string) => s.items.filter((it) => it.catId === catId);
 export const catLabel = (lang: Lang, cat: Category) => pickName(lang, cat.names);
-export const isFixedColumn = (index: number) => index < FIXED_COLS;
 
 /* ---------- toạ độ ----------
    Lưới không giới hạn, gốc (0,0) là ô A01. Bản vẽ đặt tại (ox, oy) trên lưới. */
@@ -143,22 +139,13 @@ export function moveItemToCategory(s: BomState, it: BomItem | null, catId: strin
   compactNumbers(s);
 }
 
-/* ---------- thao tác nhóm / cột ---------- */
+/* ---------- thao tác nhóm ---------- */
 export function addCategory(s: BomState) {
   s.cats.push({
     id: uid('c'),
     names: { vi: '', zh: '' }, // người dùng tự đặt; điền sẵn dễ để sót tên của một ngôn ngữ
     color: PALETTE[s.cats.length % PALETTE.length], open: true,
   });
-}
-
-export function addColumn(s: BomState): Column {
-  const col: Column = {
-    id: uid('u'),
-    names: { vi: messageIn('vi', 'bom.newColumn'), zh: messageIn('zh', 'bom.newColumn') },
-  };
-  s.columns.push(col);
-  return col;
 }
 
 export function removeCategory(s: BomState, index: number) {

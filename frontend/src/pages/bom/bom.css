@@ -432,27 +432,24 @@
 
 
 /* ---------- chân ---------- */
-/* Hàng trên: Sao chép, Xem dòng vật tư; hàng dưới: Sinh / Cập nhật dòng vật tư (nút chính, cả chiều ngang). */
+/* Hàng trên: Sao chép; hàng dưới: Sinh / Cập nhật dòng vật tư (nút chính, cả chiều ngang). */
 .bomapp #railFoot { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border-top: 1px solid var(--line) }
 
-.bomapp #railFoot button,
-.bomapp #railFoot a {
+.bomapp #railFoot button {
   flex: 1; height: 36px;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
   font-size: 12.5px; font-weight: 600;
 }
 
-.bomapp #railFoot a { color: var(--ink); text-decoration: none }
-
-.bomapp #railFoot :is(button, a):hover { background: var(--accent-soft); color: var(--color-brand-strong) }
+.bomapp #railFoot button:hover { background: var(--accent-soft); color: var(--color-brand-strong) }
 
 .bomapp #railFoot #generateBtn { flex-basis: 100%; background: var(--accent); border-color: var(--accent); color: #fff }
 
 .bomapp #railFoot #generateBtn:hover { background: var(--accent); color: #fff; filter: brightness(1.08) }
 
 @media (width < 40rem), (pointer: coarse) {
-  .bomapp #railFoot :is(button, a) { height: 44px }
+  .bomapp #railFoot button { height: 44px }
 }
 
 .bomapp #railFoot #generateBtn:disabled { opacity: .35; cursor: default }
@@ -518,19 +515,7 @@
 .bomapp .dlg-foot button.primary { background: var(--accent); border-color: var(--accent); color: #fff }
 
 
-/* ---------- tab ---------- */
-.bomapp .tabs { display: flex; gap: 4px; padding: 10px 16px 0 }
-
-.bomapp .tabs button {
-  flex: 1; height: 32px;
-  border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0;
-  background: transparent; color: var(--ink-soft); font-size: 12.5px; font-weight: 600;
-}
-
-.bomapp .tabs button[aria-selected="true"] { color: var(--color-brand-strong); border-bottom-color: var(--accent); background: var(--accent-soft) }
-
-
-/* ---------- danh sách nhóm / cột ---------- */
+/* ---------- danh sách nhóm ---------- */
 .bomapp .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
 
 .bomapp .row .n { width: 22px; flex: none; text-align: right; font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums }
@@ -542,9 +527,7 @@
 
 .bomapp .row input[type="text"] { min-width: 0 }
 
-.bomapp .row input[type="text"]:placeholder-shown:not([readonly]) { border-color: var(--danger); border-style: dashed }
-
-.bomapp .row input[readonly] { opacity: .6 }
+.bomapp .row input[type="text"]:placeholder-shown { border-color: var(--danger); border-style: dashed }
 
 .bomapp .row.lang-head { margin-bottom: 4px }
 
@@ -560,16 +543,12 @@
 
 .bomapp .row .del-spacer { width: 23px; flex: none }
 
-.bomapp .addrow,
-.bomapp .resetrow { width: 100%; height: 32px; margin-top: 6px; border-radius: 6px; font-size: 12px; color: var(--ink-soft) }
+.bomapp .addrow { width: 100%; height: 32px; margin-top: 6px; border-radius: 6px; font-size: 12px; color: var(--ink-soft) }
 
 .bomapp .addrow { border: 1px dashed var(--line); background: transparent }
 
 .bomapp .addrow:hover { border-color: var(--accent); color: var(--accent) }
 
-.bomapp .resetrow { border: 0; background: var(--paper) }
-
-.bomapp .resetrow:hover { color: var(--danger) }
 
 
 /* ---------- nhúng trong trang hệ thống ---------- */

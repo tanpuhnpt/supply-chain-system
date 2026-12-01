@@ -1,54 +1,29 @@
-/* Xuất dữ liệu: sao chép dạng bảng, ảnh chụp bản vẽ.
+/* Xuất dữ liệu: sao chép danh sách mã vật tư, ảnh chụp bản vẽ.
    Các hàm nhận `bom` (bộ điều khiển: state, t, toast). */
 import { bothNames } from '../../../i18n';
 import type { Bom } from '../useBomController';
-import type { BomItem, BomState, Category, Column } from './types';
-import { isNum, downloadFile } from './utils';
+import type { BomState } from './types';
+import { downloadFile } from './utils';
 import { itemCode, itemsOf } from './model';
 import { renderMap, canvasToBlob } from './mapRender';
 
-/* Dữ liệu sao chép luôn song ngữ Việt – Trung ("A / B"), không phụ thuộc ngôn ngữ giao diện. */
-const SEP_INLINE = ' / ';
-
-/* ---------- giá trị từng ô ---------- */
-function cellValue(s: BomState, col: Column, it: BomItem, cat: Category | null): string {
-  const d = it.data || {};
-  switch (col.id) {
-    case 'po': return s.po;
-    case 'cat': return bothNames(cat && cat.names, SEP_INLINE);
-    case 'code': return itemCode(s, it);
-    case 'amount':
-      if ((d.amount === '' || d.amount == null) && isNum(d.price) && isNum(d.purchaseQty)) {
-        return String(Number(d.price) * Number(d.purchaseQty));
-      }
-      return d.amount == null ? '' : d.amount;
-    default:
-      return d[col.id] == null ? '' : d[col.id];
-  }
-}
-
-/* Dòng tiêu đề rồi đến vật tư; các nhóm có vật tư được ngăn bởi 1 dòng trống. */
-function rows(s: BomState): string[][] {
-  const cols = s.columns;
-  const out: string[][] = [cols.map((col) => bothNames(col.names, SEP_INLINE))];
-  s.cats.forEach((cat) => {
-    const items = itemsOf(s, cat.id);
-    if (!items.length) return;
-    if (out.length > 1) out.push(cols.map(() => ''));
-    items.forEach((it) => out.push(cols.map((col) => cellValue(s, col, it, cat))));
-  });
-  return out;
-}
-
-/* ---------- sao chép (TSV) ---------- */
-function tsv(s: BomState): string {
-  return rows(s)
-    .map((cells) => cells.map((c) => String(c == null ? '' : c).replace(/[\t\r\n]/g, ' ')).join('\t'))
-    .join('\n');
+/* ---------- sao chép ---------- */
+/* Mỗi nhóm có vật tư: dòng tiêu đề "--- STT Tên Việt / Tên Trung ---" (không theo ngôn ngữ giao diện), dưới là mã
+   từng vật tư theo thứ tự trong danh sách; các nhóm cách nhau 1 dòng trống. */
+function codeList(s: BomState, unnamed: string): string {
+  return s.cats
+    .flatMap((cat, index) => {
+      const items = itemsOf(s, cat.id);
+      if (!items.length) return [];
+      const title = `--- ${index + 1} ${bothNames(cat.names, ' / ') || unnamed} ---`;
+      return [[title, ...items.map((it) => itemCode(s, it))].join('\n')];
+    })
+    .join('\n\n');
 }
 
 export async function copyToClipboard(bom: Bom) {
-  const text = tsv(bom.state);
+  if (!bom.state.items.length) { bom.toast(bom.t('bom.toastNoMarkers')); return; }
+  const text = codeList(bom.state, bom.t('bom.unnamedCategory'));
   try {
     await navigator.clipboard.writeText(text);
     bom.toast(bom.t('bom.toastCopied', { n: bom.state.items.length }));
