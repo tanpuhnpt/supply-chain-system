@@ -46,8 +46,13 @@ test('thẻ chỉ số PO: quá hạn, sắp đến hạn theo ngưỡng ngày r
   assert.ok(s.due_soon_count >= 1);
   const row = (await api('GET', '/pos', b1)).data.find((p: Row) => p.id === po.id);
   assert.equal(row.due_soon_count, s.due_soon_count);
+  // Chỉ Admin đổi ngưỡng; người mua hàng được giao vẫn sửa được trường khác của PO
+  assert.equal((await api('PATCH', `/pos/${po.id}`, b1, { due_warning_days: 3 })).status, 403);
+  assert.equal((await api('GET', `/pos/${po.id}/summary`, b1)).data.due_warning_days, 7);
+  assert.equal((await api('PATCH', `/pos/${po.id}`, b1, { note: po.note })).status, 200);
   // Ngưỡng 3 ngày: còn 5 ngày thì chưa cảnh báo; ngưỡng chỉ của PO này
-  const set = (body: Row) => api('PATCH', `/pos/${po.id}`, b1, body);
+  const admin = await loginAs.admin();
+  const set = (body: Row) => api('PATCH', `/pos/${po.id}`, admin, body);
   assert.equal((await set({ due_warning_days: 3 })).status, 200);
   line = await lineOf('X06');
   assert.equal(line.is_due_soon, false);

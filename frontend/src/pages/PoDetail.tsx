@@ -9,8 +9,8 @@ import { MentionInput, MentionText, type Mentionable } from '../mentions';
 import { useServerEvents } from '../serverEvents';
 import type { SheetChanges, SheetField, SheetValue } from './LineSheet';
 import {
-  Avatar, Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Num, PageHeader, Person, Progress, SearchInput,
-  StatCard, statRowClass, formGridClass, TableCard, useAction, useConfirm, useDismiss, chipClass, commentClass, linkButtonClass, rowClick, rowIconClass, segmentClass, segmentGroupClass, statusClass, textButtonClass, STATUS_FILL,
+  Avatar, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Num, PageHeader, Person, Progress, SearchInput,
+  StatCard, statRowClass, formGridClass, TableCard, useAction, useConfirm, useDismiss, chipClass, commentClass, iconButtonClass, linkButtonClass, rowClick, rowIconClass, segmentClass, segmentGroupClass, statusClass, textButtonClass, STATUS_FILL,
 } from '../ui';
 
 // Gantt chỉ tải khi người dùng chuyển sang cách xem này
@@ -200,40 +200,60 @@ const Meta = ({ icon, label, children, className = '' }: { icon: IconName; label
 const Info = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex min-w-0 items-center gap-1.5">
     <dt className="shrink-0">{label}:</dt>
-    <dd className="min-w-0 font-medium break-words text-ink">{children}</dd>
+    <dd className="min-w-0 font-medium wrap-break-word text-ink">{children}</dd>
   </div>
 );
 
-/** Thông tin chung của PO, nằm ngay dưới tiêu đề. Giao việc chỉ làm ở trang danh sách PO. */
-function Overview({ po, onEditWarning }: { po: Po; onEditWarning: () => void }) {
+/** Thông tin chung của PO, nằm ngay dưới tiêu đề; điện thoại chỉ hiện mã PO, phần còn lại thu vào nút (i).
+    Giao việc chỉ làm ở trang danh sách PO. */
+function Overview({ po }: { po: Po }) {
+  const { tx } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="hidden min-w-0 items-center gap-1 phone:flex">
+        <h1 className="min-w-0 wrap-break-word text-ink">{po.po_number}</h1>
+        <button type="button" className={iconButtonClass} aria-label={tx('Thông tin PO')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Icon name="info" size={20} />
+        </button>
+      </div>
+      <OverviewList po={po} className="flex flex-wrap items-center gap-x-5 gap-y-1 phone:hidden" />
+      {open && (
+        <Modal title={tx('Thông tin PO')} onClose={() => setOpen(false)}>
+          <OverviewList po={po} className="flex flex-col gap-2.5 text-sm text-mute" />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function OverviewList({ po, className }: { po: Po; className: string }) {
   const { tx } = useI18n();
   return (
-    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 phone:grid phone:grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
+    <dl className={className}>
       <Info label={tx('Mã PO')}>{po.po_number}</Info>
       <Info label={tx('Khách hàng')}>{po.customer || '—'}</Info>
+      <Info label={tx('Trạng thái')}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Info>
       <Info label={tx('Người phụ trách')}>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {po.assignees.length
             ? po.assignees.map((a) => <Person key={a.id} name={a.full_name} />)
-            : <Badge tone="warn">{tx('Chưa giao')}</Badge>}
+            : tx('Chưa giao')}
         </span>
       </Info>
       <Info label={tx('Ngày tạo')}>{fmtDay(po.created_at)}</Info>
-      <Info label={tx('Cảnh báo trước hạn')}>
-        <span className="inline-flex items-center gap-1">
-          {tx('{n} ngày', { n: po.due_warning_days })}
-          <button type="button" className={rowIconClass + ' size-7'} aria-label={tx('Đổi ngưỡng cảnh báo')} title={tx('Đổi ngưỡng cảnh báo')} onClick={onEditWarning}>
-            <Icon name="edit" size={14} />
-          </button>
-        </span>
-      </Info>
+      <Info label={tx('Cảnh báo trước hạn')}>{tx('{n} ngày', { n: po.due_warning_days })}</Info>
       {po.note && <Info label={tx('Ghi chú')}>{po.note}</Info>}
     </dl>
   );
 }
 
-function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilter; onFilter: (f: LineFilter) => void }) {
+/** Admin bấm thẻ "Sắp đến hạn" để đổi ngưỡng cảnh báo; vai trò khác thì thẻ chỉ hiện số. */
+function Cards({ s, filter, onFilter, onEditWarning }: {
+  s: PoSummary | null; filter: LineFilter; onFilter: (f: LineFilter) => void; onEditWarning: () => void;
+}) {
   const { tx } = useI18n();
+  const isAdmin = useAuth().role === 'admin';
   if (!s) return null;
   return (
     <div className={statRowClass}>
@@ -246,8 +266,8 @@ function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilte
       >
         <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
       </StatCard>
-      <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" pressed={filter.dueSoon} onClick={() => onFilter({ ...filter, dueSoon: !filter.dueSoon })}>
-        <span className={'block text-xs ' + (s.overdue_count ? 'font-medium text-danger' : 'text-mute')}>{tx('{n} dòng quá hạn', { n: s.overdue_count })}</span>
+      <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" onClick={isAdmin ? onEditWarning : undefined}>
+        <span className="block text-xs text-mute">{tx('vật tư')}</span>
       </StatCard>
       <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
     </div>
@@ -334,7 +354,7 @@ function Comments({ line, focusId, onClose, onChanged }: {
       <Avatar name={c.full_name} />
       <div className="min-w-0 flex-1">
         <div className="text-xs"><strong>{c.full_name}</strong> <span className="text-mute">{fmtDate(c.created_at)}</span></div>
-        <div className="break-words whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
+        <div className="wrap-break-word whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
         <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setReplyTo({ id: rootId, name: c.full_name })}>{tx('Trả lời')}</button>
       </div>
     </div>
@@ -565,26 +585,25 @@ export default function PoDetail() {
     <div>
       <PageHeader
         back={back}
-        subtitle={<Overview po={po} onEditWarning={() => setEditingWarning(true)} />}
-        badge={<Badge tone={po.status === 'open' ? 'info' : 'neutral'}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>}
+        subtitle={<Overview po={po} />}
         actions={
           <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline touch:min-h-11" to={`/pos/${po.id}/bom`}>
             <Icon name="layers" />{tx('Mở BOM')}
           </Link>
         }
       />
-      <Cards s={summary} filter={filter} onFilter={setFilter} />
+      <Cards s={summary} filter={filter} onFilter={setFilter} onEditWarning={() => setEditingWarning(true)} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusMenu value={filter.statuses} counts={summary?.by_status ?? null} onChange={(statuses) => setFilter({ ...filter, statuses })} />
-          <button className={chipClass(filter.overdue) + ' gap-1'} aria-pressed={filter.overdue} onClick={() => setFilter({ ...filter, overdue: !filter.overdue })}>
-            <Icon name="alert" size={14} />{tx('Quá hạn')}{summary && <span className="tabular-nums opacity-70">{summary.overdue_count}</span>}
+          <button className={chipClass(filter.overdue) + ' gap-1 phone:min-w-11'} aria-pressed={filter.overdue} onClick={() => setFilter({ ...filter, overdue: !filter.overdue })}>
+            <Icon name="alert" size={14} /><span className="phone:sr-only">{tx('Quá hạn')}</span>{summary && <span className="tabular-nums opacity-70">{summary.overdue_count}</span>}
           </button>
-          <button className={chipClass(filter.dueSoon) + ' gap-1'} aria-pressed={filter.dueSoon} onClick={() => setFilter({ ...filter, dueSoon: !filter.dueSoon })}>
-            <Icon name="clock" size={14} />{tx('Sắp đến hạn')}{summary && <span className="tabular-nums opacity-70">{summary.due_soon_count}</span>}
+          <button className={chipClass(filter.dueSoon) + ' gap-1 phone:min-w-11'} aria-pressed={filter.dueSoon} onClick={() => setFilter({ ...filter, dueSoon: !filter.dueSoon })}>
+            <Icon name="clock" size={14} /><span className="phone:sr-only">{tx('Sắp đến hạn')}</span>{summary && <span className="tabular-nums opacity-70">{summary.due_soon_count}</span>}
           </button>
-          <button className={chipClass(filter.keyFocus) + ' gap-1'} aria-pressed={filter.keyFocus} onClick={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}>
-            <Icon name="star" size={14} filled={filter.keyFocus} />Key Focus
+          <button className={chipClass(filter.keyFocus) + ' gap-1 phone:min-w-11'} aria-pressed={filter.keyFocus} onClick={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}>
+            <Icon name="star" size={14} filled={filter.keyFocus} /><span className="phone:sr-only">Key Focus</span>
           </button>
           {filtered && (
             <button className={linkButtonClass + ' text-[13px] touch:min-h-11'} onClick={() => setFilter(NO_FILTER)}>

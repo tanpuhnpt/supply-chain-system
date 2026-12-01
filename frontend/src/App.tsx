@@ -103,7 +103,7 @@ function Bell({ role }: { role: Role }) {
                 <span aria-hidden="true" className={'mt-1.5 size-2 shrink-0 rounded-full ' + (n.is_read ? 'bg-line-strong' : 'bg-orange-500')} />
                 <span className="min-w-0">
                   {/* Máy chủ soạn sẵn câu tiếng Việt; notificationParts đổi sang ngôn ngữ đang dùng */}
-                  <span className="block break-words">
+                  <span className="block wrap-break-word">
                     {notificationParts(n, tx).map((p, i) => (p.keep ? <span key={i} className="whitespace-nowrap">{p.text}</span> : p.text))}
                   </span>
                   <span className="block text-xs text-mute">{fmtDate(n.created_at)}</span>

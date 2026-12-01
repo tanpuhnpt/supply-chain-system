@@ -189,7 +189,7 @@ export default function CreateDoc({ from, onClose, onDone }: { from?: DocSource;
           </tbody>
         </table>
       </div>
-      <button className={linkButtonClass + ' mt-2'} onClick={addManual}><Icon name="plus" />{tx('Thêm dòng tay')}</button>
+      <button className={linkButtonClass + ' mt-2'} onClick={addManual}><Icon name="plus" />{tx('Thêm')}</button>
 
       <ErrorMsg error={error} />
       <ModalFooter>

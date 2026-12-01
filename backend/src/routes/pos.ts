@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   prisma, Prisma, tx, wrap, parse, z, authenticate, requireRole, assertPoAccess, assertLineAccess, notify, lockRow, flattenUser,
-  bad, notFound, HttpError, poStakeholders, prismaCode, publish, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
+  bad, forbidden, notFound, HttpError, poStakeholders, prismaCode, publish, ymd, num, isoDate, pageOf, sendPage, type Db, type AuthUser, type Row,
 } from '../core.js';
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
@@ -133,6 +133,8 @@ posRouter.patch('/:id', wrap(async (req, res) => {
       .max(365, 'warning_days_max').optional(),
   }), req.body);
   if (!Object.keys(b).length) throw bad('nothing_to_update');
+  // Ngưỡng cảnh báo sắp đến hạn chỉ Admin đổi; các trường khác người mua hàng được giao vẫn sửa được
+  if (b.due_warning_days !== undefined && req.user.role !== 'admin') throw forbidden();
   const row = await tx(async (db) => {
     await lockRow(db, 'purchase_orders', id);
     const cur = await db.purchaseOrder.findUnique({ where: { id } });
