@@ -205,7 +205,7 @@ const Info = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** Thông tin chung của PO, nằm ngay dưới tiêu đề. Giao việc chỉ làm ở trang danh sách PO. */
-function Overview({ po, onEditWarning }: { po: Po; onEditWarning: () => void }) {
+function Overview({ po }: { po: Po }) {
   const { tx } = useI18n();
   return (
     <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 phone:grid phone:grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
@@ -219,21 +219,18 @@ function Overview({ po, onEditWarning }: { po: Po; onEditWarning: () => void }) 
         </span>
       </Info>
       <Info label={tx('Ngày tạo')}>{fmtDay(po.created_at)}</Info>
-      <Info label={tx('Cảnh báo trước hạn')}>
-        <span className="inline-flex items-center gap-1">
-          {tx('{n} ngày', { n: po.due_warning_days })}
-          <button type="button" className={rowIconClass + ' size-7'} aria-label={tx('Đổi ngưỡng cảnh báo')} title={tx('Đổi ngưỡng cảnh báo')} onClick={onEditWarning}>
-            <Icon name="edit" size={14} />
-          </button>
-        </span>
-      </Info>
+      <Info label={tx('Cảnh báo trước hạn')}>{tx('{n} ngày', { n: po.due_warning_days })}</Info>
       {po.note && <Info label={tx('Ghi chú')}>{po.note}</Info>}
     </dl>
   );
 }
 
-function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilter; onFilter: (f: LineFilter) => void }) {
+/** Admin bấm thẻ "Sắp đến hạn" để đổi ngưỡng cảnh báo; vai trò khác thì thẻ chỉ hiện số. */
+function Cards({ s, filter, onFilter, onEditWarning }: {
+  s: PoSummary | null; filter: LineFilter; onFilter: (f: LineFilter) => void; onEditWarning: () => void;
+}) {
   const { tx } = useI18n();
+  const isAdmin = useAuth().role === 'admin';
   if (!s) return null;
   return (
     <div className={statRowClass}>
@@ -246,9 +243,7 @@ function Cards({ s, filter, onFilter }: { s: PoSummary | null; filter: LineFilte
       >
         <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
       </StatCard>
-      <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" pressed={filter.dueSoon} onClick={() => onFilter({ ...filter, dueSoon: !filter.dueSoon })}>
-        <span className={'block text-xs ' + (s.overdue_count ? 'font-medium text-danger' : 'text-mute')}>{tx('{n} dòng quá hạn', { n: s.overdue_count })}</span>
-      </StatCard>
+      <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" onClick={isAdmin ? onEditWarning : undefined} />
       <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
     </div>
   );
@@ -565,7 +560,7 @@ export default function PoDetail() {
     <div>
       <PageHeader
         back={back}
-        subtitle={<Overview po={po} onEditWarning={() => setEditingWarning(true)} />}
+        subtitle={<Overview po={po} />}
         badge={<Badge tone={po.status === 'open' ? 'info' : 'neutral'}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>}
         actions={
           <Link className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-brand px-4 font-medium text-white transition-colors hover:bg-brand-strong hover:no-underline touch:min-h-11" to={`/pos/${po.id}/bom`}>
@@ -573,7 +568,7 @@ export default function PoDetail() {
           </Link>
         }
       />
-      <Cards s={summary} filter={filter} onFilter={setFilter} />
+      <Cards s={summary} filter={filter} onFilter={setFilter} onEditWarning={() => setEditingWarning(true)} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusMenu value={filter.statuses} counts={summary?.by_status ?? null} onChange={(statuses) => setFilter({ ...filter, statuses })} />

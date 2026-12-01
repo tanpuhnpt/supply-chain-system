@@ -432,7 +432,7 @@ const STAT_TONE = {
 };
 
 /** Thẻ số liệu gọn: biểu tượng màu bên trái (điện thoại: phía trên); nhãn, số lớn và phần phụ (`children`) bên phải.
-    `alert` = đỏ (vượt ngưỡng). Có `onClick` thì cả thẻ là nút lọc (`pressed` = đang lọc); khi đó `children` chỉ được là chữ. */
+    `alert` = đỏ (vượt ngưỡng). Có `onClick` thì cả thẻ là nút (nút lọc thì `pressed` = đang lọc); khi đó `children` chỉ được là chữ. */
 export const StatCard = ({ label, value, alert, icon, tone = 'teal', children, onClick, pressed, className = '' }: {
   label: string; value: ReactNode; alert?: boolean; icon: IconName; tone?: keyof typeof STAT_TONE; children?: ReactNode;
   onClick?: () => void; pressed?: boolean; className?: string;

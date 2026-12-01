@@ -376,8 +376,6 @@ export const zhUi = {
   "Bỏ đánh dấu bước {step}": "取消标记步骤 {step}",
   "Đánh dấu bước {step} đã xong": "将步骤 {step} 标记为已完成",
   "Cảnh báo trước hạn": "到期前预警",
-  "Đổi ngưỡng cảnh báo": "修改预警阈值",
-  "{n} dòng quá hạn": "{n} 行逾期",
   "Sau khi đổi, không cấp lại được quyền quản trị viên.": "更改后无法再授予管理员权限。",
   "{n} sắp đến hạn": "{n} 行即将到期",
   "Ngưỡng cảnh báo của PO {po}": "PO {po} 的预警阈值",
