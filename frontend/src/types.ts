@@ -160,6 +160,8 @@ export interface Balance {
 
 /** Một vật tư mở ở trang Kho: tồn theo vị trí và ngưỡng cảnh báo. */
 export interface MaterialDetail extends Material {
+  /** Đã nhập kho theo dòng PO (mới kiểm kê được). */
+  received: boolean;
   image_url: string | null;
   min_qty: number | null;
   total_qty: number;

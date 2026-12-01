@@ -17,7 +17,11 @@ interface Delegate {
   update(args: object): Promise<Row>;
 }
 
-interface CrudOptions { order?: string; writers?: Role[]; searchCols?: string[]; deactivatable?: boolean }
+interface CrudOptions {
+  order?: string; writers?: Role[]; searchCols?: string[]; deactivatable?: boolean;
+  /** Điều kiện lọc riêng của danh mục theo tham số trên địa chỉ. */
+  filter?: (query: Record<string, unknown>) => Row;
+}
 
 type Model = 'material' | 'location';
 
@@ -35,14 +39,14 @@ const duplicate = (e: unknown): never => {
  */
 function crud(
   path: string, model: Model, schema: z.ZodObject,
-  { order = 'id', writers = ['admin', 'purchaser'], searchCols = [], deactivatable = false }: CrudOptions,
+  { order = 'id', writers = ['admin', 'purchaser'], searchCols = [], deactivatable = false, filter }: CrudOptions,
 ) {
   const patchSchema = schema.partial();
   const writerOnly: RequestHandler = (req, _res, next) => (writers.includes(req.user.role) ? next() : next(forbidden()));
 
   catalogRouter.get(`/${path}`, wrap(async (req, res) => {
     const search = req.query.q ? String(req.query.q) : '';
-    const where: Row = {};
+    const where: Row = { ...filter?.(req.query) };
     if (search && searchCols.length) where.OR = searchCols.map((c) => ({ [c]: { contains: search, mode: 'insensitive' } }));
     if (deactivatable && req.query.all !== '1') where.is_active = true;
     const page = pageOf(req.query, 1000);
@@ -83,7 +87,11 @@ function crud(
 crud('materials', 'material', z.object({
   code: z.string().min(1), name: z.string().min(1), spec: opt(z.string()), material: opt(z.string()),
   unit: opt(z.string()), image_url: opt(z.string()),
-}), { order: 'code', searchCols: ['code', 'name'] });
+}), {
+  order: 'code', searchCols: ['code', 'name'],
+  // ?received=1: chỉ vật tư đã nhập kho theo dòng PO (chọn vật tư để kiểm kê)
+  filter: (q) => (q.received === '1' ? { stockTransactions: { some: { type: 'inbound' } } } : {}),
+});
 
 crud('locations', 'location', z.object({
   code: z.string().min(1), note: opt(z.string()), is_active: z.boolean().optional(),

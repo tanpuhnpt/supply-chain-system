@@ -71,6 +71,7 @@ export const ERRORS = {
   qty_per_box_integer: 'Số lượng mỗi thùng phải là số nguyên',
   qty_per_box_positive: 'Số lượng mỗi thùng phải > 0',
   date_invalid: 'Ngày không hợp lệ',
+  stocktake_not_received: 'Chỉ kiểm kê được vật tư đã nhập kho theo PO',
   doc_no_lines: 'Phiếu cần ít nhất một dòng',
   doc_summary_manual: 'Phiếu kiểm kê và phiếu tổng hợp chỉ lấy dòng từ giao dịch kho',
   doc_txn_duplicated: 'Một giao dịch chỉ được đưa vào phiếu một lần',

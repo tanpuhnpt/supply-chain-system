@@ -71,6 +71,7 @@ const API_ERRORS: Record<string, UiText> = {
   qty_per_box_integer: msg('Số lượng mỗi thùng phải là số nguyên.'),
   qty_per_box_positive: msg('Số lượng mỗi thùng phải lớn hơn 0.'),
   date_invalid: msg('Ngày không hợp lệ.'),
+  stocktake_not_received: msg('Chỉ kiểm kê được vật tư đã nhập kho theo PO.'),
   doc_no_lines: msg('Phiếu cần ít nhất một dòng.'),
   doc_summary_manual: msg('Phiếu kiểm kê và phiếu tổng hợp chỉ lấy dòng từ giao dịch kho.'),
   doc_txn_duplicated: msg('Một giao dịch chỉ được đưa vào phiếu một lần.'),

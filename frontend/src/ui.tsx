@@ -159,6 +159,20 @@ export function useAction() {
 /** Số dòng mỗi trang của các danh sách. */
 export const PAGE_SIZE = 10;
 
+/** Điều kiện `phone:` trong styles.css (chép nguyên văn), cho chỗ phải đổi bố cục bằng JS chứ không chỉ bằng CSS. */
+const PHONE_QUERY = '(width < 40rem), (pointer: coarse) and (height < 32rem)';
+/** Đang ở bố cục điện thoại; tự cập nhật khi xoay máy hoặc đổi cỡ cửa sổ. */
+export function usePhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
+
 /** Danh sách dài phân trang. `url` chứa ô tìm và bộ lọc: đổi `url` thì về trang đầu; đổi `refresh` thì tải lại trang
     đang xem. Đưa `pager` cho `<Pagination>`. */
 export function usePaged<T>(url: string, refresh?: unknown) {

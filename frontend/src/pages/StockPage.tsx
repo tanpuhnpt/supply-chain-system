@@ -1,17 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { get, getPage, post, fmtDate, openPdf, errorText, STATUS_LABEL } from '../api';
 import type { Balance, Doc, LineStatus, Location, Material, MaterialDetail, MaterialLine, ReceivableLine, StockStats, StockTransaction } from '../types';
 import { useAuth } from '../auth';
-import CatalogTable from '../CatalogTable';
 import { msg, useI18n, type UiText } from '../i18n';
 import { Icon } from '../icons';
 import {
   Badge, Combo, EmptyRow, ErrorMsg, Field, Num, OkMsg, Pagination, SearchInput, Select, StatCard, StatGrid, TableCard, Tabs,
-  chipClass, formGridClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged,
+  chipClass, formGridClass, locationOptions, materialOptions, panelClass, rowClick, secondaryButtonClass, textButtonClass, useAction, usePaged, usePhone,
   type ComboOption, type Tone,
 } from '../ui';
-import { MaterialFinder, MaterialPanel } from './stock/MaterialPanel';
+import { MaterialPanel, ScanButton } from './stock/MaterialPanel';
 
 // Chỉ tải khi mở: in nhãn (thư viện QR) và lập phiếu
 const CreateDoc = lazy(() => import('./documents/CreateDoc'));
@@ -36,16 +35,30 @@ const formActionsClass = 'mt-3 flex flex-wrap gap-2 phone:*:flex-[1_1_12rem]';
 const RANK_COLORS = ['bg-amber-200 text-amber-950', 'bg-teal-100 text-teal-800', 'bg-sky-100 text-sky-800'];
 
 /** Bảng xếp hạng vật tư xuất nhiều. Luôn đủ 5 hàng để khung không đổi chiều cao khi dữ liệu ít hay nhiều. */
-function TopUsed({ items, onOpen }: { items: StockStats['top5']; onOpen: (code: string) => void }) {
+/** `collapse`: thu gọn được (điện thoại), chỉ còn tiêu đề; bấm tiêu đề để mở hoặc gọn lại. */
+function TopUsed({ items, onOpen, collapse }: {
+  items: StockStats['top5']; onOpen: (code: string) => void; collapse?: { open: boolean; onToggle: () => void };
+}) {
   const { tx } = useI18n();
   const most = Math.max(0, ...items.map((t) => t.used));
+  const shown = !collapse || collapse.open;
   return (
     <section className={panelClass + ' overflow-hidden'} data-top5>
-      <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-        <h2>{tx('Top 5 xuất nhiều')}</h2>
-        <span className="text-xs text-mute">{tx('Số lượng đã xuất')}</span>
-      </div>
-      {items.length === 0 ? <p className="px-4 py-10 text-center text-mute">{tx('Chưa có giao dịch xuất kho')}</p> : (
+      {collapse ? (
+        <button
+          type="button" aria-expanded={collapse.open} onClick={collapse.onToggle}
+          className={'flex w-full justify-between gap-2 rounded-none bg-transparent px-4 py-3 text-left font-normal text-ink hover:bg-soft ' + (collapse.open ? 'border-b border-line' : '')}
+        >
+          <h2>{tx('Top 5 xuất nhiều')}</h2>
+          <Icon name="down" className={'text-mute transition-transform ' + (collapse.open ? 'rotate-180' : '')} />
+        </button>
+      ) : (
+        <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+          <h2>{tx('Top 5 xuất nhiều')}</h2>
+          <span className="text-xs text-mute">{tx('Số lượng đã xuất')}</span>
+        </div>
+      )}
+      {!shown ? null : items.length === 0 ? <p className="px-4 py-10 text-center text-mute">{tx('Chưa có giao dịch xuất kho')}</p> : (
         <ol className="p-2">
           {Array.from({ length: 5 }, (_, i) => {
             const t = items[i];
@@ -81,15 +94,23 @@ function TopUsed({ items, onOpen }: { items: StockStats['top5']; onOpen: (code: 
   );
 }
 
-type Level = '' | 'low' | 'empty';
-const LEVELS: readonly (readonly [Level, UiText])[] = [['', msg('Tất cả')], ['low', msg('Tồn thấp')], ['empty', msg('Hết hàng')]];
+/** '' = mọi vật tư; 'stocked' = vật tư trong kho (đã có biến động kho hoặc đã đặt ngưỡng); 'unstocked' = các vật tư còn lại;
+    'low', 'empty' lọc tiếp trong số vật tư trong kho. */
+type Level = '' | 'stocked' | 'unstocked' | 'low' | 'empty';
+const SCOPES: readonly (readonly [Level, UiText])[] = [['', msg('Tất cả')], ['stocked', msg('Trong kho')], ['unstocked', msg('Chưa trong kho')]];
+const STOCK_LEVELS: readonly (readonly [Level, UiText])[] = [['low', msg('Tồn thấp')], ['empty', msg('Hết hàng')]];
+const inStock = (level: Level) => level === 'stocked' || level === 'low' || level === 'empty';
+/** Tham số lọc gửi máy chủ (xem GET /stock/balances). */
+const LEVEL_QUERY: Record<Level, string> = { '': '&all=1', stocked: '', unstocked: '&level=unstocked', low: '&level=low', empty: '&level=empty' };
 
-/** Tab Tồn kho: số liệu chung, bảng tồn và bảng xuất nhiều. `narrow`: khung vật tư đang chiếm cột phải. */
-function Overview({ initialSearch, narrow, onOpen }: { initialSearch: string; narrow: boolean; onOpen: (by: MaterialKey) => void }) {
+/** Tab Vật tư: số liệu chung và bảng vật tư kèm tồn từng chỗ; bấm dòng để mở khung vật tư. */
+/** `side`: khung vật tư hoặc bảng xuất nhiều, đặt giữa thẻ số liệu và bảng vật tư (điện thoại); màn hình khác để
+    chúng ở cột bên phải (xem StockPage). */
+function Overview({ version, stats, side, initialSearch, onOpen }: {
+  version: number; stats: StockStats | null; side?: ReactNode; initialSearch: string; onOpen: (by: MaterialKey) => void;
+}) {
   const { tx } = useI18n();
-  const [stats, setStats] = useState<StockStats | null>(null);
   const [level, setLevel] = useState<Level>('');
-  useEffect(() => { get<StockStats>('/stock/stats').then(setStats).catch(() => {}); }, []);
   return (
     <>
       {stats && (
@@ -101,15 +122,9 @@ function Overview({ initialSearch, narrow, onOpen }: { initialSearch: string; na
           <StatCard label={tx('Biến động 24 giờ')} value={stats.moves_24h} icon="swap" tone="sky" />
         </StatGrid>
       )}
-      {/* Đủ chỗ thì bảng xuất nhiều đứng bên phải bảng tồn, không thì xuống dưới */}
-      <div className={narrow ? 'flex flex-col gap-3' : 'flex flex-wrap items-start gap-3'}>
-        <div className={narrow ? 'min-w-0' : 'min-w-0 flex-[999_1_44rem]'}>
-          <Balances initialSearch={initialSearch} level={level} onLevel={setLevel} onOpen={(id) => onOpen({ id })} />
-        </div>
-        {stats && (
-          <div className={narrow ? 'min-w-0' : 'min-w-0 flex-[1_1_18rem]'}><TopUsed items={stats.top5} onOpen={(code) => onOpen({ code })} /></div>
-        )}
-      </div>
+      {side}
+      {/* Sau mỗi giao dịch (`version` đổi) dựng lại bảng; khung vật tư ở trên giữ nguyên trạng thái */}
+      <Balances key={version} initialSearch={initialSearch} level={level} onLevel={setLevel} onOpen={(id) => onOpen({ id })} />
     </>
   );
 }
@@ -118,14 +133,23 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
   const { tx } = useI18n();
   const [search, setSearch] = useState(initialSearch);
   // Lọc tồn thấp, hết hàng trên máy chủ để đúng cả khi danh sách dài hơn một trang
-  const list = usePaged<Balance>(`/stock/balances?q=${encodeURIComponent(search)}${level ? `&level=${level}` : ''}`);
+  const list = usePaged<Balance>(`/stock/balances?q=${encodeURIComponent(search)}${LEVEL_QUERY[level]}`);
   const rows = list.items;
   return (
     <TableCard footer={<Pagination {...list.pager} />} toolbar={<>
       <SearchInput className="w-72 phone:w-full" placeholder={tx('Tìm mã, tên, vị trí…')} value={search} onChange={(e) => setSearch(e.target.value)} />
       <div className="flex flex-wrap gap-1.5">
-        {LEVELS.map(([k, label]) => <button key={k} className={chipClass(level === k)} aria-pressed={level === k} onClick={() => onLevel(k)}>{tx(label)}</button>)}
+        {SCOPES.map(([k, label]) => {
+          const active = k === 'stocked' ? inStock(level) : level === k;
+          return <button key={k} className={chipClass(active)} aria-pressed={active} onClick={() => onLevel(k)}>{tx(label)}</button>;
+        })}
       </div>
+      {/* Chỉ vật tư trong kho mới lọc được theo mức tồn; bấm lại nút đang chọn để bỏ */}
+      {inStock(level) && (
+        <div role="group" aria-label={tx('Mức tồn')} className="flex flex-wrap gap-1.5 border-l border-line-strong pl-2">
+          {STOCK_LEVELS.map(([k, label]) => <button key={k} className={chipClass(level === k)} aria-pressed={level === k} onClick={() => onLevel(level === k ? 'stocked' : k)}>{tx(label)}</button>)}
+        </div>
+      )}
     </>}>
       <ErrorMsg error={list.error} />
       <table>
@@ -144,19 +168,22 @@ function Balances({ initialSearch, level, onLevel, onOpen }: { initialSearch: st
                 <div className="flex flex-wrap gap-1 phone:justify-end">
                   {r.is_empty && <Badge>{tx('Hết hàng')}</Badge>}
                   {r.is_low && <Badge tone="danger"><Icon name="alert" size={12} />{tx('Tồn thấp')}</Badge>}
-                  {!r.is_empty && !r.is_low && <Badge tone="ok">{tx('Còn hàng')}</Badge>}
+                  {/* Không có chỗ để và không đặt ngưỡng: chưa từng vào kho */}
+                  {r.location_code === null && r.min_qty === null
+                    ? <Badge>{tx('Chưa trong kho')}</Badge>
+                    : !r.is_empty && !r.is_low && <Badge tone="ok">{tx('Còn hàng')}</Badge>}
                 </div>
               </td>
             </tr>
           ))}
-          {list.loaded && rows.length === 0 && <EmptyRow cols={8}>{search || level ? tx('Không có vật tư khớp bộ lọc') : tx('Chưa có tồn kho')}</EmptyRow>}
+          {list.loaded && rows.length === 0 && <EmptyRow cols={8}>{search || level ? tx('Không có vật tư khớp bộ lọc') : tx('Chưa có vật tư')}</EmptyRow>}
         </tbody>
       </table>
     </TableCard>
   );
 }
 
-/** `material`: vật tư đang mở (quét QR hoặc tìm); các biểu mẫu chỉ hiện dữ liệu của vật tư đó. */
+/** `material`: vật tư đang mở; các biểu mẫu chỉ hiện dữ liệu của vật tư đó. */
 interface FormProps {
   material: MaterialDetail | null;
   onDone: () => void;
@@ -319,7 +346,8 @@ function Outbound({ material, onDone, onDocument }: FormProps) {
 function Stocktake({ locations, material, onDone }: Pick<FormProps, 'material' | 'onDone'> & { locations: Location[] }) {
   const { tx } = useI18n();
   const [materials, setMaterials] = useState<{ items: Material[]; hasMore: boolean }>({ items: [], hasMore: false });
-  const [f, setF] = useState<{ material_id: number | null; location_id: number | null; counted_qty: number | null }>({ material_id: material?.id ?? null, location_id: null, counted_qty: null });
+  const countable = material?.received ? material : null; // chỉ kiểm kê vật tư đã nhập kho theo PO
+  const [f, setF] = useState<{ material_id: number | null; location_id: number | null; counted_qty: number | null }>({ material_id: countable?.id ?? null, location_id: null, counted_qty: null });
   const [detail, setDetail] = useState<MaterialDetail | null>(null); // tồn từng chỗ của vật tư đang kiểm
   /* Chỗ đang kiểm: '' chưa chọn, 'new' gõ chỗ khác, "at:<tên>" một chỗ đang có hàng ("at:" = chưa ghi vị trí). */
   const [pick, setPick] = useState('');
@@ -327,7 +355,7 @@ function Stocktake({ locations, material, onDone }: Pick<FormProps, 'material' |
   const [version, setVersion] = useState(0);
   const { error, busy, run } = useAction();
   const [ok, setOk] = useState('');
-  useEffect(() => { void getPage<Material>('/catalog/materials', 1000).then(setMaterials); }, []);
+  useEffect(() => { void getPage<Material>('/catalog/materials?received=1', 1000).then(setMaterials); }, []);
   useEffect(() => {
     let alive = true;
     setDetail(null);
@@ -347,10 +375,11 @@ function Stocktake({ locations, material, onDone }: Pick<FormProps, 'material' |
     choose({ counted_qty: null }); setVersion((v) => v + 1); onDone();
   });
   // Vật tư đang mở có thể nằm ngoài danh sách tải về
-  const choices = material && !materials.items.some((m) => m.id === material.id) ? [material, ...materials.items] : materials.items;
+  const choices = countable && !materials.items.some((m) => m.id === countable.id) ? [countable, ...materials.items] : materials.items;
   return (
     <div className={formClass}>
       <h2 className="mb-1">{tx('Kiểm kê')}</h2>
+      {material && !material.received && <p className="mb-1 text-xs text-danger">{tx('Vật tư {code} chưa nhập kho theo PO nên chưa kiểm kê được.', { code: material.code })}</p>}
       <Field label={tx('Vật tư')}>
         <Combo value={f.material_id} options={materialOptions(choices)} more={materials.hasMore} placeholder={tx('Gõ mã hoặc tên vật tư…')} onChange={(v) => choose({ material_id: v })} />
       </Field>
@@ -450,14 +479,10 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
   );
 }
 
-const MATERIAL_COLS = [['code', msg('Mã')], ['name', msg('Tên')], ['spec', msg('Quy cách')], ['material', msg('Chất liệu')], ['unit', msg('Đơn vị')]] as const;
-const MATERIAL_INFO = [['min_qty', msg('Ngưỡng')]] as const; // đặt ở khung vật tư (Admin)
-
-type Tab = 'balances' | 'inbound' | 'outbound' | 'history' | 'materials' | 'stocktake';
+type Tab = 'materials' | 'inbound' | 'outbound' | 'history' | 'stocktake';
 const TABS: readonly (readonly [Tab, UiText])[] = [
-  ['balances', msg('Tồn kho')], ['inbound', msg('Nhập kho')], ['outbound', msg('Xuất kho')], ['history', msg('Lịch sử')], ['materials', msg('Vật tư')],
+  ['materials', msg('Vật tư')], ['inbound', msg('Nhập kho')], ['outbound', msg('Xuất kho')], ['stocktake', msg('Kiểm kê')], ['history', msg('Lịch sử')],
 ];
-const STOCKTAKE_TAB = ['stocktake', msg('Kiểm kê')] as const;
 
 /** Cách chỉ ra một vật tư: id (chọn trên giao diện) hoặc mã (quét QR, gõ tay). */
 type MaterialKey = { id: number } | { code: string };
@@ -467,32 +492,32 @@ const fetchMaterial = (by: MaterialKey) =>
 export default function StockPage() {
   const { tx } = useI18n();
   const user = useAuth();
-  const [tab, setTab] = useState<Tab>('balances');
+  const [tab, setTab] = useState<Tab>('materials');
   const [locations, setLocations] = useState<Location[]>([]);
   const [version, setVersion] = useState(0); // đổi để tải lại thống kê/tồn
-  /* Mở từ thông báo tồn thấp: ?q=<mã vật tư> chuyển sang tab Tồn kho và tìm mã đó. */
+  /* Mở từ thông báo tồn thấp: ?q=<mã vật tư> chuyển sang tab Vật tư và tìm mã đó. */
   const [params, setParams] = useSearchParams();
   const query = params.get('q');
   const [preset, setPreset] = useState({ search: '', n: 0 });
   useEffect(() => {
     if (query === null) return;
-    setTab('balances');
+    setTab('materials');
     setPreset((p) => ({ search: query, n: p.n + 1 }));
     setParams({}, { replace: true });
   }, [query]);
   useEffect(() => { void get<Location[]>('/catalog/locations').then(setLocations); }, []);
-  const tabs = (user.role === 'admin' ? [...TABS, STOCKTAKE_TAB] : TABS).map(([k, l]) => [k, tx(l)] as const);
+  const tabs = TABS.filter(([k]) => k !== 'stocktake' || user.role === 'admin').map(([k, l]) => [k, tx(l)] as const); // kiểm kê chỉ Admin
   const bump = () => setVersion((v) => v + 1);
 
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(errorText(e));
 
-  /* Vật tư đang mở (quét QR, tìm kiếm hoặc bấm mã ở bảng tồn). */
+  /* Vật tư đang mở (quét QR hoặc bấm dòng ở bảng vật tư, bảng xuất nhiều). */
   const [material, setMaterial] = useState<MaterialDetail | null>(null);
   const openMaterial = (by: MaterialKey) => {
     setError('');
     void fetchMaterial(by).then(setMaterial).catch((e) => {
-      // Quét hay gõ một mã không có: đóng vật tư đang mở, để không nhầm nó là vật tư vừa quét rồi nhập, xuất sai
+      // Quét một mã không có: đóng vật tư đang mở, để không nhầm nó là vật tư vừa quét rồi nhập, xuất sai
       if ('code' in by) setMaterial(null);
       fail(e);
     });
@@ -515,42 +540,52 @@ export default function StockPage() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const viewPdf = (id: number) => void openPdf(id).catch(fail);
 
+  /* Số liệu của tab Vật tư (thẻ và bảng xuất nhiều): tải khi mở tab và sau mỗi giao dịch. */
+  const [stats, setStats] = useState<StockStats | null>(null);
+  useEffect(() => {
+    if (tab === 'materials') void get<StockStats>('/stock/stats').then(setStats).catch(() => {});
+  }, [tab, version]);
+  /* Một chỗ chỉ chứa một trong hai: khung vật tư đang mở, nếu không có thì bảng xuất nhiều (ở tab Vật tư).
+     Màn hình rộng: cột bên phải. Điện thoại ở tab Vật tư: giữa thẻ số liệu và bảng vật tư, bảng xuất nhiều thu gọn được;
+     ở tab khác khung vật tư nằm trên nội dung. */
+  const phone = usePhone();
+  const [topOpen, setTopOpen] = useState(false);
+  const topUsed = !material && tab === 'materials' ? stats?.top5 : undefined;
+  const inOverview = phone && tab === 'materials';
+  const side = material ? (
+    <MaterialPanel
+      material={material} isAdmin={user.role === 'admin'} onSaved={bump} onClose={() => setMaterial(null)}
+      onAction={setTab} onLabel={() => setLabelFor(material)}
+    />
+  ) : topUsed && (
+    <TopUsed items={topUsed} onOpen={(code) => openMaterial({ code })} collapse={phone ? { open: topOpen, onToggle: () => setTopOpen((v) => !v) } : undefined} />
+  );
+
   const scope = material?.id ?? 'all'; // đổi vật tư đang mở thì các biểu mẫu bắt đầu lại
   const formProps = { material, onDone: bump, onLabel: openLabel, onDocument: setDocSource };
   return (
     <div>
-      {/* Không có tiêu đề trang (giống các trang khác): menu đang chọn cho biết đang ở Kho. Thẻ chức năng và ô mở vật tư chung một hàng. */}
+      {/* Không có tiêu đề trang (giống các trang khác): menu đang chọn cho biết đang ở Kho. Thẻ chức năng và nút quét QR chung một hàng. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Tabs className="" tabs={tabs} value={tab} onChange={(t) => { setPreset((p) => ({ ...p, search: '' })); setTab(t); }} />
-        <div className="ml-auto phone:order-first phone:w-full"><MaterialFinder open={openMaterial} /></div>
+        <div className="ml-auto phone:order-first phone:w-full"><ScanButton onCode={(code) => openMaterial({ code })} /></div>
       </div>
       <ErrorMsg error={error} />
       <OkMsg>{doc && <>{tx('Đã tạo phiếu {no}.', { no: doc.doc_no })} <button className={textButtonClass + ' font-semibold underline'} onClick={() => viewPdf(doc.id)}>{tx('Xem PDF')}</button></>}</OkMsg>
-      {/* Khung vật tư nằm bên phải trên màn hình rộng, phía trên nội dung trên màn hình hẹp */}
-      <div className={material ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,24vw,22rem)]' : ''}>
+      {/* Cột bên phải trên màn hình rộng. Máy tính bảng dọc: khung vật tư phía trên nội dung, bảng xuất nhiều phía dưới. */}
+      <div className={side && !inOverview ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,24vw,22rem)]' : ''}>
         <div className="min-w-0">
-          {material && tab !== 'balances' && tab !== 'materials' && <p className="mb-2 text-xs text-mute">{tx('Đang lọc theo vật tư {code}. Đóng khung vật tư để xem tất cả.', { code: material.code })}</p>}
+          {material && tab !== 'materials' && <p className="mb-2 text-xs text-mute">{tx('Đang lọc theo vật tư {code}. Đóng khung vật tư để xem tất cả.', { code: material.code })}</p>}
           {/* Các khối này là anh em nên key phải khác nhau (version và id vật tư đều là số) */}
-          {tab === 'balances' && <Overview key={`balances-${version}-${preset.n}`} initialSearch={preset.search} narrow={!!material} onOpen={openMaterial} />}
+          {tab === 'materials' && <Overview key={`materials-${preset.n}`} version={version} stats={stats} initialSearch={preset.search} onOpen={openMaterial}
+            side={inOverview && side && <aside ref={material ? panelRef : undefined} className="mb-3 scroll-mt-16">{side}</aside>} />}
           {tab === 'inbound' && <Inbound key={`inbound-${scope}`} locations={locations} {...formProps} />}
           {tab === 'outbound' && <Outbound key={`outbound-${scope}`} {...formProps} />}
           {tab === 'history' && <History key={`history-${version}-${scope}`} material={material} onDocument={setDocSource} />}
-          {tab === 'materials' && (
-            <CatalogTable
-              name="materials" cols={MATERIAL_COLS} info={MATERIAL_INFO} refresh={version} canWrite={user.role === 'admin' || user.role === 'purchaser'}
-              searchPlaceholder={msg('Tìm theo mã hoặc tên vật tư…')} addDialog={{ title: msg('Thêm vật tư'), required: ['code', 'name'] }}
-              onOpen={(id) => openMaterial({ id })}
-            />
-          )}
           {tab === 'stocktake' && <Stocktake key={`stocktake-${scope}`} locations={locations} material={material} onDone={bump} />}
         </div>
-        {material && (
-          <aside ref={panelRef} className="order-first min-w-0 scroll-mt-16 lg:sticky lg:top-18 lg:order-none">
-            <MaterialPanel
-              material={material} isAdmin={user.role === 'admin'} onSaved={bump} onClose={() => setMaterial(null)}
-              onAction={setTab} onLabel={() => setLabelFor(material)}
-            />
-          </aside>
+        {side && !inOverview && (
+          <aside ref={material ? panelRef : undefined} className={'min-w-0 scroll-mt-16 lg:sticky lg:top-18' + (material ? ' order-first lg:order-none' : '')}>{side}</aside>
         )}
       </div>
       <Suspense fallback={null}>
