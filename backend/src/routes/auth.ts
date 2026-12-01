@@ -14,7 +14,8 @@ const publicUser = (u: PublicUserSource) => ({
 });
 
 authRouter.post('/login', wrap(async (req, res) => {
-  const { username, password } = parse(z.object({ username: z.string().min(1), password: z.string().min(1) }), req.body);
+  // Bàn phím điện thoại hay thêm khoảng trắng quanh tên đăng nhập; mật khẩu giữ nguyên từng ký tự
+  const { username, password } = parse(z.object({ username: z.string().trim().min(1), password: z.string().min(1) }), req.body);
   const u = await prisma.user.findUnique({ where: { username } });
   if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'login_failed');
   if (!u.is_active) throw new HttpError(403, 'account_locked');
@@ -56,7 +57,7 @@ const roleEnum = z.enum(['admin', 'purchaser', 'warehouse']);
 
 usersRouter.post('/', requireRole('admin'), wrap(async (req, res) => {
   const b = parse(z.object({
-    full_name: z.string().min(1, 'full_name_required'), username: z.string().min(3, 'username_short'),
+    full_name: z.string().min(1, 'full_name_required'), username: z.string().trim().min(3, 'username_short'),
     password: z.string().min(6, 'password_short'), role: roleEnum,
   }), req.body);
   if (b.role === 'admin') throw bad('admin_not_grantable');

@@ -62,7 +62,7 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
             <input name="password" type="password" autoComplete="current-password" className="min-h-12" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <ErrorMsg error={error} />
-          <button type="submit" className="mt-3 min-h-12 w-full" disabled={busy || !username || !password}>{tx('Đăng nhập')}</button>
+          <button type="submit" className="mt-3 min-h-12 w-full" disabled={busy || !username.trim() || !password}>{tx('Đăng nhập')}</button>
         </form>
       </main>
     </div>
