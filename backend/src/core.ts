@@ -31,12 +31,19 @@ declare module 'express-session' {
   }
 }
 
+/** Biến bắt buộc: thiếu hoặc để trống thì dừng ngay khi khởi động. */
+const requiredEnv = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Thiếu biến môi trường ${name} (xem backend/.env.example)`);
+  return value;
+};
+
 export const config = {
   // Nơi lưu tệp tải lên (ảnh bản vẽ BOM). Mặc định backend/uploads; đổi bằng UPLOAD_DIR.
   uploadDir: path.resolve(process.env.UPLOAD_DIR || path.join(backendRoot, 'uploads')),
   port: Number(process.env.PORT || 3000),
-  databaseUrl: process.env.DATABASE_URL || 'postgres://triho:triho@localhost:5432/triho',
-  sessionSecret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+  databaseUrl: requiredEnv('DATABASE_URL'),
+  sessionSecret: requiredEnv('SESSION_SECRET'),
   sessionMaxAgeHours: Number(process.env.SESSION_MAX_AGE_HOURS || 12),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
 };

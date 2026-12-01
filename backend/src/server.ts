@@ -8,8 +8,9 @@ import { closeEvents } from './events.js';
 const isProd = process.env.NODE_ENV === 'production';
 const host = process.env.HOST || '0.0.0.0';
 
-if (config.sessionSecret === 'dev-secret-change-me' && isProd) {
-  console.error('Phải đặt SESSION_SECRET khi chạy production');
+// Chuỗi mẫu trong .env.example là công khai nên không được dùng khi chạy thật.
+if (config.sessionSecret === 'doi-chuoi-nay-thanh-gia-tri-ngau-nhien-dai' && isProd) {
+  console.error('Phải đổi SESSION_SECRET khác giá trị mẫu khi chạy production');
   process.exit(1);
 }
 
