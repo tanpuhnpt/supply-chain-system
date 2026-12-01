@@ -620,11 +620,13 @@
 
 /* Màn dọc cỡ điện thoại (kể cả cửa sổ hẹp trên máy tính): BOM chỉ dùng khi ngang. */
 @media (width < 40rem) and (orientation: portrait) {
+  /* Một cột đúng bằng bề rộng khung: lưới ba cột ở trên sẽ giãn theo câu dài nhất, chữ tràn ra ngoài không xuống dòng */
+  .bomapp { grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
   .bomapp > :is(#barStart, #barEnd, #stageCol, #rail) { display: none !important }
   .bomapp #rotateHint {
     grid-area: 1 / 1 / -1 / -1; position: relative; padding: 24px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-    text-align: center; color: var(--ink-soft);
+    text-align: center; text-wrap: balance; color: var(--ink-soft);
   }
   .bomapp #rotateHint .back { position: absolute; left: 12px; top: 12px }
   .bomapp #rotateHint > svg { width: 56px; height: 56px; color: var(--accent) }
