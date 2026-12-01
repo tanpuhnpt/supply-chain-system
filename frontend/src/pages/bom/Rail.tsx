@@ -1,5 +1,4 @@
 import { memo, useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { CaretIcon, CopyIcon, GripIcon, SettingsIcon, TrashIcon } from './icons';
 import type { Lang } from '../../i18n';
 import { catLabel, coordLabel, itemById, itemCode, itemsOf, moveItemToCategory, removeItem } from './lib/model';
@@ -107,7 +106,6 @@ function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: nu
 
       <div id="railFoot">
         <button id="copyBtn" type="button" onClick={() => void copyToClipboard(bom)}><CopyIcon /><span>{t('bom.copy')}</span></button>
-        {bom.remote?.generatedAt && <Link id="viewLines" to={'/pos/' + bom.remote.poId}>{t('bom.viewLines')}</Link>}
         {/* Bấm được nhiều lần: lần đầu sinh dòng, các lần sau cập nhật dòng theo BOM */}
         <button
           id="generateBtn" type="button" disabled={locked || !!bom.remote?.closed}

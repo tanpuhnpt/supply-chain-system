@@ -124,7 +124,7 @@ There are two device classes: phones, and everything else (portrait and landscap
 
 Plain CSS repeats the two media queries literally (`styles.css`, `pages/bom/bom.css`); change them together. Do not add a third design. A few `max-md:` / `lg:` / `max-lg:` classes and one BOM query only make the non-phone design fit portrait tablets; otherwise use `flex-wrap` or `auto-fit` grids.
 
-On phones the section menu is a bar fixed to the bottom, the language switcher sits in the user menu, modals are bottom sheets, stat cards sit three to a row, and `TableCard` rows become cards, so every cell except the first and the actions needs `data-label`. Elsewhere a table wider than its card scrolls sideways with the first column pinned.
+The BOM workbench on a phone works in landscape only: a portrait phone gets a rotate-the-phone screen. It shows either the drawing or the item list (`ViewSwitch`), with the back button, PO number, toolbar and view icons in one row, and the drawing handles touch itself (`touch-action: none`, two-finger zoom in `Stage.tsx`; Safari's `gesture*` events are blocked). Two extra media queries exist for this: portrait phone (`bom.css`) and landscape phone, which hides the header and the menu on that page (`styles.css`). On phones the section menu is a bar fixed to the bottom, the language switcher sits in the user menu, modals are bottom sheets, stat cards sit three to a row, and `TableCard` rows become cards, so every cell except the first and the actions needs `data-label`. Elsewhere a table wider than its card scrolls sideways with the first column pinned.
 
 ### Translations
 

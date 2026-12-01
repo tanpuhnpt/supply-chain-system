@@ -14,7 +14,6 @@ export function colName(index: number): string {
 
 export const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
 export const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-export const isNum = (v: unknown) => v !== '' && v != null && /^-?\d+(\.\d+)?$/.test(String(v).trim());
 export const uid = (prefix: string) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
