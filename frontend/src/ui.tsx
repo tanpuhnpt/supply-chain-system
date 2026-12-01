@@ -343,15 +343,15 @@ export const BackLink = ({ to, label, className = '' }: { to: string; label: str
 );
 
 /** Đầu trang: nút quay về, tiêu đề, dòng phụ và các thao tác chính ở bên phải. Không có tiêu đề thì chỉ còn hàng thao tác. */
-export const PageHeader = ({ title, subtitle, back, badge, actions }: {
-  title?: string; subtitle?: ReactNode; back?: { to: string; label: string }; badge?: ReactNode; actions?: ReactNode;
+export const PageHeader = ({ title, subtitle, back, actions }: {
+  title?: string; subtitle?: ReactNode; back?: { to: string; label: string }; actions?: ReactNode;
 }) => (
   <div className="mb-3">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 items-center gap-2">
         {back && <BackLink to={back.to} label={back.label} className="self-start" />}
         <div className={title ? 'min-w-0' : 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1'}>
-          {(title || badge) && <div className="flex flex-wrap items-center gap-2">{title && <h1 className="wrap-break-word">{title}</h1>}{badge}</div>}
+          {title && <h1 className="wrap-break-word">{title}</h1>}
           {subtitle && <div className="mt-0.5 text-[13px] text-mute">{subtitle}</div>}
         </div>
       </div>
@@ -391,10 +391,10 @@ export const SearchInput = ({ className = '', ...p }: InputHTMLAttributes<HTMLIn
   </div>
 );
 
-export type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger';
+export type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger' | 'accent';
 const TONE: Record<Tone, string> = {
   neutral: 'bg-soft text-body', info: 'bg-brand-soft text-brand-strong', ok: 'bg-ok-soft text-ok',
-  warn: 'bg-warn-soft text-warn', danger: 'bg-danger-soft text-danger',
+  warn: 'bg-warn-soft text-warn', danger: 'bg-danger-soft text-danger', accent: 'bg-violet-100 text-violet-800',
 };
 
 /** Nhãn trạng thái nhỏ. */

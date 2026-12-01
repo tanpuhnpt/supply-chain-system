@@ -132,7 +132,7 @@ export default function PosPage() {
         <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo')}</button>
       </>}>
         <table>
-          <thead><tr><th>{tx('Mã PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Quá hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
+          <thead><tr><th>{tx('Mã PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Sắp đến hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
           <tbody>
             {pos.map((p) => (
               <tr key={p.id} {...rowClick(() => nav(`/pos/${p.id}`), `/pos/${p.id}`)}>
@@ -148,18 +148,15 @@ export default function PosPage() {
                     <Progress value={p.delivered_count} max={p.line_count} label={tx('Giao hàng PO {po}', { po: p.po_number })} />
                   </div>
                 </td>
-                <td data-label={tx('Quá hạn')}>
-                  {p.overdue_count > 0 || p.due_soon_count > 0 ? (
-                    <div className="flex flex-col items-start gap-1 phone:items-end">
-                      {p.overdue_count > 0 && <Badge tone="danger">{tx('{n} dòng', { n: p.overdue_count })}</Badge>}
-                      {p.due_soon_count > 0 && <Badge tone="warn">{tx('{n} sắp đến hạn', { n: p.due_soon_count })}</Badge>}
-                    </div>
-                  ) : <span className="text-mute">0</span>}
+                <td data-label={tx('Sắp đến hạn')}>
+                  {p.due_soon_count > 0
+                    ? <Badge tone="warn">{tx('{n} dòng', { n: p.due_soon_count })}</Badge>
+                    : <Badge>{tx('Chưa có')}</Badge>}
                 </td>
                 <td data-label={tx('Người phụ trách')}>
                   {p.assignees.length
                     ? <div className="flex flex-col items-start gap-1 phone:items-end">{p.assignees.map((a) => <Person key={a.id} name={a.full_name} />)}</div>
-                    : <Badge tone="warn">{tx('Chưa giao')}</Badge>}
+                    : <Badge tone="accent">{tx('Chưa giao')}</Badge>}
                 </td>
                 <td data-label={tx('Ngày tạo')} className="whitespace-nowrap text-mute">{fmtDay(p.created_at)}</td>
                 <td>
