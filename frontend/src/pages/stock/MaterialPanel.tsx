@@ -66,7 +66,7 @@ function Threshold({ material, editable, onSaved }: { material: MaterialDetail; 
         {tx('Ngưỡng cảnh báo tồn thấp')}
         <span className="flex gap-2">
           <Num className="min-w-0 flex-1 text-sm font-normal" min={0} placeholder={tx('chưa đặt')} value={value} onChange={setValue} />
-          <button className={secondaryButtonClass + ' shrink-0 text-sm'} disabled={busy || value === material.min_qty || (value !== null && value < 0)} onClick={save}>{tx('Lưu ngưỡng')}</button>
+          <button className={secondaryButtonClass + ' shrink-0 text-sm'} disabled={busy || value === material.min_qty || (value !== null && value < 0)} onClick={save}>{tx('Lưu')}</button>
         </span>
       </label>
       <ErrorMsg error={error} />

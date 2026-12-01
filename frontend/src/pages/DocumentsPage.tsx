@@ -32,7 +32,7 @@ export default function DocumentsPage() {
         <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
           {FILTERS.map(([k, label]) => <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>{tx(label)}</button>)}
         </div>
-        <button className="ml-auto" onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo phiếu')}</button>
+        <button className="ml-auto" onClick={() => { setCreated(''); setCreating(true); }}><Icon name="plus" />{tx('Tạo')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Số phiếu')}</th><th>{tx('Loại')}</th><th>{tx('Ngày')}</th><th>{tx('Đối tác')}</th><th>{tx('Người thao tác')}</th><th className="text-right!">{tx('Dòng')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>

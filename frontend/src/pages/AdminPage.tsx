@@ -78,7 +78,7 @@ function Users() {
       <TableCard toolbar={<>
         <h2>{tx('Người dùng')}</h2>
         <span className="text-xs text-mute">{tx('{a} đang hoạt động / {b} tài khoản', { a: users.filter((u) => u.is_active).length, b: users.length })}</span>
-        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Thêm người dùng')}</button>
+        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Thêm')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Họ tên')}</th><th>{tx('Tài khoản')}</th><th>{tx('Vai trò')}</th><th>{tx('Trạng thái')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>

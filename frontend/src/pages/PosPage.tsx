@@ -131,7 +131,7 @@ export default function PosPage() {
           </div>
           {isAdmin && <Check label={tx('Chưa giao')} checked={unassigned} onChange={setUnassigned} />}
         </div>
-        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo PO')}</button>
+        <button className="ml-auto" onClick={() => setCreating(true)}><Icon name="plus" />{tx('Tạo')}</button>
       </>}>
         <table>
           <thead><tr><th>{tx('Mã PO')}</th><th>{tx('Khách hàng')}</th><th>{tx('Trạng thái')}</th><th>{tx('Giao hàng')}</th><th>{tx('Quá hạn')}</th><th>{tx('Người phụ trách')}</th><th>{tx('Ngày tạo')}</th><th><span className="sr-only">{tx('Thao tác')}</span></th></tr></thead>
