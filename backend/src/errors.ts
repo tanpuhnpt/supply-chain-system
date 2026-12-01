@@ -72,6 +72,7 @@ export const ERRORS = {
   qty_per_box_positive: 'Số lượng mỗi thùng phải > 0',
   date_invalid: 'Ngày không hợp lệ',
   doc_no_lines: 'Phiếu cần ít nhất một dòng',
+  doc_summary_manual: 'Phiếu kiểm kê và phiếu tổng hợp chỉ lấy dòng từ giao dịch kho',
   doc_txn_duplicated: 'Một giao dịch chỉ được đưa vào phiếu một lần',
   doc_txn_missing: 'Giao dịch {id} không tồn tại',
   doc_txn_type_mismatch: 'Giao dịch {id} là {type}, không khớp phiếu {doc_type}',

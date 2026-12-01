@@ -379,7 +379,7 @@ function Stocktake({ locations, material, onDone }: Pick<FormProps, 'material' |
   );
 }
 
-const TYPE_LABEL: Record<StockTransaction['type'], UiText> = { inbound: msg('Nhập'), outbound: msg('Xuất'), adjustment: msg('Điều chỉnh') };
+const TYPE_LABEL: Record<StockTransaction['type'], UiText> = { inbound: msg('Nhập'), outbound: msg('Xuất'), adjustment: msg('Kiểm kê') };
 const TYPE_TONE: Record<StockTransaction['type'], Tone> = { inbound: 'ok', outbound: 'info', adjustment: 'warn' };
 
 const RANGES = [['today', msg('Hôm nay')], ['3d', msg('3 ngày')], ['week', msg('Tuần')], ['month', msg('Tháng')], ['', msg('Tất cả')]] as const;
@@ -393,9 +393,12 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
   const list = usePaged<StockTransaction>(url, 100);
   useEffect(() => { setPicked([]); }, [url]); // đổi bộ lọc thì bỏ chọn để không in nhầm bản ghi đang khuất
   const rows = list.items;
-  // Một phiếu chỉ gồm một loại: đã chọn bản ghi nhập thì không chọn thêm bản ghi xuất. Điều chỉnh không lập phiếu.
-  const pickedType = rows.find((t) => t.id === picked[0])?.type;
-  const canPick = (t: StockTransaction) => !pickedType || t.type === pickedType;
+  // Chọn toàn nhập hoặc toàn xuất thì lập phiếu nhập, xuất; toàn kiểm kê thì phiếu kiểm kê; lẫn loại thì phiếu tổng hợp
+  const print = () => {
+    const types = new Set(rows.filter((t) => picked.includes(t.id)).map((t) => t.type));
+    const [only] = types;
+    onDocument({ docType: types.size > 1 ? 'mixed' : only === 'adjustment' ? 'stocktake' : only, ids: picked });
+  };
   return (
     <TableCard footer={<MoreRows count={rows.length} hasMore={list.hasMore} busy={list.busy} onMore={list.loadMore} />} toolbar={<>
       {/* Điện thoại: ô tìm và nút in ở hàng trên, các mốc thời gian xuống hàng dưới */}
@@ -403,11 +406,7 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
         {RANGES.map(([k, l]) => <button key={k} className={chipClass(range === k)} aria-pressed={range === k} onClick={() => setRange(k)}>{tx(l)}</button>)}
       </div>
       <SearchInput className="w-80 phone:w-auto phone:flex-1" placeholder={tx('Tìm mã, tên, vị trí cụ thể, ghi chú…')} value={search} onChange={(e) => setSearch(e.target.value)} />
-      <button
-        className="ml-auto"
-        disabled={!pickedType || pickedType === 'adjustment'}
-        onClick={() => { if (pickedType && pickedType !== 'adjustment') onDocument({ docType: pickedType, ids: picked }); }}
-      >
+      <button className="ml-auto" disabled={picked.length === 0} onClick={print}>
         <Icon name="printer" />{tx('In phiếu ({n})', { n: picked.length })}
       </button>
     </>}>
@@ -416,20 +415,23 @@ function History({ material, onDocument }: Pick<FormProps, 'material' | 'onDocum
         <thead><tr><th><span className="sr-only">{tx('Chọn')}</span></th><th>{tx('Thời gian')}</th><th>{tx('Loại')}</th><th>{tx('Vật tư')}</th><th>{tx('Vị trí')}</th><th className="text-right!">{tx('Số lượng')}</th><th>{tx('Dòng PO')}</th><th>{tx('Người thao tác')}</th><th>{tx('Ghi chú')}</th></tr></thead>
         <tbody>
           {rows.map((t) => (
-            <tr key={t.id} {...(t.type !== 'adjustment' && canPick(t) ? rowClick(() => setPicked(toggleItem(picked, t.id))) : {})}>
+            <tr key={t.id} {...rowClick(() => setPicked(toggleItem(picked, t.id)))}>
               <td>
-                {t.type !== 'adjustment' && (
-                  <label className="flex items-center gap-2 touch:min-h-11">
-                    <input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: t.id })} checked={picked.includes(t.id)} disabled={!canPick(t)} onChange={() => setPicked(toggleItem(picked, t.id))} />
-                    <span className="hidden text-xs text-mute phone:inline">{tx('Chọn để in phiếu')}</span>
-                  </label>
-                )}
+                <label className="flex items-center gap-2 touch:min-h-11">
+                  <input type="checkbox" aria-label={tx('Chọn giao dịch {id}', { id: Math.abs(t.id) })} checked={picked.includes(t.id)} onChange={() => setPicked(toggleItem(picked, t.id))} />
+                  <span className="hidden text-xs text-mute phone:inline">{tx('Chọn để in phiếu')}</span>
+                </label>
               </td>
               <td className="whitespace-nowrap" data-label={tx('Thời gian')}>{fmtDate(t.created_at)}</td>
               <td data-label={tx('Loại')}><Badge tone={TYPE_TONE[t.type]}>{tx(TYPE_LABEL[t.type])}</Badge></td>
               <td className="min-w-40" data-label={tx('Vật tư')}><div><div className="font-medium">{t.material_code}</div><div className="text-xs text-mute">{t.material_name}</div></div></td>
               <td data-label={tx('Vị trí')}><div><div>{t.location_code}</div>{t.position && <div className="text-xs text-mute">{t.position}</div>}</div></td>
-              <td className={'text-right font-semibold tabular-nums ' + (t.qty_delta < 0 ? 'text-danger' : 'text-ok')} data-label={tx('Số lượng')}>{t.qty_delta > 0 ? '+' : ''}{t.qty_delta}</td>
+              <td className={'text-right font-semibold tabular-nums ' + (t.qty_delta < 0 ? 'text-danger' : t.qty_delta > 0 ? 'text-ok' : 'text-mute')} data-label={tx('Số lượng')}>
+                <div>
+                  <div>{t.qty_delta > 0 ? '+' : ''}{t.qty_delta}</div>
+                  {t.counted_qty !== null && <div className="text-xs font-normal text-mute">{tx('Đếm {c} · hệ thống {s}', { c: t.counted_qty, s: t.system_qty! })}</div>}
+                </div>
+              </td>
               <td className="whitespace-nowrap" data-label={tx('Dòng PO')}>{t.line_code ?? <span className="text-mute">—</span>}</td>
               <td data-label={tx('Người thao tác')}>{t.user_name}</td>
               <td className="min-w-32" data-label={tx('Ghi chú')}>{t.note ?? <span className="text-mute">—</span>}</td>

@@ -151,11 +151,20 @@ stockRouter.get('/transactions', wrap(async (req, res) => {
     where.push(ids.length ? Prisma.sql`t.id IN (${Prisma.join(ids)})` : Prisma.sql`false`);
   }
   const page = pageOf(req.query, 300);
+  // Lần kiểm kê đếm khớp không tạo giao dịch: vẫn liệt kê trong lịch sử, `id` âm (= -stocktakes.id) để không trùng giao dịch
   sendPage(res, await prisma.$queryRaw<Row[]>`
-    SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id,
+    SELECT t.id, t.type, t.qty_delta, t.note, t.created_at, t.po_line_id, t.system_qty, t.counted_qty,
        m.code AS material_code, m.name AS material_name, m.image_url, loc.code AS location_code, t.position, u.full_name AS user_name,
        l.line_code
-     FROM stock_transactions t
+     FROM (
+       SELECT x.id, x.type, x.qty_delta, x.note, x.created_at, x.po_line_id, x.material_id, x.location_id, x.position, x.user_id,
+          s.system_qty, s.counted_qty
+         FROM stock_transactions x LEFT JOIN stocktakes s ON s.transaction_id = x.id
+       UNION ALL
+       SELECT -s.id, 'adjustment'::txn_type, 0, NULL, s.created_at, NULL, s.material_id, s.location_id, s.position, s.user_id,
+          s.system_qty, s.counted_qty
+         FROM stocktakes s WHERE s.transaction_id IS NULL
+     ) t
      JOIN materials m ON m.id = t.material_id JOIN locations loc ON loc.id = t.location_id
      JOIN users u ON u.id = t.user_id LEFT JOIN po_lines l ON l.id = t.po_line_id
      ${where.length ? Prisma.sql`WHERE ${Prisma.join(where, ' AND ')}` : Prisma.empty}

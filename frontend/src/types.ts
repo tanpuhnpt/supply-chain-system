@@ -182,8 +182,12 @@ export interface ReceivableLine {
 }
 
 export interface StockTransaction {
+  /** Âm: lần kiểm kê đếm khớp, không có giao dịch trong sổ kho. */
   id: number;
   type: 'inbound' | 'outbound' | 'adjustment';
+  /** Tồn trên hệ thống và số đếm của lần kiểm kê (chỉ dòng kiểm kê). */
+  system_qty: number | null;
+  counted_qty: number | null;
   created_at: string;
   material_code: string;
   material_name: string;
@@ -196,10 +200,12 @@ export interface StockTransaction {
   note: string | null;
 }
 
+export type DocType = 'inbound' | 'outbound' | 'stocktake' | 'mixed';
+
 export interface Doc {
   id: number;
   doc_no: string;
-  doc_type: 'inbound' | 'outbound';
+  doc_type: DocType;
   doc_date: string;
   partner_name: string | null;
   operator_name: string;

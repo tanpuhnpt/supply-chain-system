@@ -119,7 +119,7 @@ test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệ
 
 test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa một giao dịch hai lần', async () => {
   const admin = await loginAs.admin();
-  const material = (await api('GET', '/stock/material?code=TH395-2-BOX', admin)).data;
+  const material = (await api('GET', '/stock/material?code=TH395-1-RED-B5', admin)).data; // đã nhập kho theo PO nên kiểm kê được
   const location = (await api('GET', '/catalog/locations', admin)).data[0];
   await api('POST', '/stock/stocktake', admin, { material_id: material.id, location_id: location.id, position: 'A', counted_qty: 10 });
   const out = async (qty: number) => (await api('POST', '/stock/outbound', admin, { material_id: material.id, location_id: location.id, position: 'A', qty })).data;
@@ -137,4 +137,49 @@ test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa
   assert.equal(line.qty_per_box, 2);
   assert.equal(line.boxes, 3);
   assert.deepEqual((await api('GET', `/stock/transactions?ids=${txn.id}`, admin)).data.map((t: Row) => t.id), [txn.id]);
+});
+
+test('phiếu kiểm kê và phiếu tổng hợp: gồm cả lần đếm khớp, trộn nhiều loại giao dịch', async () => {
+  const admin = await loginAs.admin();
+  const material = (await api('GET', '/stock/material?code=TH395-1-RED-B5', admin)).data; // đã nhập kho theo PO nên kiểm kê được
+  const location = (await api('GET', '/catalog/locations', admin)).data[0];
+  const at = { material_id: material.id, location_id: location.id, position: 'A' };
+  const count = async (counted_qty: number) => (await api('POST', '/stock/stocktake', admin, { ...at, counted_qty })).data;
+  await count(20);
+  const same = await count(20); // đếm khớp: không có giao dịch, lịch sử vẫn liệt kê bằng id âm
+  assert.equal(same.transaction_id, null);
+  await api('POST', '/stock/outbound', admin, { ...at, qty: 2.5 });
+
+  const history: Row[] = (await api('GET', `/stock/transactions?material_id=${material.id}`, admin)).data;
+  const [out, matched, counted] = history;
+  assert.equal(matched.id, -same.id);
+  assert.deepEqual([matched.type, matched.qty_delta, matched.system_qty, matched.counted_qty], ['adjustment', 0, 20, 20]);
+  assert.equal(counted.counted_qty, 20);
+  assert.deepEqual((await api('GET', `/stock/transactions?ids=${matched.id},${counted.id}`, admin)).data.map((t: Row) => t.id), [matched.id, counted.id]);
+
+  const make = (doc_type: string, ids: number[], extra: Row = {}) =>
+    api('POST', '/documents', admin, { doc_type, from_transactions: ids.map((id) => ({ id })), ...extra });
+  // Phiếu kiểm kê chỉ gồm dòng kiểm kê, không có đối tác
+  assert.equal((await make('stocktake', [out.id])).data.code, 'doc_txn_type_mismatch');
+  assert.equal((await make('outbound', [matched.id], { partner_name: 'Khách A' })).data.code, 'doc_txn_type_mismatch');
+  const sheet = await make('stocktake', [counted.id, matched.id], { partner_name: 'bỏ qua' });
+  assert.equal(sheet.status, 201);
+  assert.equal(sheet.data.partner_name, null);
+  const lines = (await api('GET', `/documents/${sheet.data.id}`, admin)).data.lines;
+  assert.deepEqual([lines[1].line_type, lines[1].qty_delta, lines[1].system_qty, lines[1].counted_qty, lines[1].stock_transaction_id], ['adjustment', 0, 20, 20, null]);
+
+  // Phiếu tổng hợp: số lẻ vẫn nhận (không chia thùng), đối tác không bắt buộc, không nhận dòng tay
+  const manual = { lines: [{ product_name: 'x', material_code: 'x', qty_per_box: 1 }] };
+  assert.equal((await make('mixed', [out.id], manual)).data.code, 'doc_summary_manual');
+  const inbound = (await api('GET', '/stock/transactions?type=inbound', admin)).data[0];
+  const mixed = await make('mixed', [inbound.id, out.id, matched.id], { partner_name: 'bỏ qua', standard_images: true });
+  assert.equal(mixed.status, 201);
+  // Phiếu tổng hợp không có đối tác; chế độ hình ảnh tiêu chuẩn lưu theo phiếu
+  assert.deepEqual([mixed.data.partner_name, mixed.data.standard_images, sheet.data.standard_images], [null, true, false]);
+  const full = (await api('GET', `/documents/${mixed.data.id}`, admin)).data;
+  assert.deepEqual(full.lines.map((l: Row) => l.line_type), ['inbound', 'outbound', 'adjustment']);
+  assert.equal(full.lines[1].qty_delta, -2.5);
+  const pdf = await api('GET', `/documents/${mixed.data.id}/pdf`, admin);
+  assert.equal(Buffer.from(pdf.data).subarray(0, 4).toString(), '%PDF');
+  assert.deepEqual((await api('GET', '/documents?doc_type=stocktake', admin)).data.map((d: Row) => d.id), [sheet.data.id]);
 });
