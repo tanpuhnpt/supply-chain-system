@@ -8,16 +8,21 @@ export function visibleCells(s: BomState, size: Size) {
   const cs = s.cell * s.zoom;
   const toCell = (px: number, pan: number) => Math.max(0, (px - pan) / cs);
   return {
-    cs, size,
-    c0: Math.floor(toCell(0, s.pan.x)), c1: Math.ceil(toCell(size.w, s.pan.x)),
-    r0: Math.floor(toCell(0, s.pan.y)), r1: Math.ceil(toCell(size.h, s.pan.y))
+    cs,
+    size,
+    c0: Math.floor(toCell(0, s.pan.x)),
+    c1: Math.ceil(toCell(size.w, s.pan.x)),
+    r0: Math.floor(toCell(0, s.pan.y)),
+    r1: Math.ceil(toCell(size.h, s.pan.y)),
   };
 }
 
 /* Khung bao của tất cả bản vẽ (toạ độ thế giới). */
 function imagesBounds(images: BomImage[]) {
-  const x0 = Math.min(...images.map((im) => im.ox)), y0 = Math.min(...images.map((im) => im.oy));
-  const x1 = Math.max(...images.map((im) => im.ox + im.w)), y1 = Math.max(...images.map((im) => im.oy + im.h));
+  const x0 = Math.min(...images.map((im) => im.ox)),
+    y0 = Math.min(...images.map((im) => im.oy));
+  const x1 = Math.max(...images.map((im) => im.ox + im.w)),
+    y1 = Math.max(...images.map((im) => im.oy + im.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
@@ -26,7 +31,10 @@ export function zoomAt(s: BomState, size: Size, z: number, cx?: number, cy?: num
   const old = s.zoom;
   const next = clamp(z, MIN_ZOOM, MAX_ZOOM);
   if (next === old) return false;
-  if (cx == null || cy == null) { cx = size.w / 2; cy = size.h / 2; }
+  if (cx == null || cy == null) {
+    cx = size.w / 2;
+    cy = size.h / 2;
+  }
   s.pan.x = cx - (cx - s.pan.x) * (next / old);
   s.pan.y = cy - (cy - s.pan.y) * (next / old);
   s.zoom = next;
@@ -34,7 +42,13 @@ export function zoomAt(s: BomState, size: Size, z: number, cx?: number, cy?: num
 }
 
 /** Trạng thái lúc hai ngón tay bắt đầu chụm/xoè: điểm giữa (toạ độ khung nhìn), khoảng cách, zoom và pan khi đó. */
-export interface PinchStart { cx: number; cy: number; dist: number; zoom: number; pan: { x: number; y: number } }
+export interface PinchStart {
+  cx: number;
+  cy: number;
+  dist: number;
+  zoom: number;
+  pan: { x: number; y: number };
+}
 
 /* Chụm/xoè hai ngón: tỉ lệ theo khoảng cách hai ngón; điểm bản vẽ nằm giữa hai ngón đi theo điểm giữa (cx, cy). */
 export function pinchTo(s: BomState, start: PinchStart, cx: number, cy: number, dist: number) {
@@ -74,8 +88,10 @@ const MIN_IMAGE_SIDE = 20; // cạnh ngắn nhất (px) khi thu nhỏ bản vẽ
 /* Co giãn bản vẽ giữ nguyên tỉ lệ, góc đối diện với tay nắm đứng yên.
    start: {ox, oy, w, h} lúc bắt đầu kéo; corner: "nw" | "ne" | "sw" | "se"; p: toạ độ thế giới của chuột. */
 export function resizeImage(
-  im: BomImage, start: { ox: number; oy: number; w: number; h: number; nw?: number; nh?: number },
-  corner: string, p: { x: number; y: number },
+  im: BomImage,
+  start: { ox: number; oy: number; w: number; h: number; nw?: number; nh?: number },
+  corner: string,
+  p: { x: number; y: number },
 ) {
   const left = corner[1] === 'w';
   const top = corner[0] === 'n';
@@ -97,5 +113,8 @@ export function resizeImage(
   im.h = h;
   im.ox = left ? ax - w : ax;
   im.oy = top ? ay - h : ay;
-  if (!im.nw) { im.nw = start.nw || start.w; im.nh = start.nh || start.h; }
+  if (!im.nw) {
+    im.nw = start.nw || start.w;
+    im.nh = start.nh || start.h;
+  }
 }

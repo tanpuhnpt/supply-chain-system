@@ -18,15 +18,27 @@ export default function PoBom() {
   // Gọi trước để kiểm tra quyền xem PO; backend vẫn kiểm tra quyền ở từng request BOM
   useEffect(() => {
     setPo(null);
-    get<Po>(`/pos/${id}`).then(setPo).catch((e) => setError(errorText(e)));
+    get<Po>(`/pos/${id}`)
+      .then(setPo)
+      .catch((e) => setError(errorText(e)));
   }, [id]);
 
-  if (error) return <div><BackLink to="/pos" label={tx('Danh sách PO')} className="mb-2" /><ErrorMsg error={error} /></div>;
+  if (error)
+    return (
+      <div>
+        <BackLink to="/pos" label={tx('Danh sách PO')} className="mb-2" />
+        <ErrorMsg error={error} />
+      </div>
+    );
   if (!po) return <p className="text-mute">{tx('Đang tải…')}</p>;
 
   return (
     <div className="flex h-full flex-col">
-      <BomWorkbench key={po.id} poId={po.id} back={<BackLink to={`/pos/${po.id}`} label={tx('Quay về PO')} className="size-8! border-transparent shadow-none touch:size-11!" />} />
+      <BomWorkbench
+        key={po.id}
+        poId={po.id}
+        back={<BackLink to={`/pos/${po.id}`} label={tx('Quay về PO')} className="size-8! border-transparent shadow-none touch:size-11!" />}
+      />
     </div>
   );
 }

@@ -9,7 +9,10 @@ export function LanguageSwitcher() {
     <div className={segmentGroupClass} role="group" aria-label={t('common.language')} title={t('common.language')}>
       {LANGS.map((l) => (
         <button
-          key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+          key={l}
+          type="button"
+          aria-pressed={lang === l}
+          onClick={() => setLang(l)}
           className={segmentClass(lang === l) + ' px-2.5! text-xs! touch:min-h-11 touch:min-w-11 touch:px-2!'}
         >
           {LANG_NAMES[l]}

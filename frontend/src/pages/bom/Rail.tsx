@@ -13,17 +13,30 @@ function ItemRow({ bom, it, cat }: { bom: Bom; it: BomItem; cat: Category }) {
   return (
     <div
       className={'item' + (bom.ui.selected === it.id ? ' sel' : '')}
-      draggable={!bom.lock} data-id={it.id}
+      draggable={!bom.lock}
+      data-id={it.id}
       onClick={() => bom.selectMarker(it.id)}
-      onDragStart={(e) => { e.dataTransfer.setData('text/plain', it.id); e.dataTransfer.effectAllowed = 'move'; }}
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', it.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
     >
-      {!bom.lock && <span className="grip" aria-hidden="true"><GripIcon /></span>}
-      <span className="idx" style={{ background: cat.color }}>{it.no}</span>
-      <span className="code" title={code}>{code}</span>
+      {!bom.lock && (
+        <span className="grip" aria-hidden="true">
+          <GripIcon />
+        </span>
+      )}
+      <span className="idx" style={{ background: cat.color }}>
+        {it.no}
+      </span>
+      <span className="code" title={code}>
+        {code}
+      </span>
       <span className="coord">{coordLabel(s, it)}</span>
       {!bom.lock && (
         <button
-          className="x" title={bom.t('bom.remove')}
+          className="x"
+          title={bom.t('bom.remove')}
           onClick={(e) => {
             e.stopPropagation();
             removeItem(s, it.id);
@@ -69,7 +82,13 @@ function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: nu
         <label htmlFor="poInput">{t('bom.poLabel')}</label>
         <input type="text" id="poInput" value={s.po || ''} readOnly />
         {!locked && (
-          <button id="openSettings" type="button" title={t('bom.settings')} aria-label={t('bom.settings')} onClick={() => bom.openSettings()}>
+          <button
+            id="openSettings"
+            type="button"
+            title={t('bom.settings')}
+            aria-label={t('bom.settings')}
+            onClick={() => bom.openSettings()}
+          >
             <SettingsIcon />
           </button>
         )}
@@ -82,22 +101,34 @@ function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: nu
           return (
             <div
               key={cat.id}
-              className={'group' + (isCurrent ? ' current' : '') + (cat.open === false ? ' collapsed' : '') + (dropId === cat.id ? ' dropping' : '')}
-              onDragOver={(e) => { if (locked) return; e.preventDefault(); setDropId(cat.id); }}
-              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropId(null); }}
+              className={
+                'group' + (isCurrent ? ' current' : '') + (cat.open === false ? ' collapsed' : '') + (dropId === cat.id ? ' dropping' : '')
+              }
+              onDragOver={(e) => {
+                if (locked) return;
+                e.preventDefault();
+                setDropId(cat.id);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropId(null);
+              }}
               onDrop={(e) => onDrop(e, cat)}
             >
               <div className="ghead" onClick={(e) => onHeadClick(e, cat, index)}>
                 <CaretIcon />
                 <span className="dot" style={{ background: cat.color }} />
-                <span className="gname">{index + 1} {catLabel(bom.lang, cat) || t('bom.unnamedCategory')}</span>
+                <span className="gname">
+                  {index + 1} {catLabel(bom.lang, cat) || t('bom.unnamedCategory')}
+                </span>
                 <span className="count">{items.length}</span>
                 {isCurrent && <span className="tag">{t('bom.currentTag')}</span>}
               </div>
               <div className="gbody">
-                {items.length
-                  ? items.map((it) => <ItemRow key={it.id} bom={bom} it={it} cat={cat} />)
-                  : <div className="slot">{t('bom.dropHere')}</div>}
+                {items.length ? (
+                  items.map((it) => <ItemRow key={it.id} bom={bom} it={it} cat={cat} />)
+                ) : (
+                  <div className="slot">{t('bom.dropHere')}</div>
+                )}
               </div>
             </div>
           );
@@ -105,12 +136,12 @@ function Rail({ bom, width }: { bom: Bom; lang: Lang; dataRev: number; width: nu
       </div>
 
       <div id="railFoot">
-        <button id="copyBtn" type="button" onClick={() => void copyToClipboard(bom)}><CopyIcon /><span>{t('bom.copy')}</span></button>
+        <button id="copyBtn" type="button" onClick={() => void copyToClipboard(bom)}>
+          <CopyIcon />
+          <span>{t('bom.copy')}</span>
+        </button>
         {/* Bấm được nhiều lần: lần đầu sinh dòng, các lần sau cập nhật dòng theo BOM */}
-        <button
-          id="generateBtn" type="button" disabled={locked || !!bom.remote?.closed}
-          onClick={() => void generateLines(bom)}
-        >
+        <button id="generateBtn" type="button" disabled={locked || !!bom.remote?.closed} onClick={() => void generateLines(bom)}>
           {bom.remote?.generatedAt ? t('bom.sync') : t('bom.generate')}
         </button>
       </div>

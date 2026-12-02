@@ -8,11 +8,17 @@ const stateShape = z.object({
   cell: z.number().positive().catch(100),
   cats: z.array(z.object({ id: z.string().min(1), names })),
   images: z.array(z.object({ id: z.string(), ox: z.number().catch(0), oy: z.number().catch(0), w: z.number(), h: z.number() })),
-  items: z.array(z.object({
-    id: z.string().min(1), no: z.number().int().positive(), catId: z.string(),
-    imgId: z.string().nullish(), x: z.number(), y: z.number(),
-    data: z.record(z.string(), z.unknown()).catch({}),
-  })),
+  items: z.array(
+    z.object({
+      id: z.string().min(1),
+      no: z.number().int().positive(),
+      catId: z.string(),
+      imgId: z.string().nullish(),
+      x: z.number(),
+      y: z.number(),
+      data: z.record(z.string(), z.unknown()).catch({}),
+    }),
+  ),
 });
 
 /** Lý do chưa sinh được dòng; giao diện tự dịch theo `code`. */
@@ -63,7 +69,10 @@ export function planLines(rawState: unknown, poNumber: string): { lines: Planned
     const catIndex = cats.findIndex((c) => c.id === item.catId);
     const image = images.find((im) => im.id === item.imgId);
     if (catIndex < 0) return { lines: [], issues: [{ code: 'invalid_state' }] };
-    if (!image) { issues.push({ code: 'marker_off_drawing', marker: item.no }); continue; }
+    if (!image) {
+      issues.push({ code: 'marker_off_drawing', marker: item.no });
+      continue;
+    }
 
     const cat = cats[catIndex];
     const categoryNames = { vi: cat.names.vi.trim(), zh: cat.names.zh.trim() };

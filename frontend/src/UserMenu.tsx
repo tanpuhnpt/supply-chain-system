@@ -28,21 +28,30 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const input = (key: keyof typeof f, label: UiText, autoComplete: string, autoFocus = false) => (
     <Field label={tx(label)}>
       <input
-        type="password" autoComplete={autoComplete} autoFocus={autoFocus}
-        value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })}
+        type="password"
+        autoComplete={autoComplete}
+        autoFocus={autoFocus}
+        value={f[key]}
+        onChange={(e) => setF({ ...f, [key]: e.target.value })}
       />
     </Field>
   );
 
   return (
     <Modal title={tx('Đổi mật khẩu')} onClose={onClose}>
-      {done ? <OkMsg>{tx('Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.')}</OkMsg> : (
+      {done ? (
+        <OkMsg>{tx('Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.')}</OkMsg>
+      ) : (
         <form onSubmit={submit}>
           {input('old_password', msg('Mật khẩu hiện tại'), 'current-password', true)}
           {input('new_password', msg('Mật khẩu mới (tối thiểu 6 ký tự)'), 'new-password')}
           {input('again', msg('Nhập lại mật khẩu mới'), 'new-password')}
           <ErrorMsg error={mismatch ? tx('Mật khẩu nhập lại không khớp') : error} />
-          <ModalFooter><button type="submit" disabled={busy || !ready}>{tx('Lưu')}</button></ModalFooter>
+          <ModalFooter>
+            <button type="submit" disabled={busy || !ready}>
+              {tx('Lưu')}
+            </button>
+          </ModalFooter>
         </form>
       )}
     </Modal>
@@ -59,7 +68,10 @@ export default function UserMenu({ user, onLogout }: { user: User; onLogout: () 
     <div className="relative" ref={ref}>
       <button
         className="min-w-0 gap-2 bg-transparent px-1.5 text-ink hover:bg-soft"
-        aria-haspopup="true" aria-expanded={open} aria-label={tx('Tài khoản {name}', { name: user.username })} onClick={() => setOpen(!open)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={tx('Tài khoản {name}', { name: user.username })}
+        onClick={() => setOpen(!open)}
       >
         <Avatar name={user.full_name} />
         <span className="max-w-40 truncate max-lg:hidden">{user.username}</span>
@@ -73,10 +85,23 @@ export default function UserMenu({ user, onLogout }: { user: User; onLogout: () 
           </div>
           {/* Điện thoại: chọn ngôn ngữ ở đây vì thanh đầu trang không đủ chỗ */}
           <div className="mb-1 hidden items-center justify-between gap-2 border-b border-line px-2.5 pb-2 text-[13px] phone:flex">
-            <span>{t('common.language')}</span><LanguageSwitcher />
+            <span>{t('common.language')}</span>
+            <LanguageSwitcher />
           </div>
-          <button className={itemClass} onClick={() => { setOpen(false); setChanging(true); }}><Icon name="key" />{tx('Đổi mật khẩu')}</button>
-          <button className={itemClass} onClick={onLogout}><Icon name="logout" />{tx('Đăng xuất')}</button>
+          <button
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              setChanging(true);
+            }}
+          >
+            <Icon name="key" />
+            {tx('Đổi mật khẩu')}
+          </button>
+          <button className={itemClass} onClick={onLogout}>
+            <Icon name="logout" />
+            {tx('Đăng xuất')}
+          </button>
         </div>
       )}
       {changing && <ChangePasswordModal onClose={() => setChanging(false)} />}

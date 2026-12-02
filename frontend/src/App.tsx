@@ -51,60 +51,119 @@ function Bell({ role }: { role: Role }) {
   const [group, setGroup] = useState<NotificationGroup | null>(null);
   const [open, setOpen] = useState(false);
   const groups = NOTIFICATION_GROUPS.filter((g) => (g.roles as readonly Role[]).includes(role));
-  const load = () => get<NotificationList>(`/notifications?limit=${limit}${group ? `&group=${group}` : ''}`).then(setData).catch(() => {});
+  const load = () =>
+    get<NotificationList>(`/notifications?limit=${limit}${group ? `&group=${group}` : ''}`)
+      .then(setData)
+      .catch(() => {});
   // Máy chủ báo khi có thông báo mới; hỏi lại mỗi 5 phút phòng khi kênh sự kiện bị chặn (proxy)
-  useEffect(() => { void load(); const t = setInterval(load, 5 * 60_000); return () => clearInterval(t); }, [limit, group]);
-  useServerEvents((e) => { if (e.type === 'notifications' || e.type === 'sync') void load(); });
+  useEffect(() => {
+    void load();
+    const t = setInterval(load, 5 * 60_000);
+    return () => clearInterval(t);
+  }, [limit, group]);
+  useServerEvents((e) => {
+    if (e.type === 'notifications' || e.type === 'sync') void load();
+  });
   /* Mỗi lần mở khung bắt đầu lại từ những thông báo mới nhất (giữ nhóm đang chọn). */
   const toggle = () => {
-    if (!open) { if (limit === PAGE) void load(); else setLimit(PAGE); }
+    if (!open) {
+      if (limit === PAGE) void load();
+      else setLimit(PAGE);
+    }
     setOpen(!open);
   };
-  const pickGroup = (g: NotificationGroup | null) => { setGroup(g); setLimit(PAGE); };
-  const readAll = async () => { await post('/notifications/read'); void load(); };
+  const pickGroup = (g: NotificationGroup | null) => {
+    setGroup(g);
+    setLimit(PAGE);
+  };
+  const readAll = async () => {
+    await post('/notifications/read');
+    void load();
+  };
   const ref = useDismiss(open, () => setOpen(false));
   const openItem = (n: Notification) => {
-    if (!n.is_read) void post('/notifications/read', { ids: [n.id] }).then(load).catch(() => {});
+    if (!n.is_read)
+      void post('/notifications/read', { ids: [n.id] })
+        .then(load)
+        .catch(() => {});
     const to = targetOf(n);
-    if (to) { setOpen(false); nav(to); }
+    if (to) {
+      setOpen(false);
+      nav(to);
+    }
   };
 
   return (
     <div className="relative phone:static" ref={ref}>
       <button
-        className={iconButtonClass + ' relative'} onClick={toggle} aria-expanded={open}
+        className={iconButtonClass + ' relative'}
+        onClick={toggle}
+        aria-expanded={open}
         aria-label={data.unread > 0 ? tx('Thông báo, {n} chưa đọc', { n: data.unread }) : tx('Thông báo')}
       >
         <Icon name="bell" size={20} />
-        {data.unread > 0 && <span className="absolute top-0 right-0 min-w-4.5 rounded-full bg-danger px-1 text-[11px] leading-4.5 font-semibold text-white">{data.unread}</span>}
+        {data.unread > 0 && (
+          <span className="absolute top-0 right-0 min-w-4.5 rounded-full bg-danger px-1 text-[11px] leading-4.5 font-semibold text-white">
+            {data.unread}
+          </span>
+        )}
       </button>
       {open && (
         <div className="absolute top-12 right-0 z-40 flex max-h-[min(30rem,75vh)] w-96 flex-col overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-pop phone:top-14 phone:right-2 phone:w-[min(26rem,calc(100%-1rem))]">
           <div className="flex items-center justify-between gap-2 border-b border-line py-1.5 pr-2 pl-4">
             <h2>{tx('Thông báo')}</h2>
-            <button className={linkButtonClass + ' text-xs'} onClick={readAll}>{tx('Đọc hết')}</button>
+            <button className={linkButtonClass + ' text-xs'} onClick={readAll}>
+              {tx('Đọc hết')}
+            </button>
           </div>
           {groups.length > 1 && (
-            <div role="group" aria-label={tx('Nhóm thông báo')} className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line px-3 py-2">
+            <div
+              role="group"
+              aria-label={tx('Nhóm thông báo')}
+              className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line px-3 py-2"
+            >
               {[{ key: null, label: msg('Tất cả') }, ...groups].map((g) => (
-                <button key={g.key ?? 'all'} type="button" aria-pressed={group === g.key} className={chipClass(group === g.key) + ' min-h-7! px-2.5 py-0.5 text-xs'} onClick={() => pickGroup(g.key)}>
+                <button
+                  key={g.key ?? 'all'}
+                  type="button"
+                  aria-pressed={group === g.key}
+                  className={chipClass(group === g.key) + ' min-h-7! px-2.5 py-0.5 text-xs'}
+                  onClick={() => pickGroup(g.key)}
+                >
                   {tx(g.label)}
                 </button>
               ))}
             </div>
           )}
           <div className="overflow-auto">
-            {data.items.length === 0 && <p className="p-6 text-center text-mute">{group ? tx('Không có thông báo trong nhóm này') : tx('Chưa có thông báo')}</p>}
+            {data.items.length === 0 && (
+              <p className="p-6 text-center text-mute">{group ? tx('Không có thông báo trong nhóm này') : tx('Chưa có thông báo')}</p>
+            )}
             {data.items.map((n) => (
               <button
-                key={n.id} onClick={() => openItem(n)}
-                className={'flex w-full items-start justify-start gap-2.5 rounded-none border-b border-line px-4 py-2.5 text-left font-normal text-ink hover:bg-soft ' + (n.is_read ? 'bg-transparent' : 'bg-brand-soft/60')}
+                key={n.id}
+                onClick={() => openItem(n)}
+                className={
+                  'flex w-full items-start justify-start gap-2.5 rounded-none border-b border-line px-4 py-2.5 text-left font-normal text-ink hover:bg-soft ' +
+                  (n.is_read ? 'bg-transparent' : 'bg-brand-soft/60')
+                }
               >
-                <span aria-hidden="true" className={'mt-1.5 size-2 shrink-0 rounded-full ' + (n.is_read ? 'bg-line-strong' : 'bg-orange-500')} />
+                <span
+                  aria-hidden="true"
+                  className={'mt-1.5 size-2 shrink-0 rounded-full ' + (n.is_read ? 'bg-line-strong' : 'bg-orange-500')}
+                />
                 <span className="min-w-0">
                   {/* Máy chủ soạn sẵn câu tiếng Việt; notificationParts đổi sang ngôn ngữ đang dùng */}
                   <span className="block wrap-break-word">
-                    {notificationParts(n, tx).map((p, i) => (p.keep ? <span key={i} className="whitespace-nowrap">{p.text}</span> : p.text))}
+                    {notificationParts(n, tx).map((p, i) =>
+                      p.keep ? (
+                        <span key={i} className="whitespace-nowrap">
+                          {p.text}
+                        </span>
+                      ) : (
+                        p.text
+                      ),
+                    )}
                   </span>
                   <span className="block text-xs text-mute">{fmtDate(n.created_at)}</span>
                   {!n.can_open && <span className="block text-xs text-danger">{tx('Bạn không còn quyền mở nội dung này')}</span>}
@@ -113,7 +172,9 @@ function Bell({ role }: { role: Role }) {
             ))}
             {data.has_more && (
               <div className="p-2 text-center">
-                <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setLimit(limit + PAGE)}>{tx('Xem thêm')}</button>
+                <button className={textButtonClass + ' text-xs touch:min-h-11'} onClick={() => setLimit(limit + PAGE)}>
+                  {tx('Xem thêm')}
+                </button>
               </div>
             )}
           </div>
@@ -125,7 +186,9 @@ function Bell({ role }: { role: Role }) {
 
 const Brand = () => (
   <div className="flex shrink-0 items-center gap-2.5">
-    <span className="inline-flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-teal-700 to-sky-700 text-lg font-bold text-white shadow-card">T</span>
+    <span className="inline-flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-teal-700 to-sky-700 text-lg font-bold text-white shadow-card">
+      T
+    </span>
     {/* Máy tính bảng rất hẹp (dưới 768px): chỉ còn biểu tượng để menu có chỗ */}
     <span className="leading-tight max-md:sr-only phone:not-sr-only">
       <span className="block text-base font-bold tracking-[2px]">TRIHO</span>
@@ -144,7 +207,7 @@ function useLastPaths() {
   useEffect(() => {
     if (section) setLast((p) => (p[section] === pathname + search ? p : { ...p, [section]: pathname + search }));
   }, [section, pathname, search]);
-  return (to: string) => (to === section ? to : last[to] ?? to);
+  return (to: string) => (to === section ? to : (last[to] ?? to));
 }
 
 /** Khung ứng dụng cho hai loại thiết bị (xem `phone` trong styles.css).
@@ -160,25 +223,41 @@ function Shell({ user, onLogout, children }: { user: User; onLogout: () => void;
   const width = fill ? 'w-full px-3 ' : 'mx-auto max-w-360 px-[clamp(.75rem,2vw,1.5rem)] ';
   return (
     <div className={fill ? 'app-fill' : ''}>
-      <a href="#noi-dung" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow-pop">{tx('Đến nội dung chính')}</a>
+      <a
+        href="#noi-dung"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow-pop"
+      >
+        {tx('Đến nội dung chính')}
+      </a>
       {/* Điện thoại không làm mờ nền: backdrop-filter sẽ giữ thanh menu cố định ở đáy lại bên trong thanh đầu trang */}
       <header className="sticky top-0 z-30 shrink-0 border-b border-line bg-white/90 shadow-card backdrop-blur-md phone:bg-white phone:backdrop-filter-none">
         {/* Hai cột hai bên bằng nhau nên menu nằm đúng giữa thanh */}
         <div className={width + 'grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 phone:flex'}>
-          <div className="flex h-14 items-center"><Brand /></div>
-          <nav aria-label={tx('Phân hệ')} className="flex justify-center gap-1.5 max-lg:gap-1 phone:fixed phone:inset-x-0 phone:bottom-0 phone:border-t phone:border-line phone:bg-white phone:px-2 phone:pt-1 phone:pb-[calc(0.25rem+env(safe-area-inset-bottom))] phone:shadow-pop">
+          <div className="flex h-14 items-center">
+            <Brand />
+          </div>
+          <nav
+            aria-label={tx('Phân hệ')}
+            className="flex justify-center gap-1.5 max-lg:gap-1 phone:fixed phone:inset-x-0 phone:bottom-0 phone:border-t phone:border-line phone:bg-white phone:px-2 phone:pt-1 phone:pb-[calc(0.25rem+env(safe-area-inset-bottom))] phone:shadow-pop"
+          >
             {NAV.filter((n) => n.roles.includes(user.role)).map((n) => (
               <NavLink
-                key={n.to} to={target(n.to)}
-                className={({ isActive }) => 'flex min-h-10 items-center justify-center gap-2 rounded-full px-4 font-medium whitespace-nowrap no-underline transition-colors hover:no-underline touch:min-h-11 max-lg:min-h-12 max-lg:flex-col max-lg:gap-0 max-lg:rounded-2xl max-lg:px-2.5 max-lg:text-xs phone:min-h-14 phone:max-w-40 phone:flex-1 phone:gap-0.5 phone:px-1 '
-                  + (isActive ? 'bg-brand text-white shadow-card' : 'text-body hover:bg-soft hover:text-ink')}
+                key={n.to}
+                to={target(n.to)}
+                className={({ isActive }) =>
+                  'flex min-h-10 items-center justify-center gap-2 rounded-full px-4 font-medium whitespace-nowrap no-underline transition-colors hover:no-underline touch:min-h-11 max-lg:min-h-12 max-lg:flex-col max-lg:gap-0 max-lg:rounded-2xl max-lg:px-2.5 max-lg:text-xs phone:min-h-14 phone:max-w-40 phone:flex-1 phone:gap-0.5 phone:px-1 ' +
+                  (isActive ? 'bg-brand text-white shadow-card' : 'text-body hover:bg-soft hover:text-ink')
+                }
               >
-                <Icon name={n.icon} size={18} className="phone:size-5.5" />{tx(n.label)}
+                <Icon name={n.icon} size={18} className="phone:size-5.5" />
+                {tx(n.label)}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex h-14 items-center gap-1.5">
-            <span className="phone:hidden"><LanguageSwitcher /></span>
+            <span className="phone:hidden">
+              <LanguageSwitcher />
+            </span>
             <Bell role={user.role} />
             <UserMenu user={user} onLogout={onLogout} />
           </div>
@@ -200,7 +279,10 @@ export default function App() {
 
   useEffect(() => {
     // Cookie phiên là httpOnly nên JS không thấy được: hỏi server xem còn đăng nhập không
-    get<User>('/auth/me').then(setUser).catch(() => setUser(null)).finally(() => setReady(true));
+    get<User>('/auth/me')
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setReady(true));
   }, []);
 
   const logout = async () => {
@@ -213,7 +295,17 @@ export default function App() {
   if (!user) {
     return (
       <Routes>
-        <Route path="/login" element={<Login onLogin={(u) => { setUser(u); nav(home(u.role)); }} />} />
+        <Route
+          path="/login"
+          element={
+            <Login
+              onLogin={(u) => {
+                setUser(u);
+                nav(home(u.role));
+              }}
+            />
+          }
+        />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );

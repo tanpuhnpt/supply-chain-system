@@ -1,0 +1,2 @@
+# Mọi file chữ lưu trong repo với xuống dòng LF (khớp Prettier), kể cả khi sửa trên Windows
+* text=auto eol=lf

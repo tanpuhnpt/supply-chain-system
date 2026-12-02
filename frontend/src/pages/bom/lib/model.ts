@@ -6,15 +6,27 @@ import { colName, pad2, clamp, uid } from './utils';
 import type { BomImage, BomItem, BomState, Category, LayerMove } from './types';
 
 /* ---------- khởi tạo ---------- */
-const defaultCategories = (): Category[] => CATEGORIES.map((c, i) => ({
-  id: c.id, names: { vi: c.vi, zh: c.zh }, color: PALETTE[i % PALETTE.length], open: true,
-}));
+const defaultCategories = (): Category[] =>
+  CATEGORIES.map((c, i) => ({
+    id: c.id,
+    names: { vi: c.vi, zh: c.zh },
+    color: PALETTE[i % PALETTE.length],
+    open: true,
+  }));
 
 /** Trạng thái ban đầu; `saved` là dữ liệu đã lưu trên máy chủ (nếu có). Số PO luôn lấy từ máy chủ. */
 export function createState(saved: Partial<BomState> | null, poNumber: string): BomState {
   const s: BomState = {
-    po: poNumber, zoom: 1, pan: { x: 40, y: 40 }, grid: true, cell: DEFAULT_CELL,
-    images: [], current: 0, seq: 0, cats: defaultCategories(), items: [],
+    po: poNumber,
+    zoom: 1,
+    pan: { x: 40, y: 40 },
+    grid: true,
+    cell: DEFAULT_CELL,
+    images: [],
+    current: 0,
+    seq: 0,
+    cats: defaultCategories(),
+    items: [],
   };
   if (saved && Array.isArray(saved.cats) && Array.isArray(saved.items)) {
     Object.assign(s, saved);
@@ -22,8 +34,13 @@ export function createState(saved: Partial<BomState> | null, poNumber: string): 
     if (!(s.cell > 0)) s.cell = DEFAULT_CELL;
     if (!s.cats.length) s.cats = defaultCategories();
     s.images = (Array.isArray(s.images) ? s.images : []).filter((im) => im && im.src && im.id);
-    s.images.forEach((im) => { im.ox = im.ox || 0; im.oy = im.oy || 0; });
-    s.items.forEach((it) => { if (!it.data) it.data = {}; });
+    s.images.forEach((im) => {
+      im.ox = im.ox || 0;
+      im.oy = im.oy || 0;
+    });
+    s.items.forEach((it) => {
+      if (!it.data) it.data = {};
+    });
     s.current = clamp(s.current | 0, 0, s.cats.length - 1);
   }
   s.po = poNumber;
@@ -57,7 +74,9 @@ export function moveImageLayer(s: BomState, id: string | null, how: LayerMove): 
 
 /** Marker chưa gắn bản vẽ (hoặc bản vẽ đã bị xoá) nhận bản vẽ mới nhất được tải lên. */
 export function adoptOrphans(s: BomState, im: BomImage) {
-  s.items.forEach((it) => { if (!imageById(s, it.imgId)) it.imgId = im.id; });
+  s.items.forEach((it) => {
+    if (!imageById(s, it.imgId)) it.imgId = im.id;
+  });
 }
 
 function worldOf(s: BomState, it: BomItem) {
@@ -89,10 +108,14 @@ export function itemCode(s: BomState, it: BomItem): string {
 /** Giữ nguyên thứ tự hiện có, đánh số liên tục 1..N theo thứ tự nhóm.
     Marker thuộc nhóm không còn tồn tại sẽ được chuyển về nhóm đầu tiên. */
 export function compactNumbers(s: BomState) {
-  s.items.forEach((it) => { if (!catById(s, it.catId)) it.catId = s.cats[0].id; });
+  s.items.forEach((it) => {
+    if (!catById(s, it.catId)) it.catId = s.cats[0].id;
+  });
   const ordered: BomItem[] = [];
   s.cats.forEach((cat) => ordered.push(...itemsOf(s, cat.id)));
-  ordered.forEach((it, i) => { it.no = i + 1; });
+  ordered.forEach((it, i) => {
+    it.no = i + 1;
+  });
   s.items = ordered;
 }
 
@@ -105,11 +128,13 @@ export function renumberByPosition(s: BomState) {
     list.sort((a, b) => {
       const pa = cellOf(s, a) ?? origin;
       const pb = cellOf(s, b) ?? origin;
-      return (pa.r - pb.r) || (pa.c - pb.c) || (pa.wy - pb.wy) || (pa.wx - pb.wx);
+      return pa.r - pb.r || pa.c - pb.c || pa.wy - pb.wy || pa.wx - pb.wx;
     });
     ordered.push(...list);
   });
-  s.items.forEach((it) => { if (!ordered.includes(it)) ordered.push(it); });
+  s.items.forEach((it) => {
+    if (!ordered.includes(it)) ordered.push(it);
+  });
   s.items = ordered;
   compactNumbers(s);
 }
@@ -144,7 +169,8 @@ export function addCategory(s: BomState) {
   s.cats.push({
     id: uid('c'),
     names: { vi: '', zh: '' }, // người dùng tự đặt; điền sẵn dễ để sót tên của một ngôn ngữ
-    color: PALETTE[s.cats.length % PALETTE.length], open: true,
+    color: PALETTE[s.cats.length % PALETTE.length],
+    open: true,
   });
 }
 
@@ -156,4 +182,3 @@ export function removeCategory(s: BomState, index: number) {
   if (s.current >= s.cats.length) s.current = s.cats.length - 1;
   compactNumbers(s);
 }
-

@@ -22,16 +22,27 @@ test('nhập kho cập nhật tồn, số đã nhận và trạng thái; xuất 
   const bal = (await api('GET', '/stock/balances?q=TH395-1', kho)).data;
   assert.equal(bal[0].qty, 100);
 
-  assert.equal((await api('POST', '/stock/outbound', kho,
-    { material_id: rec.material_id, location_id: loc, position: 'A', qty: 101 })).status, 400);
-  assert.equal((await api('POST', '/stock/outbound', kho,
-    { material_id: rec.material_id, location_id: loc, position: 'A', qty: 30 })).status, 201);
+  assert.equal(
+    (await api('POST', '/stock/outbound', kho, { material_id: rec.material_id, location_id: loc, position: 'A', qty: 101 })).status,
+    400,
+  );
+  assert.equal(
+    (await api('POST', '/stock/outbound', kho, { material_id: rec.material_id, location_id: loc, position: 'A', qty: 30 })).status,
+    201,
+  );
   assert.equal((await api('GET', '/stock/balances?q=TH395-1', kho)).data[0].qty, 70);
 
   // Kiểm kê chỉ Admin; ghi giao dịch adjustment bằng chênh lệch
-  assert.equal((await api('POST', '/stock/stocktake', kho,
-    { material_id: rec.material_id, location_id: loc, position: 'A', counted_qty: 65 })).status, 403);
-  const st = await api('POST', '/stock/stocktake', admin, { material_id: rec.material_id, location_id: loc, position: 'A', counted_qty: 65 });
+  assert.equal(
+    (await api('POST', '/stock/stocktake', kho, { material_id: rec.material_id, location_id: loc, position: 'A', counted_qty: 65 })).status,
+    403,
+  );
+  const st = await api('POST', '/stock/stocktake', admin, {
+    material_id: rec.material_id,
+    location_id: loc,
+    position: 'A',
+    counted_qty: 65,
+  });
   assert.equal(st.data.diff, -5);
   assert.equal((await api('GET', '/stock/balances?q=TH395-1', admin)).data[0].qty, 65);
 });
@@ -63,7 +74,10 @@ test('mở vật tư theo mã; ngưỡng tồn thấp chỉ Admin đặt; dòng 
 
   // Dòng PO để gắn khi xuất: có cả dòng đã nhận đủ, người mua hàng chỉ thấy PO được giao
   const lines = (await api('GET', `/stock/material-lines?material_id=${m.id}`, kho)).data;
-  assert.deepEqual(lines.map((l: Row) => l.line_code), ['PO-0806-5-16-X04']);
+  assert.deepEqual(
+    lines.map((l: Row) => l.line_code),
+    ['PO-0806-5-16-X04'],
+  );
   assert.equal('unit_price' in lines[0], false);
   assert.equal((await api('GET', `/stock/material-lines?material_id=${m.id}`, b2)).data.length, 0);
 

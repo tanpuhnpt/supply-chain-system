@@ -7,14 +7,23 @@
   ],
   "scripts": {
     "dev": "npm run dev -w backend",
-    "seed": "npm run seed -w backend",
-    "seed:demo": "npm run seed:demo -w backend",
-    "seed:bulk": "npm run seed:bulk -w backend",
+    "seed": "npm run seed -w backend --",
     "migrate": "npm run migrate -w backend",
     "db:push": "npm run db:push -w backend --",
-    "test": "npm test -w backend",
+    "test": "npm test -w backend && npm test -w frontend",
     "build": "npm run build -w frontend && npm run build -w backend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
-    "start": "npm run start -w backend"
+    "start": "npm run start -w backend",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
   }
 }

@@ -21,10 +21,30 @@ type Place = MaterialDetail['balances'][number];
    một bố cục và chỉ khác độ phóng. `header`…`balance` là chiều cao từng ô; `inset`, `top` là lề trên của ô
    mã và vị trí; `loc`, `number` là cỡ chữ; `qr` là cạnh mã QR. */
 const PORTRAIT = {
-  width: 620, margin: 24, header: 70, description: 76, codeLoc: 130, inset: 15, top: 14, loc: 38, balance: 164, number: 90, qr: 205,
+  width: 620,
+  margin: 24,
+  header: 70,
+  description: 76,
+  codeLoc: 130,
+  inset: 15,
+  top: 14,
+  loc: 38,
+  balance: 164,
+  number: 90,
+  qr: 205,
 };
 const LANDSCAPE: typeof PORTRAIT = {
-  width: 760, margin: 22, header: 56, description: 60, codeLoc: 92, inset: 8, top: 2, loc: 30, balance: 124, number: 70, qr: 120,
+  width: 760,
+  margin: 22,
+  header: 56,
+  description: 60,
+  codeLoc: 92,
+  inset: 8,
+  top: 2,
+  loc: 30,
+  balance: 124,
+  number: 70,
+  qr: 120,
 };
 const FONT = 'Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
 
@@ -32,8 +52,22 @@ const FONT = 'Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-
 type Unit = (n: number) => string;
 
 /** Chữ tự thu nhỏ cho vừa khung cao `height`: giảm cỡ từ `size`, vẫn tràn mới cho ngắt giữa chữ. */
-function Fit({ u, size, line = 1.3, height = size * line + 1, wrap, weight = 700, children }: {
-  u: Unit; size: number; line?: number; height?: number; wrap?: boolean; weight?: number; children: ReactNode;
+function Fit({
+  u,
+  size,
+  line = 1.3,
+  height = size * line + 1,
+  wrap,
+  weight = 700,
+  children,
+}: {
+  u: Unit;
+  size: number;
+  line?: number;
+  height?: number;
+  wrap?: boolean;
+  weight?: number;
+  children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
@@ -46,7 +80,10 @@ function Fit({ u, size, line = 1.3, height = size * line + 1, wrap, weight = 700
     const shrink = (from: number, min: number) => {
       let s = from;
       el.style.fontSize = u(s);
-      while (s > min && overflows()) { s -= size * 0.04; el.style.fontSize = u(s); }
+      while (s > min && overflows()) {
+        s -= size * 0.04;
+        el.style.fontSize = u(s);
+      }
       return s;
     };
     el.style.whiteSpace = wrap ? 'normal' : 'nowrap';
@@ -59,13 +96,17 @@ function Fit({ u, size, line = 1.3, height = size * line + 1, wrap, weight = 700
   });
   return (
     <div ref={box} className="w-full shrink-0 overflow-hidden" style={{ maxHeight: u(height) }}>
-      <div ref={text} style={{ lineHeight: line, fontWeight: weight }}>{children}</div>
+      <div ref={text} style={{ lineHeight: line, fontWeight: weight }}>
+        {children}
+      </div>
     </div>
   );
 }
 
 const Caption = ({ u, children }: { u: Unit; children: ReactNode }) => (
-  <div className="shrink-0 whitespace-nowrap" style={{ fontSize: u(11), lineHeight: 1.35, fontWeight: 700, color: '#555' }}>{children}</div>
+  <div className="shrink-0 whitespace-nowrap" style={{ fontSize: u(11), lineHeight: 1.35, fontWeight: 700, color: '#555' }}>
+    {children}
+  </div>
 );
 
 function StockCard({ material, place, qr, size }: { material: MaterialDetail; place?: Place; qr: string; size: PaperSize }) {
@@ -85,31 +126,52 @@ function StockCard({ material, place, qr, size }: { material: MaterialDetail; pl
     >
       <div className="flex h-full flex-col overflow-hidden" style={{ border: rule(4) }}>
         <div className="flex items-center" style={{ ...row(d.header, 4), padding: side, gap: u(16) }}>
-          <div className="min-w-0 flex-1"><Fit u={u} size={28} weight={900}>库存物料卡 STOCK CARD</Fit></div>
+          <div className="min-w-0 flex-1">
+            <Fit u={u} size={28} weight={900}>
+              库存物料卡 STOCK CARD
+            </Fit>
+          </div>
           <div style={{ fontSize: u(12), fontWeight: 700 }}>{new Date().toLocaleDateString('sv-SE')}</div>
         </div>
 
         <div className="flex flex-col justify-center" style={{ ...row(d.description, 2), padding: side }}>
           <Caption u={u}>MATERIAL DESCRIPTION / 物料描述</Caption>
-          <Fit u={u} size={23} height={d.description - 22} wrap>{material.name}</Fit>
+          <Fit u={u} size={23} height={d.description - 22} wrap>
+            {material.name}
+          </Fit>
         </div>
 
         <div className="flex" style={{ ...row(d.codeLoc, 2), padding: `${u(d.inset)} ${u(24)}` }}>
           <div className="flex min-w-0 flex-1 flex-col" style={{ ...column, padding: `${u(d.top)} ${u(14)} 0 ${u(24)}` }}>
             <Caption u={u}>MATERIAL CODE / 物料编码</Caption>
-            <Fit u={u} size={21} height={52} weight={900}>{material.code}</Fit>
+            <Fit u={u} size={21} height={52} weight={900}>
+              {material.code}
+            </Fit>
           </div>
-          <div className="flex min-w-0 flex-1 flex-col items-center text-center" style={{ ...column, paddingLeft: u(12), paddingRight: u(12) }}>
+          <div
+            className="flex min-w-0 flex-1 flex-col items-center text-center"
+            style={{ ...column, paddingLeft: u(12), paddingRight: u(12) }}
+          >
             <Caption u={u}>LOC / 存放货位</Caption>
-            <Fit u={u} size={d.loc} weight={900}>{place?.location_code ?? '—'}</Fit>
-            {place?.position && <Fit u={u} size={15}>{place.position}</Fit>}
+            <Fit u={u} size={d.loc} weight={900}>
+              {place?.location_code ?? '—'}
+            </Fit>
+            {place?.position && (
+              <Fit u={u} size={15}>
+                {place.position}
+              </Fit>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col items-center justify-center text-center" style={{ ...row(d.balance, 4), padding: side }}>
           <Caption u={u}>INVENTORY BALANCE / 库存在册</Caption>
-          <Fit u={u} size={d.number} line={1.15} weight={900}>{place?.qty ?? 0}</Fit>
-          <Fit u={u} size={18}>单位 UNIT: {material.unit || '—'}</Fit>
+          <Fit u={u} size={d.number} line={1.15} weight={900}>
+            {place?.qty ?? 0}
+          </Fit>
+          <Fit u={u} size={18}>
+            单位 UNIT: {material.unit || '—'}
+          </Fit>
         </div>
 
         <div className="flex shrink-0 items-center justify-between" style={{ marginTop: u(2), padding: side }}>
@@ -128,7 +190,9 @@ export default function LabelDialog({ material, onClose }: { material: MaterialD
   const [qr, setQr] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    void QRCode.toDataURL(material.code, { width: 800, margin: 1 }).then(setQr).catch((e) => setError(errorText(e)));
+    void QRCode.toDataURL(material.code, { width: 800, margin: 1 })
+      .then(setQr)
+      .catch((e) => setError(errorText(e)));
   }, [material.code]);
 
   const print = () => {
@@ -146,17 +210,27 @@ export default function LabelDialog({ material, onClose }: { material: MaterialD
         <Field label={tx('Vị trí in trên thẻ')}>
           <select value={at} onChange={(e) => setAt(Number(e.target.value))}>
             {material.balances.map((b, i) => (
-              <option key={i} value={i}>{b.location_code}{b.position && ` · ${b.position}`} ({tx('tồn {n}', { n: b.qty })})</option>
+              <option key={i} value={i}>
+                {b.location_code}
+                {b.position && ` · ${b.position}`} ({tx('tồn {n}', { n: b.qty })})
+              </option>
             ))}
           </select>
         </Field>
       )}
       <div className="my-3 flex justify-center overflow-auto rounded-xl bg-soft p-3">
         {/* Xem trước thu nhỏ */}
-        <div className="border border-line" style={{ zoom: Math.min(1, 120 / Math.max(width, height)) }}>{card}</div>
+        <div className="border border-line" style={{ zoom: Math.min(1, 120 / Math.max(width, height)) }}>
+          {card}
+        </div>
       </div>
       <ErrorMsg error={error} />
-      <ModalFooter><button disabled={!qr} onClick={print}><Icon name="printer" />{tx('In nhãn')}</button></ModalFooter>
+      <ModalFooter>
+        <button disabled={!qr} onClick={print}>
+          <Icon name="printer" />
+          {tx('In nhãn')}
+        </button>
+      </ModalFooter>
       {/* Bản in thật: nằm ngoài ứng dụng, chỉ hiện trên giấy (xem styles.css) */}
       {createPortal(
         <div className="print-label" aria-hidden="true">

@@ -61,8 +61,12 @@ export const tx = <T>(fn: (db: Db) => Promise<T>): Promise<T> => prisma.$transac
 export const sessionPool = new pg.Pool({ connectionString: config.databaseUrl });
 
 /* BigInt (id) và Decimal (số lượng, tiền) không có sẵn trong JSON: trả ra dạng số như trước đây (pg parser). */
-(BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function toJSON(this: bigint) { return Number(this); };
-(Prisma.Decimal.prototype as unknown as { toJSON: () => number }).toJSON = function toJSON(this: Prisma.Decimal) { return this.toNumber(); };
+(BigInt.prototype as unknown as { toJSON: () => number }).toJSON = function toJSON(this: bigint) {
+  return Number(this);
+};
+(Prisma.Decimal.prototype as unknown as { toJSON: () => number }).toJSON = function toJSON(this: Prisma.Decimal) {
+  return this.toNumber();
+};
 
 /** Ép giá trị số từ CSDL (bigint / Decimal / number / null) về number. */
 export const num = (v: bigint | number | Prisma.Decimal | string | null | undefined): number => Number(v ?? 0);
@@ -78,11 +82,13 @@ export type Row = any;
 export { HttpError, bad, forbidden, notFound }; // định nghĩa và danh sách mã lỗi: errors.ts
 
 /** Mã lỗi Prisma (ví dụ P2002 = trùng khóa duy nhất, P2003 = sai khóa ngoại). */
-export const prismaCode = (e: unknown): string | undefined =>
-  e instanceof Prisma.PrismaClientKnownRequestError ? e.code : undefined;
+export const prismaCode = (e: unknown): string | undefined => (e instanceof Prisma.PrismaClientKnownRequestError ? e.code : undefined);
 
-export const wrap = (fn: (req: Request, res: Response, next: NextFunction) => unknown): RequestHandler =>
-  (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
+export const wrap =
+  (fn: (req: Request, res: Response, next: NextFunction) => unknown): RequestHandler =>
+  (req, res, next) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
 
 export function parse<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
   const r = schema.safeParse(data);
@@ -116,8 +122,10 @@ export function sendPage<T>(res: Response, rows: T[], limit: number, map: (r: T)
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /** Gắn `full_name` của người thao tác vào dòng kết quả (thay cho quan hệ `user` lồng nhau). */
-export const flattenUser = <T extends { user: { full_name: string } | null }>({ user, ...rest }: T) =>
-  ({ ...rest, full_name: user?.full_name ?? null });
+export const flattenUser = <T extends { user: { full_name: string } | null }>({ user, ...rest }: T) => ({
+  ...rest,
+  full_name: user?.full_name ?? null,
+});
 
 // --- Xác thực / phân quyền ----------------------------------------------
 const sessionCall = (fn: (cb: (err?: unknown) => void) => void) =>
@@ -152,8 +160,10 @@ export const authenticate = wrap(async (req, _res, next) => {
   next();
 });
 
-export const requireRole = (...roles: Role[]): RequestHandler => (req, _res, next) =>
-  roles.includes(req.user.role) ? next() : next(forbidden());
+export const requireRole =
+  (...roles: Role[]): RequestHandler =>
+  (req, _res, next) =>
+    roles.includes(req.user.role) ? next() : next(forbidden());
 
 // --- Phạm vi PO của người mua hàng -------------------------------------------
 /** Điều kiện SQL: người mua hàng chỉ thấy PO được giao (`alias` là bí danh bảng purchase_orders). */
@@ -194,16 +204,14 @@ export const EVENT_CHANNEL = 'triho_events';
 export type AppEvent =
   | { type: 'notifications'; users: number[] }
   | { type: 'bom'; po: number; origin: string | null }
-  | { type: 'comments'; po: number; line: number };
+  | { type: 'comments'; po: number; line: number }
+  | { type: 'stages'; po: number; line: number };
 
 /** Phát qua pg_notify: gọi trong transaction thì chỉ tới nơi khi commit, rollback thì không phát. */
-export const publish = (db: Db, event: AppEvent) =>
-  db.$executeRaw`SELECT pg_notify(${EVENT_CHANNEL}, ${JSON.stringify(event)})`;
+export const publish = (db: Db, event: AppEvent) => db.$executeRaw`SELECT pg_notify(${EVENT_CHANNEL}, ${JSON.stringify(event)})`;
 
 // --- Thông báo -----------------------------------------------------
-export async function notify(
-  db: Db, userIds: number[], type: string, refEntity: string, refId: number | bigint, body: string,
-) {
+export async function notify(db: Db, userIds: number[], type: string, refEntity: string, refId: number | bigint, body: string) {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
   await db.notification.createMany({ data: ids.map((user_id) => ({ user_id, type, ref_entity: refEntity, ref_id: refId, body })) });

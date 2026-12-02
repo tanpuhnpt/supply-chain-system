@@ -35,8 +35,7 @@ function imageFile(url: string | null): string | null {
 }
 
 /** Ảnh dấu công ty (nếu có): đặt tệp company-stamp.png hoặc .jpg vào thư mục tải lên. */
-const stampFile = () =>
-  ['company-stamp.png', 'company-stamp.jpg'].map((n) => path.join(config.uploadDir, n)).find((f) => fs.existsSync(f));
+const stampFile = () => ['company-stamp.png', 'company-stamp.jpg'].map((n) => path.join(config.uploadDir, n)).find((f) => fs.existsSync(f));
 
 export interface PdfDocData {
   /** null: bản xem trước, chưa có số phiếu. */
@@ -49,10 +48,20 @@ export interface PdfDocData {
   /** Chế độ hình ảnh tiêu chuẩn: ảnh dòng to gấp đôi. */
   standard_images?: boolean;
   lines: {
-    line_no: number; product_name: string; material_code: string | null; qty_per_box: Prisma.Decimal | number; boxes: number; image_url: string | null;
+    line_no: number;
+    product_name: string;
+    material_code: string | null;
+    qty_per_box: Prisma.Decimal | number;
+    boxes: number;
+    image_url: string | null;
     // Chỉ có ở phiếu kiểm kê và phiếu tổng hợp
-    line_type?: TxnType | null; occurred_at?: Date | null; location_code?: string | null; position?: string | null;
-    qty_delta?: Prisma.Decimal | null; system_qty?: Prisma.Decimal | null; counted_qty?: Prisma.Decimal | null;
+    line_type?: TxnType | null;
+    occurred_at?: Date | null;
+    location_code?: string | null;
+    position?: string | null;
+    qty_delta?: Prisma.Decimal | null;
+    system_qty?: Prisma.Decimal | null;
+    counted_qty?: Prisma.Decimal | null;
   }[];
 }
 type DocLine = PdfDocData['lines'][number];
@@ -123,7 +132,16 @@ const TITLES: Record<DocType, { zh: string; vi: string }> = {
   stocktake: { zh: 'TRIHO 库存盘点单', vi: 'PHIẾU KIỂM KÊ' },
   mixed: { zh: 'TRIHO 仓库汇总单', vi: 'PHIẾU TỔNG HỢP KHO' },
 };
-const GRAY = { ink: '#0f172a', body: '#334155', mute: '#64748b', soft: '#94a3b8', faint: '#cbd5e1', hair: '#e8ecf2', box: '#e9ebee', boxIn: '#f8f9fb' };
+const GRAY = {
+  ink: '#0f172a',
+  body: '#334155',
+  mute: '#64748b',
+  soft: '#94a3b8',
+  faint: '#cbd5e1',
+  hair: '#e8ecf2',
+  box: '#e9ebee',
+  boxIn: '#f8f9fb',
+};
 
 const isAscii = (s: string) => /^[\x20-\x7e]*$/.test(s);
 /** Số lượng có dấu phân nhóm nghìn: 12,500. */
@@ -154,8 +172,17 @@ export function renderPdf(doc: PdfDocData): Promise<Buffer> {
 type Pdf = PDFKit.PDFDocument;
 
 /** Một dòng chữ không xuống dòng tại (x, y), `y` là đỉnh dòng chữ. */
-function line(pdf: Pdf, text: string, x: number, y: number, o: { font: string; size: number; color: string; width?: number; align?: 'left' | 'center' | 'right'; spacing?: number }) {
-  pdf.font(o.font).fontSize(o.size).fillColor(o.color)
+function line(
+  pdf: Pdf,
+  text: string,
+  x: number,
+  y: number,
+  o: { font: string; size: number; color: string; width?: number; align?: 'left' | 'center' | 'right'; spacing?: number },
+) {
+  pdf
+    .font(o.font)
+    .fontSize(o.size)
+    .fillColor(o.color)
     .text(text, x, y, { width: o.width, align: o.align ?? 'left', characterSpacing: o.spacing ?? 0, lineBreak: false });
 }
 
@@ -174,12 +201,18 @@ function wrap(pdf: Pdf, text: string, width: number): string[] {
   for (const para of text.split(/\r?\n/)) {
     let cur = '';
     for (const token of para.match(/\S+\s*|\s+/g) ?? ['']) {
-      if (pdf.widthOfString(cur + token) <= width) { cur += token; continue; }
+      if (pdf.widthOfString(cur + token) <= width) {
+        cur += token;
+        continue;
+      }
       if (cur.trim()) out.push(cur.trimEnd());
       cur = '';
       // Từ dài hơn cả dòng: ngắt theo ký tự
       for (const ch of token) {
-        if (pdf.widthOfString(cur + ch) > width && cur) { out.push(cur); cur = ''; }
+        if (pdf.widthOfString(cur + ch) > width && cur) {
+          out.push(cur);
+          cur = '';
+        }
         cur += ch;
       }
     }
@@ -195,7 +228,12 @@ function thumbnail(pdf: Pdf, url: string | null, px: number, py: number, size: n
   if (image) {
     pdf.save();
     pdf.roundedRect(px, py, size, size, 7).clip();
-    try { pdf.image(image, px, py, { cover: [size, size], align: 'center', valign: 'center' }); shown = true; } catch { /* bỏ qua */ }
+    try {
+      pdf.image(image, px, py, { cover: [size, size], align: 'center', valign: 'center' });
+      shown = true;
+    } catch {
+      /* bỏ qua */
+    }
     pdf.restore();
   }
   if (shown) pdf.roundedRect(px, py, size, size, 7).lineWidth(0.8).stroke(GRAY.hair);
@@ -206,7 +244,13 @@ function thumbnail(pdf: Pdf, url: string | null, px: number, py: number, size: n
     pdf.lineWidth(0.8).strokeColor(GRAY.faint);
     pdf.roundedRect(ix, iy, 11, 9, 1.5).stroke();
     pdf.circle(ix + 3.3, iy + 3, 1).stroke();
-    pdf.moveTo(ix + 1, iy + 8).lineTo(ix + 4.5, iy + 5).lineTo(ix + 6.5, iy + 6.6).lineTo(ix + 8.5, iy + 4.4).lineTo(ix + 10.5, iy + 6.5).stroke();
+    pdf
+      .moveTo(ix + 1, iy + 8)
+      .lineTo(ix + 4.5, iy + 5)
+      .lineTo(ix + 6.5, iy + 6.6)
+      .lineTo(ix + 8.5, iy + 4.4)
+      .lineTo(ix + 10.5, iy + 6.5)
+      .stroke();
   }
 }
 
@@ -225,14 +269,29 @@ function summaryRow(pdf: Pdf, l: DocLine, c: SummaryCols, minHeight: number) {
   const draw = (mid: number) => {
     const top = mid - (nameH + codeH + 2) / 2;
     pdf.font(FONT_BOLD).fontSize(8.5).fillColor(GRAY.ink).text(name, c.name.x, top, { width: c.name.w });
-    pdf.font(codeFont).fontSize(7).fillColor(GRAY.mute).text(code, c.name.x, top + nameH + 2, { width: c.name.w });
+    pdf
+      .font(codeFont)
+      .fontSize(7)
+      .fillColor(GRAY.mute)
+      .text(code, c.name.x, top + nameH + 2, { width: c.name.w });
     if (l.line_type) line(pdf, TYPE_NAMES[l.line_type], c.type.x, mid - 11, { font: FONT_BOLD, size: 7.5, color: GRAY.body });
     if (l.occurred_at) line(pdf, fmtTime(l.occurred_at), c.type.x, mid + 3, { font: MONO, size: 6, color: GRAY.mute });
     const placeTop = mid - (placeH + positionH) / 2;
     pdf.font(FONT_BOLD).fontSize(8).fillColor(GRAY.ink).text(place, c.place.x, placeTop, { width: c.place.w });
-    if (position) pdf.font(FONT).fontSize(7).fillColor(GRAY.mute).text(position, c.place.x, placeTop + placeH, { width: c.place.w });
+    if (position)
+      pdf
+        .font(FONT)
+        .fontSize(7)
+        .fillColor(GRAY.mute)
+        .text(position, c.place.x, placeTop + placeH, { width: c.place.w });
     const number = (value: Prisma.Decimal | null | undefined, col: { x: number; w: number }) =>
-      line(pdf, value == null ? '—' : fmtQty(value), col.x, mid - 5, { font: value == null ? FONT : MONO, size: 8, color: GRAY.body, width: col.w, align: 'right' });
+      line(pdf, value == null ? '—' : fmtQty(value), col.x, mid - 5, {
+        font: value == null ? FONT : MONO,
+        size: 8,
+        color: GRAY.body,
+        width: col.w,
+        align: 'right',
+      });
     number(l.system_qty, c.system);
     number(l.counted_qty, c.counted);
     const delta = new Prisma.Decimal(l.qty_delta ?? 0);
@@ -252,10 +311,12 @@ function summaryTotals(lines: DocLine[]) {
   return [
     ...(has('inbound') ? [['入库合计 / TỔNG NHẬP', sum((t) => t === 'inbound')] as const] : []),
     ...(has('outbound') ? [['出库合计 / TỔNG XUẤT', sum((t) => t === 'outbound')] as const] : []),
-    ...(has('adjustment') ? [
-      ['盘盈 / KIỂM KÊ THỪA', sum((t, d) => t === 'adjustment' && d.gt(0))] as const,
-      ['盘亏 / KIỂM KÊ THIẾU', sum((t, d) => t === 'adjustment' && d.lt(0))] as const,
-    ] : []),
+    ...(has('adjustment')
+      ? [
+          ['盘盈 / KIỂM KÊ THỪA', sum((t, d) => t === 'adjustment' && d.gt(0))] as const,
+          ['盘亏 / KIỂM KÊ THIẾU', sum((t, d) => t === 'adjustment' && d.lt(0))] as const,
+        ]
+      : []),
   ];
 }
 
@@ -269,8 +330,11 @@ function draw(pdf: Pdf, doc: PdfDocData) {
   const boxCols: Cols = doc.standard_images ? LARGE_COLS : COLS;
   const summaryCols: SummaryCols = doc.standard_images ? LARGE_SUMMARY_COLS : SUMMARY_COLS;
   const partnerLabel = isIn ? '供货单位 / NHÀ CUNG CẤP' : '收货客户 / KHÁCH HÀNG';
-  const partnerSign = summary ? '审核人签署 / NGƯỜI KIỂM TRA KÝ'
-    : isIn ? '供货单位确认签署 / NHÀ CUNG CẤP XÁC NHẬN' : '客户确认签署 / KHÁCH HÀNG XÁC NHẬN';
+  const partnerSign = summary
+    ? '审核人签署 / NGƯỜI KIỂM TRA KÝ'
+    : isIn
+      ? '供货单位确认签署 / NHÀ CUNG CẤP XÁC NHẬN'
+      : '客户确认签署 / KHÁCH HÀNG XÁC NHẬN';
 
   // --- Đầu phiếu ---
   line(pdf, 'TRIHO 库存管理系统 · HỆ THỐNG QUẢN LÝ KHO TRIHO', L, 81, { font: FONT_BOLD, size: 7, color: t.accent, spacing: 1.6 });
@@ -301,7 +365,10 @@ function draw(pdf: Pdf, doc: PdfDocData) {
   const card = (x: number, label: string, value: string | null) => {
     pdf.roundedRect(x, 155, cardW, 67, 9).lineWidth(1).fillAndStroke(t.card, t.line);
     line(pdf, label, x + 14, 173, { font: FONT_BOLD, size: 6.5, color: t.accent, spacing: 0.6 });
-    pdf.font(FONT_BOLD).fontSize(11).fillColor(GRAY.ink)
+    pdf
+      .font(FONT_BOLD)
+      .fontSize(11)
+      .fillColor(GRAY.ink)
       .text(value?.trim() || '未填写 / Chưa điền', x + 14, 187, { width: cardW - 28, height: 28, ellipsis: true });
   };
   card(L, '经办人员 / NGƯỜI THAO TÁC', doc.operator_name);
@@ -323,7 +390,10 @@ function draw(pdf: Pdf, doc: PdfDocData) {
     return y + HEAD_H;
   };
   const tableFrame = (bottom: number) => {
-    pdf.roundedRect(L, tableTop, W, bottom - tableTop, 9).lineWidth(1).stroke(t.line);
+    pdf
+      .roundedRect(L, tableTop, W, bottom - tableTop, 9)
+      .lineWidth(1)
+      .stroke(t.line);
   };
 
   let y = tableHeader(249);
@@ -342,11 +412,37 @@ function draw(pdf: Pdf, doc: PdfDocData) {
       height: Math.max(rowMin, nameH + 22, codeH + 22),
       draw: (mid: number) => {
         grand = grand.plus(total);
-        pdf.font(FONT_BOLD).fontSize(9.5).fillColor(GRAY.ink).text(name, boxCols.name.x, mid - nameH / 2, { width: boxCols.name.w, lineGap: 1 });
-        pdf.font(codeFont).fontSize(7.5).fillColor(GRAY.soft).text(code, COLS.code.x, mid - codeH / 2, { width: COLS.code.w });
-        line(pdf, fmtQty(new Prisma.Decimal(l.qty_per_box)), COLS.perBox.x, mid - 5, { font: MONO_BOLD, size: 8.5, color: GRAY.ink, width: COLS.perBox.w, align: 'center' });
-        line(pdf, String(l.boxes), COLS.boxes.x, mid - 5, { font: MONO_BOLD, size: 8.5, color: GRAY.ink, width: COLS.boxes.w, align: 'center' });
-        line(pdf, fmtQty(total), COLS.total.x, mid - 7.5, { font: FONT_BOLD, size: 10, color: t.accent, width: COLS.total.w, align: 'right' });
+        pdf
+          .font(FONT_BOLD)
+          .fontSize(9.5)
+          .fillColor(GRAY.ink)
+          .text(name, boxCols.name.x, mid - nameH / 2, { width: boxCols.name.w, lineGap: 1 });
+        pdf
+          .font(codeFont)
+          .fontSize(7.5)
+          .fillColor(GRAY.soft)
+          .text(code, COLS.code.x, mid - codeH / 2, { width: COLS.code.w });
+        line(pdf, fmtQty(new Prisma.Decimal(l.qty_per_box)), COLS.perBox.x, mid - 5, {
+          font: MONO_BOLD,
+          size: 8.5,
+          color: GRAY.ink,
+          width: COLS.perBox.w,
+          align: 'center',
+        });
+        line(pdf, String(l.boxes), COLS.boxes.x, mid - 5, {
+          font: MONO_BOLD,
+          size: 8.5,
+          color: GRAY.ink,
+          width: COLS.boxes.w,
+          align: 'center',
+        });
+        line(pdf, fmtQty(total), COLS.total.x, mid - 7.5, {
+          font: FONT_BOLD,
+          size: 10,
+          color: t.accent,
+          width: COLS.total.w,
+          align: 'right',
+        });
       },
     };
   };
@@ -361,13 +457,31 @@ function draw(pdf: Pdf, doc: PdfDocData) {
       tableFrame(y);
       pdf.addPage();
       line(pdf, title, L, 34, { font: FONT_BOLD, size: 9, color: t.deep });
-      line(pdf, preview ? '预览 · BẢN XEM TRƯỚC' : `单号 / SỐ: ${doc.doc_no}`, L, 34, { font: FONT_BOLD, size: 8, color: t.accent, width: W, align: 'right', spacing: 0.6 });
+      line(pdf, preview ? '预览 · BẢN XEM TRƯỚC' : `单号 / SỐ: ${doc.doc_no}`, L, 34, {
+        font: FONT_BOLD,
+        size: 8,
+        color: t.accent,
+        width: W,
+        align: 'right',
+        spacing: 0.6,
+      });
       y = tableHeader(56);
     }
 
-    if (i > 0) pdf.moveTo(L + 12, y).lineTo(R - 12, y).lineWidth(0.6).stroke(GRAY.hair);
+    if (i > 0)
+      pdf
+        .moveTo(L + 12, y)
+        .lineTo(R - 12, y)
+        .lineWidth(0.6)
+        .stroke(GRAY.hair);
     const mid = y + h / 2;
-    line(pdf, String(l.line_no).padStart(2, '0'), cols.no.x, mid - 4, { font: MONO, size: 7.5, color: GRAY.faint, width: cols.no.w, align: 'center' });
+    line(pdf, String(l.line_no).padStart(2, '0'), cols.no.x, mid - 4, {
+      font: MONO,
+      size: 7.5,
+      color: GRAY.faint,
+      width: cols.no.w,
+      align: 'center',
+    });
     thumbnail(pdf, l.image_url, cols.photo.x + (cols.photo.w - thumb) / 2, mid - thumb / 2, thumb);
     row.draw(mid);
     y += h;
@@ -383,7 +497,10 @@ function draw(pdf: Pdf, doc: PdfDocData) {
   const boxH = Math.max(91, noteLines.length * NOTE_LH + 2 * 10 + 2 * 12);
   const blockH = Math.max(46 + boxH, 200);
   let top = Math.min(578, FOOT - blockH);
-  if (y + 24 > top) { pdf.addPage(); top = Math.min(578, FOOT - blockH); }
+  if (y + 24 > top) {
+    pdf.addPage();
+    top = Math.min(578, FOOT - blockH);
+  }
 
   pdf.moveTo(L, top).lineTo(R, top).lineWidth(0.8).stroke(GRAY.hair);
 
@@ -415,19 +532,34 @@ function draw(pdf: Pdf, doc: PdfDocData) {
       line(pdf, fmtQty(value), cx + 12, first + i * 16 - 1, { font: FONT_BOLD, size: 10, color: t.deep, width: 162, align: 'right' });
     });
   } else {
-    line(pdf, '物料总计数量 / TỔNG SỐ LƯỢNG', cx, cy + 20, { font: FONT_BOLD, size: 7, color: t.deep, width: 186, align: 'center', spacing: 1.2 });
+    line(pdf, '物料总计数量 / TỔNG SỐ LƯỢNG', cx, cy + 20, {
+      font: FONT_BOLD,
+      size: 7,
+      color: t.deep,
+      width: 186,
+      align: 'center',
+      spacing: 1.2,
+    });
     line(pdf, fmtQty(grand), cx, cy + 36, { font: FONT_BOLD, size: 20, color: t.deep, width: 186, align: 'center' });
   }
 
   const sign = (yy: number, label: string) => {
-    pdf.moveTo(cx + 4, yy).lineTo(R - 4, yy).lineWidth(0.8).stroke(GRAY.hair);
+    pdf
+      .moveTo(cx + 4, yy)
+      .lineTo(R - 4, yy)
+      .lineWidth(0.8)
+      .stroke(GRAY.hair);
     line(pdf, label, cx + 6, yy + 10, { font: FONT_BOLD, size: 6.5, color: GRAY.faint, spacing: 0.6 });
   };
   sign(top + 138, '经办人签署 / NGƯỜI THAO TÁC KÝ');
   sign(top + 180, partnerSign);
   const stamp = stampFile();
   if (stamp) {
-    try { pdf.image(stamp, R - 78, top + 104, { fit: [68, 68], align: 'center', valign: 'center' }); } catch { /* bỏ qua */ }
+    try {
+      pdf.image(stamp, R - 78, top + 104, { fit: [68, 68], align: 'center', valign: 'center' });
+    } catch {
+      /* bỏ qua */
+    }
   }
 
   // --- Chân mỗi trang: tên công ty, số trang ---
@@ -435,7 +567,20 @@ function draw(pdf: Pdf, doc: PdfDocData) {
   for (let p = start; p < start + count; p++) {
     pdf.switchToPage(p);
     line(pdf, 'TRIHO 有限公司 · CÔNG TY TNHH TRIHO', L, 796, { font: FONT_BOLD, size: 6, color: GRAY.faint, spacing: 1.8 });
-    line(pdf, '正式仓库单据 · CHỨNG TỪ KHO CHÍNH THỨC', L, 796, { font: FONT_BOLD, size: 6, color: GRAY.faint, width: W, align: 'right', spacing: 1.8 });
-    line(pdf, `第 ${p - start + 1} / ${count} 页 · Trang ${p - start + 1} / ${count}`, 0, 814, { font: FONT, size: 8, color: GRAY.soft, width: PAGE_W, align: 'center' });
+    line(pdf, '正式仓库单据 · CHỨNG TỪ KHO CHÍNH THỨC', L, 796, {
+      font: FONT_BOLD,
+      size: 6,
+      color: GRAY.faint,
+      width: W,
+      align: 'right',
+      spacing: 1.8,
+    });
+    line(pdf, `第 ${p - start + 1} / ${count} 页 · Trang ${p - start + 1} / ${count}`, 0, 814, {
+      font: FONT,
+      size: 8,
+      color: GRAY.soft,
+      width: PAGE_W,
+      align: 'center',
+    });
   }
 }

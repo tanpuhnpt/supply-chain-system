@@ -7,7 +7,8 @@ export type ServerEvent =
   | { type: 'sync' }
   | { type: 'notifications' }
   | { type: 'bom'; po: number; origin: string | null }
-  | { type: 'comments'; po: number; line: number };
+  | { type: 'comments'; po: number; line: number }
+  | { type: 'stages'; po: number; line: number };
 
 /** Máy chủ từ chối kết nối (hết phiên, đang khởi động lại…) thì trình duyệt không tự thử lại: tự thử sau khoảng này. */
 const RETRY_MS = 30_000;

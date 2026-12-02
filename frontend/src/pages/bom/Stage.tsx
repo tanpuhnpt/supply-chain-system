@@ -1,14 +1,34 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import {
-  CameraIcon, FitIcon, GridIcon, LayerBottomIcon, LayerDownIcon, LayerTopIcon, LayerUpIcon,
-  RenumberIcon, TrashIcon, UploadIcon, ZoomInIcon, ZoomOutIcon,
+  CameraIcon,
+  FitIcon,
+  GridIcon,
+  LayerBottomIcon,
+  LayerDownIcon,
+  LayerTopIcon,
+  LayerUpIcon,
+  RenumberIcon,
+  TrashIcon,
+  UploadIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from './icons';
 import type { Lang } from '../../i18n';
 import { DRAG_THRESHOLD, TOUCH_DRAG_THRESHOLD, MIN_CELL, MAX_CELL } from './lib/config';
 import { clamp, colName, pad2, uid, loadImage, readFileAsDataUrl } from './lib/utils';
 import {
-  addItem, adoptOrphans, catById, cellOf, compactNumbers, imageById, imageOf, itemById, itemCode,
-  moveImageLayer, removeItem, renumberByPosition,
+  addItem,
+  adoptOrphans,
+  catById,
+  cellOf,
+  compactNumbers,
+  imageById,
+  imageOf,
+  itemById,
+  itemCode,
+  moveImageLayer,
+  removeItem,
+  renumberByPosition,
 } from './lib/model';
 import { pinchTo, resizeImage, visibleCells, zoomAt, type PinchStart } from './lib/view';
 import { saveSnapshot } from './lib/exporter';
@@ -27,8 +47,17 @@ type Action =
   | ClickAction;
 
 interface ClickAction {
-  mode: 'image' | 'background'; imgId: string | null; sx: number; sy: number; px: number; py: number;
-  ox: number; oy: number; wasSelected: boolean; moved: boolean; dragKind: 'pan' | 'moveImage' | null;
+  mode: 'image' | 'background';
+  imgId: string | null;
+  sx: number;
+  sy: number;
+  px: number;
+  py: number;
+  ox: number;
+  oy: number;
+  wasSelected: boolean;
+  moved: boolean;
+  dragKind: 'pan' | 'moveImage' | null;
 }
 
 interface StageProps {
@@ -95,7 +124,10 @@ function Stage({ bom, saveState, back }: StageProps) {
     const files = Array.from(fileList ?? []);
     if (!files.length || bom.lock) return;
     const images = files.filter((f) => /^image\//.test(f.type));
-    if (!images.length) { bom.toast(t('bom.toastOnlyImages')); return; }
+    if (!images.length) {
+      bom.toast(t('bom.toastOnlyImages'));
+      return;
+    }
     let added = 0;
     let last: BomImage | null = null;
     for (const file of images) {
@@ -103,8 +135,14 @@ function Stage({ bom, saveState, back }: StageProps) {
         const src = await readFileAsDataUrl(file);
         const img = await loadImage(src);
         const im: BomImage = {
-          id: uid('img'), src, w: img.naturalWidth, h: img.naturalHeight,
-          nw: img.naturalWidth, nh: img.naturalHeight, ox: 0, oy: 0,
+          id: uid('img'),
+          src,
+          w: img.naturalWidth,
+          h: img.naturalHeight,
+          nw: img.naturalWidth,
+          nh: img.naturalHeight,
+          ox: 0,
+          oy: 0,
         };
         if (st.images.length) im.ox = Math.max(...st.images.map((x) => x.ox + x.w)) + st.cell;
         adoptOrphans(st, im);
@@ -174,7 +212,10 @@ function Stage({ bom, saveState, back }: StageProps) {
       if (e.key === 'Escape') clearSelection();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') { spaceDown.current = false; setPanning(false); }
+      if (e.code === 'Space') {
+        spaceDown.current = false;
+        setPanning(false);
+      }
     };
     /* Gắn thủ công vì cần passive:false để chặn trình duyệt phóng to cả trang khi Ctrl + lăn */
     const onWheel = (e: WheelEvent) => {
@@ -215,7 +256,8 @@ function Stage({ bom, saveState, back }: StageProps) {
     const [a, b] = Array.from(touches.current.values());
     const r = (vpRef.current as HTMLDivElement).getBoundingClientRect();
     return {
-      cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top,
+      cx: (a.x + b.x) / 2 - r.left,
+      cy: (a.y + b.y) / 2 - r.top,
       dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     };
   };
@@ -235,13 +277,22 @@ function Stage({ bom, saveState, back }: StageProps) {
     const st = bom.state;
     if (a.mode === 'marker') {
       const it = itemById(st, a.id);
-      if (it) { it.x = a.x; it.y = a.y; }
+      if (it) {
+        it.x = a.x;
+        it.y = a.y;
+      }
     } else if (a.mode === 'resize') {
       const im = imageById(st, ui.imageSelected);
-      if (im) { const { ox, oy, w, h } = a.start; Object.assign(im, { ox, oy, w, h }); }
+      if (im) {
+        const { ox, oy, w, h } = a.start;
+        Object.assign(im, { ox, oy, w, h });
+      }
     } else if (a.mode !== 'pan' && a.dragKind === 'moveImage') {
       const im = imageById(st, a.imgId);
-      if (im) { im.ox = a.ox; im.oy = a.oy; }
+      if (im) {
+        im.ox = a.ox;
+        im.oy = a.oy;
+      }
     }
     bom.commit({ view: true, save: false });
   };
@@ -251,10 +302,16 @@ function Stage({ bom, saveState, back }: StageProps) {
     if (e.button === 2) return;
     const st = bom.state;
     if (e.pointerType === 'touch') {
-      if (e.isPrimary) { touches.current.clear(); pinch.current = null; }
+      if (e.isPrimary) {
+        touches.current.clear();
+        pinch.current = null;
+      }
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       e.currentTarget.setPointerCapture(e.pointerId);
-      if (touches.current.size === 2) { cancelAction(); startPinch(); }
+      if (touches.current.size === 2) {
+        cancelAction();
+        startPinch();
+      }
       if (touches.current.size > 1) return;
     }
     const target = e.target as Element;
@@ -269,7 +326,9 @@ function Stage({ bom, saveState, back }: StageProps) {
 
     if (handle && !bom.lock && e.button === 0 && !spaceDown.current && selImg) {
       action.current = {
-        mode: 'resize', corner: handle.dataset.corner ?? 'se', moved: false,
+        mode: 'resize',
+        corner: handle.dataset.corner ?? 'se',
+        moved: false,
         start: { ox: selImg.ox, oy: selImg.oy, w: selImg.w, h: selImg.h, nw: selImg.nw, nh: selImg.nh },
       };
       e.preventDefault();
@@ -289,9 +348,12 @@ function Stage({ bom, saveState, back }: StageProps) {
       action.current = {
         mode: im ? 'image' : 'background',
         imgId: im ? im.id : null,
-        sx: e.clientX, sy: e.clientY,
-        px: st.pan.x, py: st.pan.y,
-        ox: im ? im.ox : 0, oy: im ? im.oy : 0,
+        sx: e.clientX,
+        sy: e.clientY,
+        px: st.pan.x,
+        py: st.pan.y,
+        ox: im ? im.ox : 0,
+        oy: im ? im.oy : 0,
         wasSelected: !!im && ui.imageSelected === im.id,
         moved: false,
         dragKind: null, // "pan" | "moveImage", xác định khi bắt đầu kéo
@@ -395,16 +457,18 @@ function Stage({ bom, saveState, back }: StageProps) {
       if (a.moved) {
         const im = imageById(bom.state, ui.imageSelected);
         bom.commit(); // toạ độ/mã vật tư đã thay đổi
-        if (im) bom.toast(t('bom.toastImageSize', { w: im.w, h: im.h, p: Math.round(im.w / (im.nw || im.w) * 100) }));
+        if (im) bom.toast(t('bom.toastImageSize', { w: im.w, h: im.h, p: Math.round((im.w / (im.nw || im.w)) * 100) }));
       }
       return;
     }
     if (a.mode === 'marker') {
-      if (a.moved) bom.commit(); else bom.refresh();
+      if (a.moved) bom.commit();
+      else bom.refresh();
       return;
     }
     if (a.mode === 'pan' || a.moved) {
-      if (a.dragKind === 'moveImage') bom.commit(); // toạ độ/mã vật tư đã thay đổi
+      if (a.dragKind === 'moveImage')
+        bom.commit(); // toạ độ/mã vật tư đã thay đổi
       else bom.commit({ view: true });
       return;
     }
@@ -418,11 +482,17 @@ function Stage({ bom, saveState, back }: StageProps) {
     const tracked = touches.current.delete(e.pointerId);
     if (pinch.current) {
       if (!tracked) return;
-      if (touches.current.size > 1) { startPinch(); return; }
+      if (touches.current.size > 1) {
+        startPinch();
+        return;
+      }
       pinch.current = null;
       /* Còn một ngón: kéo tiếp khung nhìn; nhấc nốt thì lưu, không tính là chạm (không thêm marker) */
       const [rest] = Array.from(touches.current.values());
-      if (!rest) { bom.commit({ view: true }); return; }
+      if (!rest) {
+        bom.commit({ view: true });
+        return;
+      }
       const { pan } = bom.state;
       action.current = { mode: 'pan', sx: rest.x, sy: rest.y, px: pan.x, py: pan.y };
       setPanning(true);
@@ -466,7 +536,8 @@ function Stage({ bom, saveState, back }: StageProps) {
     for (let i = v.c0 - (v.c0 % colStep); i <= v.c1; i += colStep) {
       colTicks.push(
         <div
-          key={i} className={'tick' + (hl && hl.c >= i && hl.c < i + colStep ? ' hl' : '')}
+          key={i}
+          className={'tick' + (hl && hl.c >= i && hl.c < i + colStep ? ' hl' : '')}
           style={{ left: s.pan.x + v.cs * i, width: v.cs * colStep }}
         >
           {colName(i)}
@@ -476,7 +547,8 @@ function Stage({ bom, saveState, back }: StageProps) {
     for (let r = v.r0 - (v.r0 % rowStep); r <= v.r1; r += rowStep) {
       rowTicks.push(
         <div
-          key={r} className={'tick' + (hl && hl.r >= r && hl.r < r + rowStep ? ' hl' : '')}
+          key={r}
+          className={'tick' + (hl && hl.r >= r && hl.r < r + rowStep ? ' hl' : '')}
           style={{ top: s.pan.y + v.cs * r, height: v.cs * rowStep }}
         >
           {pad2(r + 1)}
@@ -494,89 +566,167 @@ function Stage({ bom, saveState, back }: StageProps) {
       <div id="toolbar">
         <span className="backSlot">{back}</span>
         <span className="sep" />
-        <button className="tbtn zoomStep" title={t('bom.zoomOut')} aria-label={t('bom.zoomOut')} onClick={() => setZoom(s.zoom / 1.25)}><ZoomOutIcon /></button>
+        <button className="tbtn zoomStep" title={t('bom.zoomOut')} aria-label={t('bom.zoomOut')} onClick={() => setZoom(s.zoom / 1.25)}>
+          <ZoomOutIcon />
+        </button>
         <span id="zoomLabel">{Math.round(s.zoom * 100)}%</span>
-        <button className="tbtn zoomStep" title={t('bom.zoomIn')} aria-label={t('bom.zoomIn')} onClick={() => setZoom(s.zoom * 1.25)}><ZoomInIcon /></button>
-        <button className="tbtn" title={t('bom.zoomFit')} aria-label={t('bom.zoomFit')} onClick={() => { bom.fitView(); bom.commit({ view: true }); }}><FitIcon /></button>
+        <button className="tbtn zoomStep" title={t('bom.zoomIn')} aria-label={t('bom.zoomIn')} onClick={() => setZoom(s.zoom * 1.25)}>
+          <ZoomInIcon />
+        </button>
+        <button
+          className="tbtn"
+          title={t('bom.zoomFit')}
+          aria-label={t('bom.zoomFit')}
+          onClick={() => {
+            bom.fitView();
+            bom.commit({ view: true });
+          }}
+        >
+          <FitIcon />
+        </button>
         <span className="sep" />
         <button
-          className="tbtn" title={t('bom.renumberTip')} aria-label={t('bom.renumber')} disabled={locked}
+          className="tbtn"
+          title={t('bom.renumberTip')}
+          aria-label={t('bom.renumber')}
+          disabled={locked}
           onClick={() => {
-            if (!s.items.length) { bom.toast(t('bom.toastNoMarkers')); return; }
+            if (!s.items.length) {
+              bom.toast(t('bom.toastNoMarkers'));
+              return;
+            }
             renumberByPosition(s);
             bom.commit();
             bom.toast(t('bom.toastRenumbered'));
           }}
         >
-          <RenumberIcon /><span>{t('bom.renumber')}</span>
+          <RenumberIcon />
+          <span>{t('bom.renumber')}</span>
         </button>
-        <button className="tbtn" title={t('bom.grid')} aria-label={t('bom.grid')} aria-pressed={s.grid} onClick={() => { s.grid = !s.grid; bom.commit({ view: true }); }}>
-          <GridIcon /><span>{t('bom.grid')}</span>
+        <button
+          className="tbtn"
+          title={t('bom.grid')}
+          aria-label={t('bom.grid')}
+          aria-pressed={s.grid}
+          onClick={() => {
+            s.grid = !s.grid;
+            bom.commit({ view: true });
+          }}
+        >
+          <GridIcon />
+          <span>{t('bom.grid')}</span>
         </button>
         <label className="cellSize" title={t('bom.cellSizeTip')}>
           <span>{t('bom.cellSize')}</span>{' '}
           <input
-            type="number" id="cellInput" aria-label={t('bom.cellSize')} min={MIN_CELL} max={MAX_CELL} step="10" disabled={locked}
-            key={s.cell} defaultValue={s.cell}
+            type="number"
+            id="cellInput"
+            aria-label={t('bom.cellSize')}
+            min={MIN_CELL}
+            max={MAX_CELL}
+            step="10"
+            disabled={locked}
+            key={s.cell}
+            defaultValue={s.cell}
             onBlur={(e) => {
               const val = clamp(Math.round(Number(e.target.value)) || MIN_CELL, MIN_CELL, MAX_CELL);
               e.target.value = String(val);
-              if (val !== s.cell) { s.cell = val; bom.commit(); }
+              if (val !== s.cell) {
+                s.cell = val;
+                bom.commit();
+              }
             }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          />{' '}px
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />{' '}
+          px
         </label>
-        <button className="tbtn" title={t('bom.snapshot')} aria-label={t('bom.snapshot')} onClick={() => void saveSnapshot(bom)}><CameraIcon /><span>{t('bom.snapshot')}</span></button>
+        <button className="tbtn" title={t('bom.snapshot')} aria-label={t('bom.snapshot')} onClick={() => void saveSnapshot(bom)}>
+          <CameraIcon />
+          <span>{t('bom.snapshot')}</span>
+        </button>
         <span className="sep" />
-        <button className="tbtn primary" disabled={locked} onClick={() => fileRef.current?.click()}><UploadIcon /><span>{t('bom.addImage')}</span></button>
+        <button className="tbtn primary" disabled={locked} onClick={() => fileRef.current?.click()}>
+          <UploadIcon />
+          <span>{t('bom.addImage')}</span>
+        </button>
         <input
-          ref={fileRef} type="file" accept="image/*" multiple hidden
-          onChange={(e) => { void loadImageFiles(e.target.files); e.target.value = ''; }}
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            void loadImageFiles(e.target.files);
+            e.target.value = '';
+          }}
         />
         <SaveState status={saveState} t={t} />
       </div>
 
       <div id="stageWrap" onDragEnter={(e) => e.preventDefault()} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div id="corner" />
-        <div className="ruler" id="rulerTop">{colTicks}</div>
-        <div className="ruler" id="rulerLeft">{rowTicks}</div>
+        <div className="ruler" id="rulerTop">
+          {colTicks}
+        </div>
+        <div className="ruler" id="rulerLeft">
+          {rowTicks}
+        </div>
         <div
-          id="viewport" ref={vpRef} className={panning ? 'panning' : undefined}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-          onPointerUp={(e) => onPointerEnd(e, false)} onPointerCancel={(e) => onPointerEnd(e, true)}
+          id="viewport"
+          ref={vpRef}
+          className={panning ? 'panning' : undefined}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={(e) => onPointerEnd(e, false)}
+          onPointerCancel={(e) => onPointerEnd(e, true)}
         >
           <div id="canvasLayer" className="world" style={{ transform, '--inv': 1 / s.zoom } as CSSProperties}>
             {s.images.map((im) => (
               <div
-                key={im.id} data-id={im.id} className={'imgBox' + (ui.imageSelected === im.id ? ' sel' : '')}
+                key={im.id}
+                data-id={im.id}
+                className={'imgBox' + (ui.imageSelected === im.id ? ' sel' : '')}
                 style={{ left: im.ox, top: im.oy, width: im.w, height: im.h }}
               >
                 <img src={im.src} width={im.w} height={im.h} alt="" draggable={false} />
-                {['nw', 'ne', 'sw', 'se'].map((corner) => <div key={corner} className={'rh ' + corner} data-corner={corner} />)}
+                {['nw', 'ne', 'sw', 'se'].map((corner) => (
+                  <div key={corner} className={'rh ' + corner} data-corner={corner} />
+                ))}
               </div>
             ))}
           </div>
-          <svg id="gridLayer" width={size.w} height={size.h} viewBox={'0 0 ' + size.w + ' ' + size.h}>{gridLines}</svg>
+          <svg id="gridLayer" width={size.w} height={size.h} viewBox={'0 0 ' + size.w + ' ' + size.h}>
+            {gridLines}
+          </svg>
           <div id="markerLayer" className="world" style={{ transform }}>
             {s.images.map((im) => (
               <div key={im.id} className="markerBox" style={{ left: im.ox, top: im.oy }}>
-                {s.items.filter((it) => it.imgId === im.id).map((it) => {
-                  const cat = catById(s, it.catId) ?? s.cats[0];
-                  return (
-                    <div
-                      key={it.id} data-id={it.id}
-                      className={'marker' + (ui.selected === it.id ? ' sel' : '') + (ui.dragging === it.id ? ' dragging' : '')}
-                      style={{
-                        left: it.x * im.w, top: it.y * im.h, '--mk': cat.color,
-                        transform: 'translate(-50%,-100%) scale(' + 1 / s.zoom + ')',
-                      } as CSSProperties}
-                      title={itemCode(s, it)}
-                    >
-                      <div className="pin">{it.no}</div>
-                      <div className="stem" />
-                    </div>
-                  );
-                })}
+                {s.items
+                  .filter((it) => it.imgId === im.id)
+                  .map((it) => {
+                    const cat = catById(s, it.catId) ?? s.cats[0];
+                    return (
+                      <div
+                        key={it.id}
+                        data-id={it.id}
+                        className={'marker' + (ui.selected === it.id ? ' sel' : '') + (ui.dragging === it.id ? ' dragging' : '')}
+                        style={
+                          {
+                            left: it.x * im.w,
+                            top: it.y * im.h,
+                            '--mk': cat.color,
+                            transform: 'translate(-50%,-100%) scale(' + 1 / s.zoom + ')',
+                          } as CSSProperties
+                        }
+                        title={itemCode(s, it)}
+                      >
+                        <div className="pin">{it.no}</div>
+                        <div className="stem" />
+                      </div>
+                    );
+                  })}
               </div>
             ))}
           </div>
@@ -590,12 +740,37 @@ function Stage({ bom, saveState, back }: StageProps) {
 
         {!locked && selIndex >= 0 && (
           <div id="layerBar">
-            <button title={t('bom.layerTop')} aria-label={t('bom.layerTop')} disabled={selIndex === s.images.length - 1} onClick={() => moveLayer('top')}><LayerTopIcon /></button>
-            <button title={t('bom.layerUp')} aria-label={t('bom.layerUp')} disabled={selIndex === s.images.length - 1} onClick={() => moveLayer('up')}><LayerUpIcon /></button>
-            <button title={t('bom.layerDown')} aria-label={t('bom.layerDown')} disabled={selIndex === 0} onClick={() => moveLayer('down')}><LayerDownIcon /></button>
-            <button title={t('bom.layerBottom')} aria-label={t('bom.layerBottom')} disabled={selIndex === 0} onClick={() => moveLayer('bottom')}><LayerBottomIcon /></button>
+            <button
+              title={t('bom.layerTop')}
+              aria-label={t('bom.layerTop')}
+              disabled={selIndex === s.images.length - 1}
+              onClick={() => moveLayer('top')}
+            >
+              <LayerTopIcon />
+            </button>
+            <button
+              title={t('bom.layerUp')}
+              aria-label={t('bom.layerUp')}
+              disabled={selIndex === s.images.length - 1}
+              onClick={() => moveLayer('up')}
+            >
+              <LayerUpIcon />
+            </button>
+            <button title={t('bom.layerDown')} aria-label={t('bom.layerDown')} disabled={selIndex === 0} onClick={() => moveLayer('down')}>
+              <LayerDownIcon />
+            </button>
+            <button
+              title={t('bom.layerBottom')}
+              aria-label={t('bom.layerBottom')}
+              disabled={selIndex === 0}
+              onClick={() => moveLayer('bottom')}
+            >
+              <LayerBottomIcon />
+            </button>
             <span className="lb-sep" />
-            <button className="lb-del" title={t('bom.deleteImage')} aria-label={t('bom.deleteImage')} onClick={() => void deleteImage()}><TrashIcon /></button>
+            <button className="lb-del" title={t('bom.deleteImage')} aria-label={t('bom.deleteImage')} onClick={() => void deleteImage()}>
+              <TrashIcon />
+            </button>
           </div>
         )}
       </div>

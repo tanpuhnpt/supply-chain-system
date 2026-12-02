@@ -1,0 +1,9 @@
+node_modules
+dist
+backend/src/generated
+backend/uploads
+backend/prisma/migrations
+backend/.agents
+.claude
+package-lock.json
+*.md

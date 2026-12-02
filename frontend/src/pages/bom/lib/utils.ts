@@ -25,12 +25,13 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export const readFileAsDataUrl = (file: Blob) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result as string);
-  reader.onerror = reject;
-  reader.readAsDataURL(file);
-});
+export const readFileAsDataUrl = (file: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 
 /* Tải tệp về máy qua thẻ <a>. Trả về true nếu thành công. */
 export function downloadFile(filename: string, data: Blob | BlobPart, mime: string): boolean {

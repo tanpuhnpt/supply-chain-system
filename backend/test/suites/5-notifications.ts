@@ -26,7 +26,10 @@ test('vị trí cụ thể: đếm tồn riêng từng chỗ; nhập, xuất, ki
   assert.equal((await receive('  Kệ   1 ', 10)).status, 201);
   assert.equal((await receive('kệ 1'.normalize('NFD'), 2)).status, 201); // cùng một chỗ
   assert.equal((await receive('Kệ 2', 5)).status, 201);
-  assert.deepEqual(await places(), [['Kệ 1', 12], ['Kệ 2', 5]]);
+  assert.deepEqual(await places(), [
+    ['Kệ 1', 12],
+    ['Kệ 2', 5],
+  ]);
   assert.equal((await rows())[0].total_qty, 17);
   assert.equal((await api('GET', `/stock/material?id=${material.id}`, admin)).data.balances.length, 2);
   assert.equal((await api('GET', `/stock/balances?q=${encodeURIComponent('kệ 2')}`, admin)).data.length, 1);
@@ -44,9 +47,15 @@ test('vị trí cụ thể: đếm tồn riêng từng chỗ; nhập, xuất, ki
   const found = await count('Kệ 9', 4);
   assert.equal(found.data.diff, 4);
   assert.equal(found.data.position, 'Kệ 9');
-  assert.deepEqual(await places(), [['Kệ 2', 3], ['Kệ 9', 4]]);
+  assert.deepEqual(await places(), [
+    ['Kệ 2', 3],
+    ['Kệ 9', 4],
+  ]);
   const history = (await api('GET', `/stock/transactions?material_id=${material.id}&type=outbound`, admin)).data;
-  assert.deepEqual(history.map((t: Row) => t.position), ['Kệ 1']);
+  assert.deepEqual(
+    history.map((t: Row) => t.position),
+    ['Kệ 1'],
+  );
 
   // Hết sạch ở vị trí kho thì còn một dòng 0
   await out('Kệ 2', 3);
@@ -77,7 +86,12 @@ test('vật tư đặt ngưỡng mà chưa từng nhập vẫn hiện trong bả
   assert.equal((await api('GET', '/stock/material?code=VT-MIN-1', admin)).data.received, false);
   assert.equal((await api('GET', '/catalog/materials?received=1&q=VT-MIN-1', admin)).data.length, 0);
   const location = (await api('GET', '/catalog/locations', admin)).data[0];
-  const count = await api('POST', '/stock/stocktake', admin, { material_id: material.id, location_id: location.id, position: null, counted_qty: 5 });
+  const count = await api('POST', '/stock/stocktake', admin, {
+    material_id: material.id,
+    location_id: location.id,
+    position: null,
+    counted_qty: 5,
+  });
   assert.equal(count.data.code, 'stocktake_not_received');
 });
 
@@ -90,13 +104,19 @@ test('nhắc tên bằng @: chỉ người đang được phân công PO, mỗi 
   const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data[2];
 
   const people = (await api('GET', `/lines/${line.id}/mentionable`, b1)).data;
-  assert.deepEqual(people.map((u: Row) => u.username), ['buyer1']); // không có admin, kho, người chưa được giao
+  assert.deepEqual(
+    people.map((u: Row) => u.username),
+    ['buyer1'],
+  ); // không có admin, kho, người chưa được giao
   assert.deepEqual(Object.keys(people[0]).sort(), ['full_name', 'id', 'username']);
   assert.equal((await api('GET', `/lines/${line.id}/mentionable`, b2)).status, 404);
   assert.equal((await api('GET', `/lines/${line.id}/mentionable`, kho)).status, 403);
 
-  const notesOf = async (cookie: string) => (await api('GET', '/notifications', cookie)).data.items
-    .filter((n: Row) => n.body.includes(line.line_code)).map((n: Row) => n.type).sort();
+  const notesOf = async (cookie: string) =>
+    (await api('GET', '/notifications', cookie)).data.items
+      .filter((n: Row) => n.body.includes(line.line_code))
+      .map((n: Row) => n.type)
+      .sort();
   const say = (cookie: string, body: string) => api('POST', `/lines/${line.id}/comments`, cookie, { body });
 
   await say(b1, '@admin @buyer1 @buyer2 @kho1');
@@ -107,7 +127,9 @@ test('nhắc tên bằng @: chỉ người đang được phân công PO, mỗi 
   const mention = (await say(admin, '请@BUYER1看')).data;
   assert.deepEqual(await notesOf(b1), ['comment_mention']);
   // Thông báo trỏ đúng bình luận đã nhắc, kèm dòng và PO để mở
-  const note = (await api('GET', '/notifications', b1)).data.items.find((n: Row) => n.type === 'comment_mention' && n.comment_id === mention.id);
+  const note = (await api('GET', '/notifications', b1)).data.items.find(
+    (n: Row) => n.type === 'comment_mention' && n.comment_id === mention.id,
+  );
   assert.deepEqual([note.ref_entity, note.line_id, note.po_id, note.can_open], ['comments', line.id, po.id, true]);
   // Email và tên dài hơn không tính là nhắc
   await say(admin, 'gửi x@buyer1.com và @buyer12');
@@ -157,7 +179,10 @@ test('thông báo: lấy theo từng đợt, số chưa đọc tính trên toàn
   assert.equal(all.has_more, false);
 
   const first = await list('?limit=2');
-  assert.deepEqual(first.items.map((n: Row) => n.id), all.items.slice(0, 2).map((n: Row) => n.id));
+  assert.deepEqual(
+    first.items.map((n: Row) => n.id),
+    all.items.slice(0, 2).map((n: Row) => n.id),
+  );
   assert.equal(first.has_more, true);
   assert.equal(first.unread, all.items.filter((n: Row) => !n.is_read).length);
   assert.equal((await list(`?limit=${all.items.length}`)).has_more, false);
@@ -185,7 +210,10 @@ test('Gantt: lấy mọi bình luận của một PO, theo quyền', async () =>
   const lines = (await api('GET', `/pos/${po.id}/lines`, b1)).data;
   const rows = (await api('GET', `/pos/${po.id}/comments`, b1)).data;
 
-  assert.equal(rows.length, lines.reduce((sum: number, l: Row) => sum + Number(l.comment_count), 0));
+  assert.equal(
+    rows.length,
+    lines.reduce((sum: number, l: Row) => sum + Number(l.comment_count), 0),
+  );
   assert.ok(rows.length > 0);
   assert.ok(rows.every((c: Row) => lines.some((l: Row) => l.id === c.po_line_id)));
   assert.deepEqual(Object.keys(rows[0]).sort(), ['body', 'created_at', 'full_name', 'id', 'parent_id', 'po_line_id', 'user_id']);

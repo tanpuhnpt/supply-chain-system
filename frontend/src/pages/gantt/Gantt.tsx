@@ -1,12 +1,14 @@
-/* Biểu đồ Gantt của một PO: mỗi dòng vật tư một hàng, thanh là thời gian sản xuất, chấm đỏ là bình luận. */
+/* Biểu đồ Gantt của một PO: mỗi dòng vật tư một hàng. Thanh mảnh trên cùng là chu kỳ sản xuất (phát hợp đồng → dự kiến hoàn thành);
+   dòng đã có tiến độ làm mẫu có thêm hai làn dự kiến và thực tế, mỗi giai đoạn một đoạn màu (nhập tay); chấm đỏ là bình luận. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { errorText, get, fmtDate, STATUS_LABEL } from '../../api';
+import { errorText, get, post, put, fmtDate, STATUS_LABEL } from '../../api';
 import { pickName, useI18n } from '../../i18n';
 import { Icon } from '../../icons';
 import { MentionText, type Mentionable } from '../../mentions';
+import { useServerEvents } from '../../serverEvents';
 import { ErrorMsg, Modal, ModalFooter, commentClass, panelClass, segmentClass, segmentGroupClass, statusClass } from '../../ui';
-import { barOf, dateParts, dayOfTime, rangeOf, weekday, type GanttView } from './timeline';
-import type { PoComment, PoLine } from '../../types';
+import { actualSpanOf, barOf, dateParts, dayOfTime, rangeOf, spanOf, weekday, type GanttView } from './timeline';
+import type { LineStages, PoComment, PoLine, StageKey, StageRow } from '../../types';
 
 /** Bề rộng cột thông tin (px): 40% cửa sổ, trong khoảng 200–300, để điện thoại còn chỗ cho trục thời gian. */
 const leftWidth = () => Math.round(Math.min(300, Math.max(200, window.innerWidth * 0.4)));
@@ -15,8 +17,38 @@ const ROW = 126; // chiều cao một hàng (px)
 const BASE_WIDTH: Record<GanttView, number> = { day: 60, week: 24 };
 const ZOOMS = [50, 75, 100, 125, 150, 200];
 const MAX_DOTS = 3;
+const STAGES: StageKey[] = ['mold_shipping', 'trial_planning', 'trial_run', 'insert_making', 'production_check', 'shipment'];
+type Show = 'plan' | 'actual' | 'both';
+/** Màu giai đoạn: một dải teal theo màu thương hiệu, nhạt → đậm theo thứ tự thực hiện, để thấy ngay giai đoạn trước/sau.
+    Không dùng đỏ (trễ hạn), cam (sắp đến hạn), xanh lá (đã giao) để khỏi lẫn nghĩa. Chữ: ink trên ba bậc nhạt, trắng trên ba bậc đậm
+    (tương phản ≥ 4.5:1). Dự kiến: nền gần trắng, viền đứt cùng màu bậc; thực tế: nền đặc. */
+const RAMP: Record<StageKey, { fill: string; edge: string; text: string }> = {
+  mold_shipping: { fill: 'bg-[#bfeae2]', edge: 'border-[#7fcfc2]', text: 'text-ink' },
+  trial_planning: { fill: 'bg-[#8bd8cb]', edge: 'border-[#4fbcab]', text: 'text-ink' },
+  trial_run: { fill: 'bg-[#4fbcab]', edge: 'border-[#2a9d8e]', text: 'text-ink' },
+  insert_making: { fill: 'bg-[#0a7c72]', edge: 'border-[#07625a]', text: 'text-white' },
+  production_check: { fill: 'bg-[#07625a]', edge: 'border-[#064e48]', text: 'text-white' },
+  shipment: { fill: 'bg-[#0b3f3b]', edge: 'border-[#062a27]', text: 'text-white' },
+};
+const PLAN_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `bg-page text-ink ${c.edge}`])) as Record<StageKey, string>;
+const ACTUAL_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `${c.fill} ${c.edge} ${c.text}`])) as Record<
+  StageKey,
+  string
+>;
+const STAGE_LABEL = {
+  mold_shipping: 'gantt.stage.mold_shipping',
+  trial_planning: 'gantt.stage.trial_planning',
+  trial_run: 'gantt.stage.trial_run',
+  insert_making: 'gantt.stage.insert_making',
+  production_check: 'gantt.stage.production_check',
+  shipment: 'gantt.stage.shipment',
+} as const;
 
-const STEPS = [['contract_done', 'gantt.contract'], ['prepayment_done', 'gantt.prepayment'], ['final_payment_done', 'gantt.finalPayment']] as const;
+const STEPS = [
+  ['contract_done', 'gantt.contract'],
+  ['prepayment_done', 'gantt.prepayment'],
+  ['final_payment_done', 'gantt.finalPayment'],
+] as const;
 
 /** Tiến độ thanh toán (chỉ hiển thị; đánh dấu ở chế độ Danh sách). */
 function Steps({ line }: { line: PoLine }) {
@@ -26,11 +58,16 @@ function Steps({ line }: { line: PoLine }) {
       {STEPS.map(([flag, label], i) => (
         <div key={flag} className="relative flex flex-col items-center gap-0.5">
           {i < STEPS.length - 1 && (
-            <span className={'absolute top-[7px] left-[calc(50%+8px)] h-0.5 w-[calc(100%-16px)] ' + (line[flag] ? 'bg-emerald-600' : 'bg-line')} />
+            <span
+              className={'absolute top-[7px] left-[calc(50%+8px)] h-0.5 w-[calc(100%-16px)] ' + (line[flag] ? 'bg-emerald-600' : 'bg-line')}
+            />
           )}
           <span
             data-done={line[flag]}
-            className={'flex size-4 items-center justify-center rounded-full border-2 text-[10px] leading-none ' + (line[flag] ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line-strong bg-white')}
+            className={
+              'flex size-4 items-center justify-center rounded-full border-2 text-[10px] leading-none ' +
+              (line[flag] ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-line-strong bg-white')
+            }
           >
             {line[flag] && '✓'}
           </span>
@@ -42,12 +79,28 @@ function Steps({ line }: { line: PoLine }) {
 }
 
 /** Bình luận của một dòng trong ngày đã chọn. */
-function DayComments({ line, title, comments, all, onClose, onOpenAll }: {
-  line: PoLine; title: string; comments: PoComment[]; all: PoComment[]; onClose: () => void; onOpenAll: () => void;
+function DayComments({
+  line,
+  title,
+  comments,
+  all,
+  onClose,
+  onOpenAll,
+}: {
+  line: PoLine;
+  title: string;
+  comments: PoComment[];
+  all: PoComment[];
+  onClose: () => void;
+  onOpenAll: () => void;
 }) {
   const { t } = useI18n();
   const [people, setPeople] = useState<Mentionable[]>([]);
-  useEffect(() => { void get<Mentionable[]>(`/lines/${line.id}/mentionable`).then(setPeople).catch(() => {}); }, [line.id]);
+  useEffect(() => {
+    void get<Mentionable[]>(`/lines/${line.id}/mentionable`)
+      .then(setPeople)
+      .catch(() => {});
+  }, [line.id]);
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="mb-2 max-h-90 overflow-auto">
@@ -59,19 +112,156 @@ function DayComments({ line, title, comments, all, onClose, onOpenAll }: {
                 <strong>{c.full_name}</strong> <span className="text-mute">{fmtDate(c.created_at)}</span>
                 {parent && <span className="text-mute"> · {t('gantt.replyTo', { name: parent.full_name })}</span>}
               </div>
-              <div className="whitespace-pre-wrap"><MentionText text={c.body} people={people} /></div>
+              <div className="whitespace-pre-wrap">
+                <MentionText text={c.body} people={people} />
+              </div>
             </div>
           );
         })}
       </div>
-      <ModalFooter><button onClick={onOpenAll}>{t('gantt.openAll')}</button></ModalFooter>
+      <ModalFooter>
+        <button onClick={onOpenAll}>{t('gantt.openAll')}</button>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+/** Nhập tiến độ các giai đoạn làm mẫu của một dòng (chỉ dòng đang ở trạng thái Đang làm mẫu). */
+type StageDates = Omit<StageRow, 'stage'>;
+const DATE_FIELDS = ['planned_start', 'planned_end', 'actual_start', 'actual_end'] as const;
+function StagesEditor({
+  line,
+  current,
+  onClose,
+  onSaved,
+  onChanged,
+}: {
+  line: PoLine;
+  current: StageRow[];
+  onClose: () => void;
+  onSaved: () => void;
+  /** Đã ghi qua thao tác nhanh (form vẫn mở): tải lại biểu đồ. */
+  onChanged: () => void;
+}) {
+  const { t } = useI18n();
+  const [rows, setRows] = useState(
+    () =>
+      Object.fromEntries(
+        STAGES.map((s) => {
+          const r = current.find((c) => c.stage === s);
+          return [
+            s,
+            {
+              planned_start: r?.planned_start ?? null,
+              planned_end: r?.planned_end ?? null,
+              actual_start: r?.actual_start ?? null,
+              actual_end: r?.actual_end ?? null,
+            },
+          ];
+        }),
+      ) as Record<StageKey, StageDates>,
+  );
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (s: StageKey, k: keyof StageDates, v: string) => setRows((r) => ({ ...r, [s]: { ...r[s], [k]: v || null } }));
+
+  const send = async (stages: StageRow[]) => {
+    setBusy(true);
+    try {
+      await put(`/lines/${line.id}/stages`, { stages });
+      onSaved();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+  /* Bắt đầu / xong hôm nay: ghi ngay, chỉ cập nhật ngày thực tế của giai đoạn đó trong form (giữ phần đang sửa khác). */
+  const quick = async (s: StageKey, action: 'start' | 'finish') => {
+    setBusy(true);
+    try {
+      const r = await post<{ actual_start: string | null; actual_end: string | null }>(`/lines/${line.id}/stages/${s}/${action}`, {});
+      setRows((cur) => ({ ...cur, [s]: { ...cur[s], actual_start: r.actual_start, actual_end: r.actual_end } }));
+      setError('');
+      onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    }
+    setBusy(false);
+  };
+  const input = (s: StageKey, k: keyof StageDates, label: string) => (
+    <input type="date" value={rows[s][k] ?? ''} aria-label={label} onChange={(e) => set(s, k, e.target.value)} />
+  );
+
+  return (
+    <Modal title={t('gantt.stagesTitle', { code: line.line_code })} onClose={onClose} wide>
+      <p className="mb-2 text-xs text-mute">{t('gantt.stagesHint')}</p>
+      <div className="max-h-[60vh] overflow-auto">
+        <div className="grid grid-cols-[minmax(7rem,1fr)_repeat(4,auto)_minmax(6.5rem,auto)] items-center gap-x-2 gap-y-1.5">
+          <span />
+          <span className="col-span-2 text-xs font-semibold text-mute">{t('gantt.stagePlanned')}</span>
+          <span className="col-span-2 text-xs font-semibold text-mute">{t('gantt.stageActual')}</span>
+          <span />
+          {STAGES.map((s) => {
+            const name = t(STAGE_LABEL[s]);
+            return (
+              <div key={s} className="contents">
+                <span className="text-sm font-medium">{name}</span>
+                {DATE_FIELDS.map((k) => (
+                  <span key={k}>
+                    {input(
+                      s,
+                      k,
+                      `${name}: ${t(k.startsWith('planned') ? 'gantt.stagePlanned' : 'gantt.stageActual')} ${t(k.endsWith('start') ? 'gantt.stageFrom' : 'gantt.stageTo')}`,
+                    )}
+                  </span>
+                ))}
+                <span>
+                  {!rows[s].actual_start ? (
+                    <button
+                      className="min-h-8 px-2.5 py-1 text-xs whitespace-nowrap"
+                      disabled={busy}
+                      aria-label={`${name}: ${t('gantt.startToday')}`}
+                      onClick={() => void quick(s, 'start')}
+                    >
+                      {t('gantt.startToday')}
+                    </button>
+                  ) : !rows[s].actual_end ? (
+                    <button
+                      className="min-h-8 px-2.5 py-1 text-xs whitespace-nowrap"
+                      disabled={busy}
+                      aria-label={`${name}: ${t('gantt.finishToday')}`}
+                      onClick={() => void quick(s, 'finish')}
+                    >
+                      {t('gantt.finishToday')}
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <ErrorMsg error={error} />
+      <ModalFooter>
+        <button disabled={busy} onClick={() => void send([])}>
+          {t('gantt.stagesClear')}
+        </button>
+        <button disabled={busy} onClick={() => void send(STAGES.map((s) => ({ stage: s, ...rows[s] })))}>
+          {t('gantt.stagesSave')}
+        </button>
+      </ModalFooter>
     </Modal>
   );
 }
 
 /** Lọc Key Focus nằm ở thanh lọc của trang, dùng chung cho cả hai cách xem. */
-export default function Gantt({ poId, lines, onOpenComments }: {
-  poId: number; lines: PoLine[];
+export default function Gantt({
+  poId,
+  lines,
+  onOpenComments,
+}: {
+  poId: number;
+  lines: PoLine[];
   /** Mở khung bình luận đầy đủ của dòng; `focusId`: bình luận cần cuộn tới. */
   onOpenComments: (line: PoLine, focusId: number | null) => void;
 }) {
@@ -81,15 +271,51 @@ export default function Gantt({ poId, lines, onOpenComments }: {
   const [comments, setComments] = useState<PoComment[]>([]);
   const [error, setError] = useState('');
   const [picked, setPicked] = useState<{ line: PoLine; day: number } | null>(null);
+  const [show, setShow] = useState<Show>('both');
+  const [stagesOf, setStagesOf] = useState<Map<number, StageRow[]>>(new Map());
+  const [editing, setEditing] = useState<PoLine | null>(null);
+  const [reload, setReload] = useState(0);
 
   // `lines` được tải lại sau khi gửi bình luận nên bình luận cũng được tải lại theo
   useEffect(() => {
     let alive = true;
     get<PoComment[]>(`/pos/${poId}/comments`)
-      .then((c) => { if (alive) { setComments(c); setError(''); } })
-      .catch((e) => { if (alive) setError(errorText(e)); });
-    return () => { alive = false; };
+      .then((c) => {
+        if (alive) {
+          setComments(c);
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (alive) setError(errorText(e));
+      });
+    return () => {
+      alive = false;
+    };
   }, [poId, lines]);
+
+  // Tiến độ giai đoạn làm mẫu; tải lại khi dòng đổi hoặc sau khi lưu
+  useEffect(() => {
+    let alive = true;
+    get<LineStages[]>(`/pos/${poId}/timeline`)
+      .then((r) => {
+        if (alive) {
+          setStagesOf(new Map(r.map((x) => [x.po_line_id, x.stages])));
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (alive) setError(errorText(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [poId, lines, reload]);
+
+  // Người khác sửa tiến độ làm mẫu của PO này, hoặc vừa nối lại: tải lại
+  useServerEvents((e) => {
+    if (e.type === 'sync' || (e.type === 'stages' && e.po === poId)) setReload((n) => n + 1);
+  });
 
   const [LEFT, setLeft] = useState(leftWidth);
   useEffect(() => {
@@ -101,7 +327,21 @@ export default function Gantt({ poId, lines, onOpenComments }: {
   const today = dayOfTime(new Date());
   const shownIds = new Set(lines.map((l) => l.id));
   const dated = comments.filter((c) => shownIds.has(c.po_line_id)).map((c) => ({ ...c, day: dayOfTime(c.created_at) }));
-  const marks = [...dated.map((c) => c.day), ...lines.flatMap((l) => { const b = barOf(l); return b ? [b.start, b.end] : []; })];
+  const marks = [
+    ...dated.map((c) => c.day),
+    ...lines.flatMap((l) => {
+      const b = barOf(l);
+      return b ? [b.start, b.end] : [];
+    }),
+    ...lines.flatMap((l) =>
+      (stagesOf.get(l.id) ?? [])
+        .flatMap((r) => [
+          ...(show !== 'actual' ? Object.values(spanOf(r.planned_start, r.planned_end) ?? {}) : []),
+          ...(show !== 'plan' ? Object.values(actualSpanOf(r.actual_start, r.actual_end, today) ?? {}) : []),
+        ])
+        .filter((v): v is number => typeof v === 'number'),
+    ),
+  ];
   const { start, end } = rangeOf(marks, today, view);
 
   const dayWidth = (BASE_WIDTH[view] * zoom) / 100;
@@ -115,18 +355,27 @@ export default function Gantt({ poId, lines, onOpenComments }: {
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollLeft = (anchor.current - start) * dayWidth;
   }, [start, dayWidth, lines.length > 0]);
-  const onScroll = () => { if (scroller.current) anchor.current = start + scroller.current.scrollLeft / dayWidth; };
+  const onScroll = () => {
+    if (scroller.current) anchor.current = start + scroller.current.scrollLeft / dayWidth;
+  };
 
-  const dayText = (day: number) => { const p = dateParts(day); return lang === 'zh' ? `${p.m}/${p.d}` : `${p.d}/${p.m}`; };
+  const dayText = (day: number) => {
+    const p = dateParts(day);
+    return lang === 'zh' ? `${p.m}/${p.d}` : `${p.d}/${p.m}`;
+  };
   const fullDate = (day: number) => `${dayText(day)}/${dateParts(day).y}`;
-  const monthText = (day: number) => { const p = dateParts(day); return t('gantt.month', { m: p.m, y: p.y }); };
+  const monthText = (day: number) => {
+    const p = dateParts(day);
+    return t('gantt.month', { m: p.m, y: p.y });
+  };
 
   /* Gộp các cột liền nhau cùng tháng. */
   const months: { key: string; day: number; count: number }[] = [];
   for (const day of columns) {
     const key = `${dateParts(day).y}-${dateParts(day).m}`;
     const last = months[months.length - 1];
-    if (last?.key === key) last.count++; else months.push({ key, day, count: 1 });
+    if (last?.key === key) last.count++;
+    else months.push({ key, day, count: 1 });
   }
 
   const isWeekend = (day: number) => weekday(day) >= 5;
@@ -147,13 +396,62 @@ export default function Gantt({ poId, lines, onOpenComments }: {
       <div className={panelClass + ' isolate overflow-hidden'}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2 py-2">
           <div className={segmentGroupClass} role="group">
-            <button className={segmentClass(view === 'day')} aria-pressed={view === 'day'} onClick={() => setView('day')}>{t('gantt.dayView')}</button>
-            <button className={segmentClass(view === 'week')} aria-pressed={view === 'week'} onClick={() => setView('week')}>{t('gantt.weekView')}</button>
+            <button className={segmentClass(view === 'day')} aria-pressed={view === 'day'} onClick={() => setView('day')}>
+              {t('gantt.dayView')}
+            </button>
+            <button className={segmentClass(view === 'week')} aria-pressed={view === 'week'} onClick={() => setView('week')}>
+              {t('gantt.weekView')}
+            </button>
           </div>
-          <div className="flex items-center divide-x divide-line overflow-hidden rounded-full border border-line">
-              <button className={tool} title={t('gantt.zoomOut')} aria-label={t('gantt.zoomOut')} disabled={zoom === ZOOMS[0]} onClick={() => zoomStep(-1)}>−</button>
-              <span data-zoom className="w-16 text-center font-mono text-xs">{zoom} %</span>
-              <button className={tool} title={t('gantt.zoomIn')} aria-label={t('gantt.zoomIn')} disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => zoomStep(1)}>+</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className={segmentGroupClass} role="group" aria-label={t('gantt.show')}>
+              {(
+                [
+                  ['both', 'gantt.showBoth'],
+                  ['plan', 'gantt.showPlan'],
+                  ['actual', 'gantt.showActual'],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} className={segmentClass(show === k)} aria-pressed={show === k} onClick={() => setShow(k)}>
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+            {show === 'both' && (
+              <span className="flex items-center gap-3 text-xs text-mute" aria-hidden="true">
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-3 w-5 rounded-sm border-[1.5px] border-dashed border-[#4fbcab] bg-page" />
+                  {t('gantt.planLane')}
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-3 w-5 rounded-sm border border-[#07625a] bg-[#0a7c72]" />
+                  {t('gantt.actualLane')}
+                </span>
+              </span>
+            )}
+            <div className="flex items-center divide-x divide-line overflow-hidden rounded-full border border-line">
+              <button
+                className={tool}
+                title={t('gantt.zoomOut')}
+                aria-label={t('gantt.zoomOut')}
+                disabled={zoom === ZOOMS[0]}
+                onClick={() => zoomStep(-1)}
+              >
+                −
+              </button>
+              <span data-zoom className="w-16 text-center font-mono text-xs">
+                {zoom} %
+              </span>
+              <button
+                className={tool}
+                title={t('gantt.zoomIn')}
+                aria-label={t('gantt.zoomIn')}
+                disabled={zoom === ZOOMS[ZOOMS.length - 1]}
+                onClick={() => zoomStep(1)}
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
         <ErrorMsg error={error} />
@@ -162,14 +460,19 @@ export default function Gantt({ poId, lines, onOpenComments }: {
           <div style={{ width: LEFT + width }}>
             {/* Đầu bảng: tháng và ngày/tuần, luôn nằm trên cùng */}
             <div className="sticky top-0 z-20 flex border-b border-line bg-page">
-              <div className="sticky left-0 z-30 flex shrink-0 items-center border-r border-line bg-page px-3 text-xs font-semibold text-mute" style={{ width: LEFT }}>
+              <div
+                className="sticky left-0 z-30 flex shrink-0 items-center border-r border-line bg-page px-3 text-xs font-semibold text-mute"
+                style={{ width: LEFT }}
+              >
                 {t('gantt.details')}
               </div>
               <div style={{ width }}>
                 <div className="flex h-8">
                   {months.map((m) => (
                     <div key={m.key} className="flex items-center border-r border-line" style={{ width: m.count * dayWidth }}>
-                      <span className="sticky px-2 text-xs font-semibold whitespace-nowrap" style={{ left: LEFT }}>{monthText(m.day)}</span>
+                      <span className="sticky px-2 text-xs font-semibold whitespace-nowrap" style={{ left: LEFT }}>
+                        {monthText(m.day)}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -178,9 +481,15 @@ export default function Gantt({ poId, lines, onOpenComments }: {
                     const labelled = view === 'day' || weekday(day) === 0;
                     return (
                       <div
-                        key={day} data-column={day}
+                        key={day}
+                        data-column={day}
                         // Chế độ tuần: chỉ ô thứ Hai có nhãn, nhãn được tràn sang hai ô bên cạnh
-                        className={'flex shrink-0 items-center justify-center border-r border-line text-[11px] whitespace-nowrap ' + (view === 'week' && labelled ? 'relative z-[1] ' : '') + columnClass(day) + (day === today ? 'font-bold text-brand-strong' : isWeekend(day) ? 'text-mute' : 'text-slate-700')}
+                        className={
+                          'flex shrink-0 items-center justify-center border-r border-line text-[11px] whitespace-nowrap ' +
+                          (view === 'week' && labelled ? 'relative z-[1] ' : '') +
+                          columnClass(day) +
+                          (day === today ? 'font-bold text-brand-strong' : isWeekend(day) ? 'text-mute' : 'text-slate-700')
+                        }
                         style={{ width: dayWidth }}
                       >
                         {labelled && <span className={view === 'week' ? 'absolute left-1/2 -translate-x-1/2' : ''}>{dayText(day)}</span>}
@@ -194,7 +503,9 @@ export default function Gantt({ poId, lines, onOpenComments }: {
             <div className="relative">
               {/* Lưới nền dùng chung cho mọi hàng */}
               <div className="absolute inset-y-0 flex" style={{ left: LEFT, width }} aria-hidden="true">
-                {columns.map((day) => <div key={day} className={'shrink-0 border-r border-line/60 ' + columnClass(day)} style={{ width: dayWidth }} />)}
+                {columns.map((day) => (
+                  <div key={day} className={'shrink-0 border-r border-line/60 ' + columnClass(day)} style={{ width: dayWidth }} />
+                ))}
               </div>
 
               {lines.map((line) => {
@@ -206,15 +517,35 @@ export default function Gantt({ poId, lines, onOpenComments }: {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1 font-semibold" title={line.line_code}>
-                            {line.is_key_focus && <Icon name="star" filled size={13} className="text-amber-500" />}<span className="truncate">{line.line_code}</span>
+                            {line.is_key_focus && <Icon name="star" filled size={13} className="text-amber-500" />}
+                            <span className="truncate">{line.line_code}</span>
                           </div>
-                          <div className="truncate text-xs text-mute" title={line.material_name}>{category ? `${category}: ` : ''}{line.material_name}</div>
+                          <div className="truncate text-xs text-mute" title={line.material_name}>
+                            {category ? `${category}: ` : ''}
+                            {line.material_name}
+                          </div>
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1">
                           <span className={statusClass(line.status)}>{tx(STATUS_LABEL[line.status])}</span>
-                          <button className="min-h-6 gap-1 bg-brand-soft px-1.5 py-px text-xs font-semibold text-brand-strong hover:bg-brand-soft touch:min-h-9" title={t('gantt.comments')} aria-label={`${t('gantt.comments')}: ${line.comment_count}`} onClick={() => onOpenComments(line, null)}>
-                            <Icon name="chat" size={13} />{line.comment_count}
+                          <button
+                            className="min-h-6 gap-1 bg-brand-soft px-1.5 py-px text-xs font-semibold text-brand-strong hover:bg-brand-soft touch:min-h-9"
+                            title={t('gantt.comments')}
+                            aria-label={`${t('gantt.comments')}: ${line.comment_count}`}
+                            onClick={() => onOpenComments(line, null)}
+                          >
+                            <Icon name="chat" size={13} />
+                            {line.comment_count}
                           </button>
+                          {line.status === 'prototyping' && (
+                            <button
+                              className="min-h-6 gap-1 bg-soft px-1.5 py-px text-xs font-semibold text-body hover:bg-line touch:min-h-9"
+                              title={t('gantt.editStages')}
+                              aria-label={t('gantt.editStages')}
+                              onClick={() => setEditing(line)}
+                            >
+                              <Icon name="calendar" size={13} />
+                            </button>
+                          )}
                         </div>
                       </div>
                       <Steps line={line} />
@@ -224,26 +555,102 @@ export default function Gantt({ poId, lines, onOpenComments }: {
                       {bar && (
                         <div
                           data-bar
-                          className={'absolute top-6 flex h-9 items-center overflow-hidden rounded-full border px-3 text-xs font-bold whitespace-nowrap text-white ' + (line.is_overdue ? 'border-danger bg-danger' : line.is_due_soon ? 'border-amber-700 bg-amber-700' : 'border-brand bg-brand')}
+                          className={
+                            'absolute top-1.5 h-2 rounded-full ' +
+                            (line.is_overdue ? 'bg-danger' : line.is_due_soon ? 'bg-amber-700' : 'bg-brand')
+                          }
                           style={{ left: x(bar.start), width: (bar.end - bar.start + 1) * dayWidth }}
-                          title={t('gantt.barTitle', { from: line.contract_date!.split('-').reverse().join('/'), to: fullDate(bar.end), n: bar.days })}
-                        >
-                          {(bar.end - bar.start + 1) * dayWidth >= 56 && t('gantt.days', { n: bar.days })}
-                        </div>
+                          title={t('gantt.barTitle', {
+                            from: line.contract_date!.split('-').reverse().join('/'),
+                            to: fullDate(bar.end),
+                            n: bar.days,
+                          })}
+                        />
                       )}
-                      {daysOf(line.id).filter((day) => day >= start && day <= end).map((day) => {
-                        const count = onDay(line.id, day).length;
-                        const label = t('gantt.dayDots', { n: count, date: fullDate(day) });
-                        return (
-                          <button
-                            key={day} data-dots={day} title={label} aria-label={label} onClick={() => setPicked({ line, day })}
-                            className="absolute bottom-3 flex h-9 min-h-0 flex-col items-center justify-center gap-0.5 rounded bg-transparent p-0 hover:bg-red-100"
-                            style={{ left: x(day), width: dayWidth }}
-                          >
-                            {Array.from({ length: Math.min(count, MAX_DOTS) }, (_, i) => <span key={i} className="size-1.5 rounded-full bg-red-500" />)}
-                          </button>
-                        );
-                      })}
+                      {(['plan', 'actual'] as const)
+                        .filter((lane) => (show === 'both' || show === lane) && stagesOf.has(line.id))
+                        .map((lane) => {
+                          const top = show === 'both' ? (lane === 'plan' ? 20 : 50) : 32;
+                          return (
+                            <div key={lane} data-lane={lane} className="absolute inset-x-0" style={{ top, height: 26 }}>
+                              {stagesOf.get(line.id)!.map((r) => {
+                                const name = t(STAGE_LABEL[r.stage]);
+                                const plan = spanOf(r.planned_start, r.planned_end);
+                                if (lane === 'plan') {
+                                  if (!plan) return null;
+                                  const w = (plan.end - plan.start + 1) * dayWidth;
+                                  return (
+                                    <div
+                                      key={r.stage}
+                                      data-seg="plan"
+                                      data-stage={r.stage}
+                                      title={t('gantt.segPlan', { stage: name, from: fullDate(plan.start), to: fullDate(plan.end) })}
+                                      className={
+                                        'absolute flex h-6 items-center overflow-hidden rounded-md border-[1.5px] border-dashed px-1.5 text-[11px] font-semibold whitespace-nowrap ' +
+                                        PLAN_COLOR[r.stage]
+                                      }
+                                      style={{ left: x(plan.start), width: w }}
+                                    >
+                                      {w >= 90 && name}
+                                    </div>
+                                  );
+                                }
+                                const a = actualSpanOf(r.actual_start, r.actual_end, today);
+                                if (!a) return null;
+                                const w = (a.end - a.start + 1) * dayWidth;
+                                const late = plan ? Math.max(0, a.end - plan.end) : 0;
+                                const title = [
+                                  t('gantt.segActual', {
+                                    stage: name,
+                                    from: fullDate(a.start),
+                                    to: a.running ? t('gantt.segRunning') : fullDate(a.end),
+                                  }),
+                                  late > 0 ? t('gantt.segLate', { n: late }) : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ');
+                                return (
+                                  <div
+                                    key={r.stage}
+                                    data-seg="actual"
+                                    data-stage={r.stage}
+                                    data-late={late > 0}
+                                    title={title}
+                                    className={
+                                      'absolute flex h-6 items-center overflow-hidden rounded-md border px-1.5 text-[11px] font-semibold whitespace-nowrap ' +
+                                      ACTUAL_COLOR[r.stage] +
+                                      (late > 0 ? ' ring-2 ring-danger ring-offset-1' : '')
+                                    }
+                                    style={{ left: x(a.start), width: w }}
+                                  >
+                                    {w >= 90 && name}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      {daysOf(line.id)
+                        .filter((day) => day >= start && day <= end)
+                        .map((day) => {
+                          const count = onDay(line.id, day).length;
+                          const label = t('gantt.dayDots', { n: count, date: fullDate(day) });
+                          return (
+                            <button
+                              key={day}
+                              data-dots={day}
+                              title={label}
+                              aria-label={label}
+                              onClick={() => setPicked({ line, day })}
+                              className="absolute bottom-3 flex h-9 min-h-0 flex-col items-center justify-center gap-0.5 rounded bg-transparent p-0 hover:bg-red-100"
+                              style={{ left: x(day), width: dayWidth }}
+                            >
+                              {Array.from({ length: Math.min(count, MAX_DOTS) }, (_, i) => (
+                                <span key={i} className="size-1.5 rounded-full bg-red-500" />
+                              ))}
+                            </button>
+                          );
+                        })}
                     </div>
                   </div>
                 );
@@ -254,12 +661,30 @@ export default function Gantt({ poId, lines, onOpenComments }: {
         </div>
       </div>
 
+      {editing && (
+        <StagesEditor
+          line={editing}
+          current={stagesOf.get(editing.id) ?? []}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setReload((n) => n + 1);
+          }}
+          onChanged={() => setReload((n) => n + 1)}
+        />
+      )}
+
       {picked && (
         <DayComments
-          line={picked.line} title={t('gantt.dayTitle', { date: fullDate(picked.day), code: picked.line.line_code })}
-          comments={pickedComments} all={comments}
+          line={picked.line}
+          title={t('gantt.dayTitle', { date: fullDate(picked.day), code: picked.line.line_code })}
+          comments={pickedComments}
+          all={comments}
           onClose={() => setPicked(null)}
-          onOpenAll={() => { setPicked(null); onOpenComments(picked.line, pickedComments[0]?.id ?? null); }}
+          onOpenAll={() => {
+            setPicked(null);
+            onOpenComments(picked.line, pickedComments[0]?.id ?? null);
+          }}
         />
       )}
     </>

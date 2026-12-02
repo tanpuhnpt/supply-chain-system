@@ -35,7 +35,10 @@ export async function createFrontend(httpServer: Server, isProd: boolean): Promi
   try {
     ({ createServer } = await import('vite'));
   } catch (e) {
-    throw new Error(`Không nạp được Vite (cần devDependencies). Trên production hãy đặt NODE_ENV=production. Chi tiết: ${(e as Error).message}`);
+    throw new Error(
+      `Không nạp được Vite (cần devDependencies). Trên production hãy đặt NODE_ENV=production. Chi tiết: ${(e as Error).message}`,
+      { cause: e },
+    );
   }
   const vite = await createServer({
     root: frontendRoot, // tự nạp frontend/vite.config.ts (plugins, cacheDir...)
@@ -43,5 +46,10 @@ export async function createFrontend(httpServer: Server, isProd: boolean): Promi
     appType: 'spa',
     server: { middlewareMode: true, hmr: { server: httpServer } }, // HMR WebSocket dùng chung cổng với Express
   });
-  return { mount: (app) => { app.use(vite.middlewares); }, close: () => vite.close() };
+  return {
+    mount: (app) => {
+      app.use(vite.middlewares);
+    },
+    close: () => vite.close(),
+  };
 }

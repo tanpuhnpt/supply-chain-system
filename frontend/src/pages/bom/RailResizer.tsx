@@ -20,7 +20,11 @@ export function useRailWidth() {
   });
   const set = (w: number) => {
     setWidth(w);
-    try { localStorage.setItem(STORE_KEY, String(w)); } catch { /* chế độ riêng tư: chỉ không nhớ được */ }
+    try {
+      localStorage.setItem(STORE_KEY, String(w));
+    } catch {
+      /* chế độ riêng tư: chỉ không nhớ được */
+    }
   };
   return [width, set] as const;
 }
@@ -43,7 +47,10 @@ export default function RailResizer({ width, onChange }: { width: number; onChan
     const d = drag.current;
     if (d) onChange(Math.round(clamp(d.w + d.x - e.clientX, MIN_W, d.max)));
   };
-  const finish = () => { drag.current = null; setActive(false); };
+  const finish = () => {
+    drag.current = null;
+    setActive(false);
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const max = maxOf(e.currentTarget);
     if (e.key === 'ArrowLeft') onChange(clamp(width + STEP, MIN_W, max));
@@ -55,12 +62,21 @@ export default function RailResizer({ width, onChange }: { width: number; onChan
 
   return (
     <div
-      id="railResizer" className={active ? 'active' : undefined}
-      role="separator" aria-orientation="vertical" tabIndex={0}
-      aria-label={t('bom.resizeRail')} title={t('bom.resizeRail')}
-      aria-valuenow={width} aria-valuemin={MIN_W}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={finish} onPointerCancel={finish}
-      onDoubleClick={() => onChange(defaultWidth())} onKeyDown={onKeyDown}
+      id="railResizer"
+      className={active ? 'active' : undefined}
+      role="separator"
+      aria-orientation="vertical"
+      tabIndex={0}
+      aria-label={t('bom.resizeRail')}
+      title={t('bom.resizeRail')}
+      aria-valuenow={width}
+      aria-valuemin={MIN_W}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onDoubleClick={() => onChange(defaultWidth())}
+      onKeyDown={onKeyDown}
     />
   );
 }

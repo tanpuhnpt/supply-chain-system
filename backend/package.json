@@ -14,8 +14,6 @@
     "db:push": "prisma db push",
     "postdb:push": "prisma generate",
     "seed": "tsx db/seed.ts",
-    "seed:demo": "tsx db/seed.ts --demo",
-    "seed:bulk": "tsx db/seed-bulk.ts",
     "test": "node --import tsx --test test/api.test.ts"
   },
   "dependencies": {

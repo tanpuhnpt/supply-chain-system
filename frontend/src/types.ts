@@ -15,7 +15,10 @@ export interface User {
 
 export type LineStatus = 'pending' | 'inquiry' | 'prototyping' | 'in_production' | 'half_delivery' | 'delivered';
 
-export interface Assignee { id: number; full_name: string }
+export interface Assignee {
+  id: number;
+  full_name: string;
+}
 
 export interface Po {
   id: number;
@@ -46,6 +49,8 @@ export interface PoSummary {
   overdue_ratio: number;
   due_soon_count: number;
   due_warning_days: number;
+  /** Giai đoạn làm mẫu đã qua ngày dự kiến kết thúc mà chưa xong (dòng đang làm mẫu). */
+  stage_late_count: number;
   by_status: Record<string, number>;
 }
 
@@ -108,9 +113,13 @@ export interface Comment {
   user_id: number;
   full_name: string;
 }
-export interface CommentThread extends Comment { replies: Comment[] }
+export interface CommentThread extends Comment {
+  replies: Comment[];
+}
 /** Bình luận kèm dòng của nó (danh sách theo PO, dùng cho Gantt). */
-export interface PoComment extends Comment { po_line_id: number }
+export interface PoComment extends Comment {
+  po_line_id: number;
+}
 
 export interface Notification {
   id: number;
@@ -129,10 +138,25 @@ export interface Notification {
   is_read: boolean;
   created_at: string;
 }
-export interface NotificationList { unread: number; has_more: boolean; items: Notification[] }
+export interface NotificationList {
+  unread: number;
+  has_more: boolean;
+  items: Notification[];
+}
 
-export interface Material { id: number; code: string; name: string; spec: string | null; material: string | null; unit: string | null }
-export interface Location { id: number; code: string; note: string | null }
+export interface Material {
+  id: number;
+  code: string;
+  name: string;
+  spec: string | null;
+  material: string | null;
+  unit: string | null;
+}
+export interface Location {
+  id: number;
+  code: string;
+  note: string | null;
+}
 
 export interface StockStats {
   material_count: number;
@@ -170,7 +194,11 @@ export interface MaterialDetail extends Material {
 }
 
 /** Dòng PO của một vật tư (chọn khi xuất kho). */
-export interface MaterialLine { id: number; line_code: string; po_number: string }
+export interface MaterialLine {
+  id: number;
+  line_code: string;
+  po_number: string;
+}
 
 export interface ReceivableLine {
   id: number;
@@ -212,4 +240,20 @@ export interface Doc {
   partner_name: string | null;
   operator_name: string;
   line_count: number;
+}
+
+/** Giai đoạn của trạng thái Đang làm mẫu, theo thứ tự thực hiện (khớp STAGES ở backend/src/routes/pos.ts). */
+export type StageKey = 'mold_shipping' | 'trial_planning' | 'trial_run' | 'insert_making' | 'production_check' | 'shipment';
+/** Tiến độ một giai đoạn: kế hoạch và thực tế (ngày "YYYY-MM-DD"; null = chưa nhập; thực tế có bắt đầu mà chưa kết thúc = đang làm). */
+export interface StageRow {
+  stage: StageKey;
+  planned_start: string | null;
+  planned_end: string | null;
+  actual_start: string | null;
+  actual_end: string | null;
+}
+/** GET /pos/:id/timeline: chỉ các dòng đã có dữ liệu giai đoạn. */
+export interface LineStages {
+  po_line_id: number;
+  stages: StageRow[];
 }

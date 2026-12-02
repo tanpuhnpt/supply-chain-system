@@ -11,7 +11,7 @@ const COLORS = {
   rulerLine: '#d3dae3',
   rulerText: '#5a6878',
   grid: 'rgba(22,32,44,.18)',
-  gridMajor: 'rgba(22,32,44,.38)'
+  gridMajor: 'rgba(22,32,44,.38)',
 };
 const RULER_TOP = 28;
 const RULER_LEFT = 38;
@@ -35,18 +35,26 @@ function drawRulers(ctx: CanvasRenderingContext2D, cols: number, rows: number, c
   const colStep = Math.max(1, Math.ceil(26 / cs));
   for (let i = 0; i < cols; i += colStep) {
     const x = RULER_LEFT + i * cs;
-    ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, RULER_TOP); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, RULER_TOP);
+    ctx.stroke();
     ctx.fillText(colName(i), x + (cs * colStep) / 2, RULER_TOP / 2);
   }
   const rowStep = Math.max(1, Math.ceil(16 / cs));
   for (let r = 0; r < rows; r += rowStep) {
     const y = RULER_TOP + r * cs;
-    ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(RULER_LEFT, y + 0.5); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(RULER_LEFT, y + 0.5);
+    ctx.stroke();
     ctx.fillText(pad2(r + 1), RULER_LEFT / 2, y + (cs * rowStep) / 2);
   }
   ctx.beginPath();
-  ctx.moveTo(0, RULER_TOP + 0.5); ctx.lineTo(width, RULER_TOP + 0.5);
-  ctx.moveTo(RULER_LEFT + 0.5, 0); ctx.lineTo(RULER_LEFT + 0.5, height);
+  ctx.moveTo(0, RULER_TOP + 0.5);
+  ctx.lineTo(width, RULER_TOP + 0.5);
+  ctx.moveTo(RULER_LEFT + 0.5, 0);
+  ctx.lineTo(RULER_LEFT + 0.5, height);
   ctx.stroke();
 }
 
@@ -58,12 +66,18 @@ function drawGrid(ctx: CanvasRenderingContext2D, cols: number, rows: number, cs:
   for (let i = 0; i <= cols; i += step) {
     const x = Math.round(RULER_LEFT + i * cs) + 0.5;
     ctx.strokeStyle = i === 0 ? COLORS.gridMajor : COLORS.grid;
-    ctx.beginPath(); ctx.moveTo(x, RULER_TOP); ctx.lineTo(x, bottom); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, RULER_TOP);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
   }
   for (let r = 0; r <= rows; r += step) {
     const y = Math.round(RULER_TOP + r * cs) + 0.5;
     ctx.strokeStyle = r === 0 ? COLORS.gridMajor : COLORS.grid;
-    ctx.beginPath(); ctx.moveTo(RULER_LEFT, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(RULER_LEFT, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
   }
 }
 
@@ -122,8 +136,7 @@ export async function renderMap(s: BomState): Promise<HTMLCanvasElement | null> 
     const im = imageOf(s, it);
     if (!im) return;
     const cat = catById(s, it.catId) || s.cats[0];
-    drawMarker(ctx, RULER_LEFT + (im.ox + it.x * im.w) * scale, RULER_TOP + (im.oy + it.y * im.h) * scale,
-      cat.color, String(it.no));
+    drawMarker(ctx, RULER_LEFT + (im.ox + it.x * im.w) * scale, RULER_TOP + (im.oy + it.y * im.h) * scale, cat.color, String(it.no));
   });
   return canvas;
 }
