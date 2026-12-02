@@ -42,3 +42,14 @@ export function rangeOf(marks: number[], today: number, view: GanttView) {
   } else end = Math.max(end, start + 44);
   return { start, end };
 }
+
+/** Hai ngày "YYYY-MM-DD" → khoảng ngày (tính cả hai đầu); thiếu một đầu thì không vẽ. */
+export const spanOf = (start: string | null, end: string | null) =>
+  start && end ? { start: dayOfDate(start), end: dayOfDate(end) } : null;
+
+/** Thực tế: đã bắt đầu mà chưa kết thúc thì kéo tới hôm nay (không ngắn hơn một ngày). */
+export function actualSpanOf(start: string | null, end: string | null, today: number) {
+  if (!start) return null;
+  const s = dayOfDate(start);
+  return { start: s, end: Math.max(s, end ? dayOfDate(end) : today), running: !end };
+}

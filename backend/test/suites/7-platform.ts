@@ -30,7 +30,7 @@ test('lỗi trả kèm mã; mọi mã đều có câu hiển thị ở giao di�
   assert.deepEqual([rejected.data.code, rejected.data.params.line], ['material_not_from_bom', line.line_code]);
 });
 
-test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình luận, thông báo, BOM lưu và BOM đổi từ dòng PO', async () => {
+test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình luận, thông báo, BOM lưu, BOM đổi từ dòng PO, tiến độ làm mẫu', async () => {
   assert.equal((await api('GET', '/events')).status, 401);
   const admin = await loginAs.admin();
   const b1 = await loginAs.buyer1();
@@ -67,6 +67,11 @@ test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình lu�
     assert.equal((await api('POST', `/lines/${line.id}/comments`, admin, { body: 'Xem giúp' })).status, 201);
     assert.deepEqual(await sB1.next((e) => e.type === 'comments'), { type: 'comments', po: po.id, line: line.id });
     await sB1.next((e) => e.type === 'notifications');
+
+    // Tiến độ làm mẫu: lưu giai đoạn báo cho người được giao PO
+    assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { status: 'prototyping' })).status, 200);
+    assert.equal((await api('POST', `/lines/${line.id}/stages/trial_run/start`, admin, {})).status, 200);
+    assert.deepEqual(await sB1.next((e) => e.type === 'stages'), { type: 'stages', po: po.id, line: line.id });
 
     // Người không được giao và kho không nhận gì (chờ thêm một nhịp cho chắc)
     await new Promise((r) => setTimeout(r, 200));

@@ -1,8 +1,10 @@
 /* Lỗi hiển thị cho người dùng. Câu chữ do giao diện viết và dịch: máy chủ chỉ gửi mã (`code`) kèm tham số, câu `error`
-   của máy chủ không bao giờ được hiện ra. Danh sách mã phải khớp backend/src/errors.ts. */
+   của máy chủ không bao giờ được hiện ra. Danh sách mã lấy kiểu từ backend/src/errors.ts (chỉ kiểu, không đưa mã backend
+   vào gói): thiếu hoặc thừa mã so với máy chủ là lỗi kiểu khi biên dịch. */
+import type { ErrorCode } from '../../backend/src/errors';
 import { msg, txNow, type UiParams, type UiText } from './i18n/ui';
 
-const API_ERRORS: Record<string, UiText> = {
+const API_ERRORS: Record<ErrorCode, UiText> = {
   // Chung
   invalid_input: msg('Dữ liệu nhập chưa đúng. Hãy kiểm tra lại.'),
   payload_too_large: msg('Dữ liệu gửi lên quá lớn.'),
@@ -42,6 +44,9 @@ const API_ERRORS: Record<string, UiText> = {
   nothing_to_save: msg('Chưa có thay đổi nào để lưu.'),
   line_duplicated: msg('Mỗi dòng chỉ được gửi một lần.'),
   line_not_in_po: msg('Có dòng không còn thuộc PO này. Hãy tải lại trang.'),
+  stage_range_invalid: msg('Ngày bắt đầu phải trước hoặc cùng ngày kết thúc.'),
+  stage_duplicated: msg('Mỗi giai đoạn chỉ được nhập một lần.'),
+  line_not_prototyping: msg('Chỉ nhập được tiến độ cho dòng đang ở trạng thái Đang làm mẫu.'),
   comment_empty: msg('Hãy nhập nội dung bình luận.'),
   comment_parent_invalid: msg('Bình luận bạn trả lời không còn ở dòng này. Hãy mở lại khung bình luận.'),
   // BOM
@@ -99,7 +104,7 @@ function byStatus(status: number): UiText {
 /** Lỗi từ một phản hồi API: `body` là `{ code, params }`. `params.line`: lỗi thuộc một dòng khi lưu nhiều dòng. */
 export function apiError(status: number, body: unknown): UiError {
   const { code, params } = (body ?? {}) as { code?: string; params?: UiParams };
-  const known = code && Object.hasOwn(API_ERRORS, code) ? API_ERRORS[code] : undefined;
+  const known = code && Object.hasOwn(API_ERRORS, code) ? API_ERRORS[code as ErrorCode] : undefined;
   const text = txNow(known ?? byStatus(status), { status, ...params });
   return new UiError(params?.line === undefined ? text : txNow('Dòng {line}: {message}', { line: params.line, message: text }));
 }

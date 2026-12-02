@@ -41,6 +41,7 @@ const NOTIFICATION_GROUPS = {
   comment: ['comment', 'comment_mention', 'comment_reply'],
   assign: ['po_assigned'],
   delivery: ['line_delivered'],
+  sample: ['stage_late'],
   stock: ['low_stock'],
 } as const;
 

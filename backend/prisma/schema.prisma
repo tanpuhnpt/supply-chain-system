@@ -235,6 +235,7 @@ model PoLine {
   material          Material              @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   comments          Comment[]
   statusHistory     PoLineStatusHistory[]
+  stages            PoLineStage[]
   stockTransactions StockTransaction[]
 
   @@unique([po_id, line_code])
@@ -244,6 +245,24 @@ model PoLine {
   @@index([material_id], map: "po_lines_material_idx")
   @@index([po_id, status], map: "po_lines_po_status_idx")
   @@map("po_lines")
+}
+
+/// Tiến độ các giai đoạn làm mẫu của dòng (Gantt): kế hoạch và thực tế, mỗi giai đoạn một hàng. `stage` do CHECK ở migration giới hạn.
+model PoLineStage {
+  po_line_id    BigInt
+  stage         String
+  planned_start DateTime? @db.Date
+  planned_end   DateTime? @db.Date
+  actual_start  DateTime? @db.Date
+  actual_end    DateTime? @db.Date
+  /// Đã báo giai đoạn trễ lúc nào (stageAlerts.ts); null = chưa báo.
+  late_notified_at DateTime? @db.Timestamptz(6)
+
+  poLine PoLine @relation(fields: [po_line_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([po_line_id, stage])
+  @@index([planned_end], map: "po_line_stages_late_idx")
+  @@map("po_line_stages")
 }
 
 model PoLineStatusHistory {

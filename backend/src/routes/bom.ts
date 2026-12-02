@@ -23,7 +23,7 @@ import {
   HttpError,
   type Db,
 } from '../core.js';
-import { planLines, type Issue, type PlannedLine } from '../bomLines.js';
+import { planLines, type PlannedLine } from '../bomLines.js';
 import { sniffImage } from '../images.js';
 
 export const bomRouter = Router();
@@ -167,7 +167,9 @@ async function planSync(db: Db, poId: number, state: unknown, poNumber: string) 
       material: { select: { code: true, name: true, spec: true, material: true } },
     },
   })) as BomLine[];
-  let { lines, issues } = planLines(state, poNumber);
+  const plan = planLines(state, poNumber);
+  const { lines } = plan;
+  let { issues } = plan;
   // Không còn marker nào nhưng đã có dòng: nghĩa là xóa hết dòng (nếu được), không phải lỗi
   if (existing.length && issues.length === 1 && issues[0].code === 'no_markers') issues = [];
 
@@ -218,6 +220,7 @@ async function removeLines(db: Db, lines: BomLine[]) {
   await db.comment.deleteMany({ where: { po_line_id: { in: ids }, parent_id: { not: null } } });
   await db.comment.deleteMany({ where: { po_line_id: { in: ids } } });
   await db.poLineStatusHistory.deleteMany({ where: { po_line_id: { in: ids } } });
+  await db.poLineStage.deleteMany({ where: { po_line_id: { in: ids } } });
   await db.poLine.deleteMany({ where: { id: { in: ids } } });
   await db.labelPrintLog.deleteMany({ where: { material_id: { in: mats } } });
   await db.material.deleteMany({ where: { id: { in: mats } } });

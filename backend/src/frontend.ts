@@ -37,6 +37,7 @@ export async function createFrontend(httpServer: Server, isProd: boolean): Promi
   } catch (e) {
     throw new Error(
       `Không nạp được Vite (cần devDependencies). Trên production hãy đặt NODE_ENV=production. Chi tiết: ${(e as Error).message}`,
+      { cause: e },
     );
   }
   const vite = await createServer({

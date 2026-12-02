@@ -16,6 +16,12 @@ const PATTERNS: [string, RegExp, UiText, string[]][] = [
     ['name', 'line'],
   ],
   ['comment', /^(.+) bình luận ở dòng (.+)$/, msg('{name} bình luận ở dòng {line}'), ['name', 'line']],
+  [
+    'stage_late',
+    /^Dòng (.+): giai đoạn (.+) trễ so với dự kiến \((\S+)\)$/,
+    msg('Dòng {line}: giai đoạn {stage} trễ so với dự kiến ({date})'),
+    ['line', 'stage', 'date'],
+  ],
   ['low_stock', /^Tồn thấp: (.+) còn (\S+) \(ngưỡng (\S+)\)$/, msg('Tồn thấp: {code} còn {qty} (ngưỡng {min})'), ['code', 'qty', 'min']],
 ];
 
@@ -24,6 +30,16 @@ export interface NotificationPart {
   text: string;
   keep: boolean;
 }
+
+/** Tên giai đoạn làm mẫu trong câu của máy chủ (backend: STAGE_NAME_VI trong stageAlerts.ts) → câu dịch được. */
+const STAGE_NAMES = new Set<string>([
+  msg('Vận chuyển khuôn'),
+  msg('Kiểm tra + sắp xếp thử khuôn'),
+  msg('Thử khuôn'),
+  msg('Chế tạo insert'),
+  msg('Sản xuất + chạy rà + kiểm tra'),
+  msg('Xuất hàng'),
+]);
 
 /** Tham số là mã, hiển thị liền một khối. */
 const CODE_PARAMS = new Set(['line', 'po', 'code']);
@@ -35,7 +51,7 @@ export function notificationParts(n: Notification, tx: Tx): NotificationPart[] {
     const m = re.exec(n.body);
     if (!m) continue;
     // Thay mã bằng dấu giữ chỗ \u0000i\u0000 rồi tách câu đã dịch theo dấu đó
-    const values = names.map((_, i) => m[i + 1]);
+    const values = names.map((k, i) => (k === 'stage' && STAGE_NAMES.has(m[i + 1]) ? tx(m[i + 1] as UiText) : m[i + 1]));
     const params = Object.fromEntries(names.map((k, i) => [k, CODE_PARAMS.has(k) ? `\u0000${i}\u0000` : values[i]]));
     return tx(text, params)
       .split('\u0000')
@@ -49,6 +65,7 @@ export const NOTIFICATION_GROUPS = [
   { key: 'comment', label: msg('Bình luận'), roles: ['admin', 'purchaser'] },
   { key: 'assign', label: msg('Giao việc'), roles: ['purchaser'] },
   { key: 'delivery', label: msg('Giao hàng'), roles: ['admin', 'purchaser'] },
+  { key: 'sample', label: msg('Làm mẫu'), roles: ['admin', 'purchaser'] },
   { key: 'stock', label: msg('Tồn kho'), roles: ['admin', 'warehouse'] },
 ] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number]['key'];

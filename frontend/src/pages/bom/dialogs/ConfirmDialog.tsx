@@ -8,7 +8,7 @@ import type { Bom, ConfirmOptions } from '../useBomController';
 export default function ConfirmDialog({ bom, req, onResult }: { bom: Bom; req: ConfirmOptions; onResult: (ok: boolean) => void }) {
   const okRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    okRef.current && okRef.current.focus();
+    okRef.current?.focus();
   }, []);
 
   return (

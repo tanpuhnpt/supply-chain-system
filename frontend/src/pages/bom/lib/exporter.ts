@@ -56,7 +56,7 @@ export async function saveSnapshot(bom: Bom) {
     bom.toast(bom.t('bom.toastNoImage'));
     return;
   }
-  let blob = null;
+  let blob: Blob | null;
   try {
     const canvas = await renderMap(s);
     blob = canvas && (await canvasToBlob(canvas));

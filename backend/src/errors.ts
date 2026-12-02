@@ -42,6 +42,9 @@ export const ERRORS = {
   nothing_to_save: 'Không có gì để lưu',
   line_duplicated: 'Mỗi dòng chỉ được gửi một lần',
   line_not_in_po: 'Có dòng không thuộc PO này',
+  stage_range_invalid: 'Ngày bắt đầu phải trước hoặc cùng ngày kết thúc',
+  stage_duplicated: 'Mỗi giai đoạn chỉ được nhập một lần',
+  line_not_prototyping: 'Chỉ nhập tiến độ cho dòng đang ở trạng thái Đang làm mẫu',
   comment_empty: 'Nội dung trống',
   comment_parent_invalid: 'Bình luận được trả lời không thuộc dòng này',
   // BOM

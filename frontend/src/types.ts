@@ -49,6 +49,8 @@ export interface PoSummary {
   overdue_ratio: number;
   due_soon_count: number;
   due_warning_days: number;
+  /** Giai đoạn làm mẫu đã qua ngày dự kiến kết thúc mà chưa xong (dòng đang làm mẫu). */
+  stage_late_count: number;
   by_status: Record<string, number>;
 }
 
@@ -238,4 +240,20 @@ export interface Doc {
   partner_name: string | null;
   operator_name: string;
   line_count: number;
+}
+
+/** Giai đoạn của trạng thái Đang làm mẫu, theo thứ tự thực hiện (khớp STAGES ở backend/src/routes/pos.ts). */
+export type StageKey = 'mold_shipping' | 'trial_planning' | 'trial_run' | 'insert_making' | 'production_check' | 'shipment';
+/** Tiến độ một giai đoạn: kế hoạch và thực tế (ngày "YYYY-MM-DD"; null = chưa nhập; thực tế có bắt đầu mà chưa kết thúc = đang làm). */
+export interface StageRow {
+  stage: StageKey;
+  planned_start: string | null;
+  planned_end: string | null;
+  actual_start: string | null;
+  actual_end: string | null;
+}
+/** GET /pos/:id/timeline: chỉ các dòng đã có dữ liệu giai đoạn. */
+export interface LineStages {
+  po_line_id: number;
+  stages: StageRow[];
 }

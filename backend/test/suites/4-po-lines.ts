@@ -159,7 +159,9 @@ test('bảng tính: lưu một lượt nhiều dòng; một dòng lỗi thì kh�
   ]);
   assert.equal(ok.status, 200);
   assert.equal(ok.data.updated, 2);
-  let [a1, b1l] = await lines();
+  const pair = await lines();
+  let a1 = pair[0];
+  const b1l = pair[1];
   assert.deepEqual([a1.note, a1.is_confirmed, b1l.drawing_no, b1l.unit_price], ['Lô 1', true, 'BV-02', 12.5]);
 
   // Dòng thứ hai sai: cả lượt bị từ chối, lỗi có mã dòng, dòng thứ nhất giữ giá trị cũ

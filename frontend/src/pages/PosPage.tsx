@@ -24,7 +24,6 @@ import {
   useConfirm,
   usePaged,
   chipClass,
-  linkButtonClass,
   rowClick,
   rowIconClass,
   rowLinkClass,

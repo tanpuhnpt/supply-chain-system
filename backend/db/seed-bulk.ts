@@ -1,19 +1,18 @@
 /* Dữ liệu giả số lượng lớn, giống một hệ thống đã chạy khoảng sáu tháng: PO kèm BOM và bản vẽ, dòng vật tư,
-   giao dịch kho, kiểm kê, chứng từ PDF, bình luận, thông báo. Chạy: `npm run seed:bulk`.
+   giao dịch kho, kiểm kê, chứng từ PDF, bình luận, thông báo. Được gọi từ `npm run seed` (db/seed.ts).
    Chỉ chạy trên CSDL chưa có PO và giao dịch kho. Không tạo tài khoản: dùng người đang có, theo vai trò.
    Số liệu khớp quy tắc của ứng dụng: tồn không âm ở mọi thời điểm, trạng thái dòng theo số đã nhận,
    mã dòng sinh từ BOM bằng `planLines`, câu thông báo đúng mẫu của các lời gọi notify(). */
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { config, prisma } from '../src/core.js'
 import { planLines } from '../src/bomLines.js'
 import { renderPdf } from '../src/documentPdf.js'
 import { mentionedIds } from '../src/mentions.js'
 import type { DocType, LineStatus, Prisma, TxnType } from '../src/generated/prisma/client.js'
-import { LOCATIONS, seed } from './seed.js'
+import { LOCATIONS } from './seed.js'
 
 // --- Ngẫu nhiên lặp lại được, thời gian ----------------------------------------------
 let state = 20261201
@@ -321,7 +320,6 @@ export async function seedBulk() {
   if ((await prisma.purchaseOrder.count()) || (await prisma.stockTransaction.count())) {
     throw new Error('CSDL đã có PO hoặc giao dịch kho: seed dữ liệu giả chỉ chạy trên CSDL trống')
   }
-  await seed() // tài khoản admin (giữ nguyên nếu đã có)
   const users = await prisma.user.findMany({ where: { is_active: true }, orderBy: { id: 'asc' } })
   const people = (role: string) =>
     users.filter((u) => u.role === role).map((u) => ({ id: Number(u.id), full_name: u.full_name, username: u.username }))
@@ -346,19 +344,20 @@ export async function seedBulk() {
   }
 
   // --- PO, BOM, dòng vật tư ---
-  const PO_COUNT = 42
+  // 14 PO: 4 đã đóng, 3 đang giao, 3 đang sản xuất, 2 đang tìm nguồn, 2 mới (PO cuối chưa có BOM)
+  const PO_COUNT = 14
   for (let n = 0; n < PO_COUNT; n++) {
-    const stage: Stage = n < 14 ? 'closed' : n < 23 ? 'delivering' : n < 32 ? 'producing' : n < 39 ? 'sourcing' : 'new'
+    const stage: Stage = n < 4 ? 'closed' : n < 7 ? 'delivering' : n < 10 ? 'producing' : n < 12 ? 'sourcing' : 'new'
     const age =
       stage === 'closed'
-        ? 175 - n * 5
+        ? 175 - n * 14
         : stage === 'delivering'
-          ? 90 - (n - 14) * 4
+          ? 90 - (n - 4) * 12
           : stage === 'producing'
-            ? 55 - (n - 23) * 3
+            ? 55 - (n - 7) * 9
             : stage === 'sourcing'
-              ? 28 - (n - 32) * 3
-              : 41 - n + int(0, 1)
+              ? 28 - (n - 10) * 9
+              : int(1, 3)
     const created = daysAgo(Math.max(1, age))
     const poNumber = `RFQ-${1051 + n}`
     const [productVi, productZh] = PRODUCTS[n % PRODUCTS.length]
@@ -593,6 +592,27 @@ export async function seedBulk() {
         }
       }
       await prisma.poLineStatusHistory.createMany({ data: history })
+      // Tiến độ làm mẫu: dòng đang làm mẫu có 6 giai đoạn, kế hoạch liên tiếp từ lúc tạo dòng; thực tế làm xong tới giai đoạn thứ `done`
+      if (status === 'prototyping') {
+        const STAGE_KEYS = ['mold_shipping', 'trial_planning', 'trial_run', 'insert_making', 'production_check', 'shipment']
+        const day = (d: Date) => new Date(ymd(d))
+        const done = int(0, 5) // số giai đoạn đã xong
+        let from = new Date(lineCreated.getTime() + int(1, 3) * DAY)
+        const rows = STAGE_KEYS.map((stage, k) => {
+          const len = int(3, 9)
+          const planned_start = day(from)
+          const planned_end = day(new Date(from.getTime() + (len - 1) * DAY))
+          from = new Date(planned_end.getTime() + int(0, 2) * DAY + DAY)
+          const slip = int(-1, 3) * DAY // thực tế lệch so với kế hoạch
+          const actual_start = k <= done ? day(new Date(Math.min(planned_start.getTime() + slip, NOW.getTime()))) : null
+          const finished = k < done && actual_start
+          const actual_end = finished
+            ? day(new Date(Math.min(Math.max(planned_end.getTime() + slip, actual_start.getTime()), NOW.getTime())))
+            : null
+          return { po_line_id: lineId, stage, planned_start, planned_end, actual_start, actual_end }
+        })
+        await prisma.poLineStage.createMany({ data: rows })
+      }
     }
   }
 
@@ -725,7 +745,7 @@ export async function seedBulk() {
   for (const p of stock.values()) totals.set(p.material, (totals.get(p.material) ?? 0) + p.qty)
   for (const [index, [id, total]] of sample(
     [...totals].filter(([, total]) => total > 0),
-    60,
+    20,
   ).entries()) {
     const m = materials.get(id)!
     const low = index % 5 === 2
@@ -755,14 +775,14 @@ export async function seedBulk() {
         done.filter((m) => m.type === 'inbound' && m.partner),
         (m) => `${day(m)}|${m.partner}`,
       ),
-      75,
+      25,
     ).map((rows) => ({ type: 'inbound' as const, partner: rows[0].partner, rows, notes: chance(0.3) ? 'Đã kiểm đếm đủ số lượng.' : null })),
     ...sample(
       group(
         done.filter((m) => m.type === 'outbound'),
         (m) => `${day(m)}|${m.partner}`,
       ),
-      65,
+      22,
     ).map((rows) => ({
       type: 'outbound' as const,
       partner: rows[0].partner,
@@ -774,11 +794,11 @@ export async function seedBulk() {
         done.filter((m) => m.type === 'adjustment'),
         (m) => ymd(new Date(m.at.getTime() - m.at.getDay() * DAY)),
       ).filter((g) => g.length > 1),
-      14,
+      5,
     ).map((rows) => ({ type: 'stocktake' as const, partner: null, rows: rows.slice(0, 25), notes: 'Kiểm kê định kỳ.' })),
     ...sample(
       group(done, day).filter((g) => new Set(g.map((m) => m.type)).size > 1),
-      12,
+      4,
     ).map((rows) => ({
       type: 'mixed' as const,
       partner: null,
@@ -864,7 +884,7 @@ export async function seedBulk() {
   let comments = 0
   for (const line of sample(
     lines.filter((l) => l.stage !== 'pending'),
-    150,
+    50,
   )) {
     let at = after(line.created, 0.2, 6)
     const say = async (author: Person, body: string, parent: { id: bigint; author: Person } | null) => {
@@ -906,7 +926,7 @@ export async function seedBulk() {
   })
 
   // --- Nhật ký in nhãn QR ---
-  const labels = sample([...materials.keys()], 120).map((material_id) => ({
+  const labels = sample([...materials.keys()], 40).map((material_id) => ({
     material_id,
     paper_size: pick(['A5', 'A6', 'A7', 'STD']),
     user_id: pick([...keepers, admin]).id,
@@ -925,16 +945,4 @@ export async function seedBulk() {
     'thông báo': notes.length,
     'nhãn đã in': labels.length,
   }
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  seedBulk()
-    .then((summary) => {
-      console.table(summary)
-      return prisma.$disconnect()
-    })
-    .catch((e) => {
-      console.error(e)
-      process.exit(1)
-    })
 }

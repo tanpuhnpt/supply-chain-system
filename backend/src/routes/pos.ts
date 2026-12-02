@@ -32,6 +32,7 @@ import {
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
 import { mentionableUsers, mentionedIds } from '../mentions.js';
+import { STAGES, STAGE_LATE } from '../stageAlerts.js';
 
 export const posRouter = Router();
 posRouter.use(authenticate);
@@ -247,7 +248,31 @@ posRouter.put(
 );
 
 // --- Dòng vật tư --------------------------------------------------------------
-const LINE_SELECT = Prisma.sql`
+/** Dòng PO kèm số liệu: tồn kho của vật tư (tổng và từng chỗ còn hàng), số đã nhận, số bình luận, quá hạn / sắp đến hạn.
+    Lọc dòng trước (`where` trên `l` = po_lines, `m` = materials), rồi chỉ gom giao dịch kho và bình luận của các dòng đó, mỗi thứ
+    một lần. (Không dùng view inventory_balances trong truy vấn con theo từng dòng: view gom toàn bộ sổ kho cho mỗi lần gọi.) */
+const lineSelect = (where: Prisma.Sql[]) => Prisma.sql`
+  WITH sel AS (
+    SELECT l.* FROM po_lines l JOIN materials m ON m.id = l.material_id WHERE ${Prisma.join(where, ' AND ')}
+  ),
+  -- Tồn theo từng chỗ (vật tư, kho, vị trí) như inventory_balances, chỉ các chỗ còn hàng, chỉ vật tư của các dòng đã lọc
+  bal AS (
+    SELECT t.material_id, t.location_id, t.position, SUM(t.qty_delta) AS qty
+    FROM stock_transactions t WHERE t.material_id IN (SELECT material_id FROM sel)
+    GROUP BY t.material_id, t.location_id, t.position HAVING SUM(t.qty_delta) <> 0
+  ),
+  stock AS (
+    SELECT b.material_id, SUM(b.qty) AS qty,
+      json_agg(json_build_object('location', loc.code, 'position', b.position, 'qty', b.qty) ORDER BY loc.code, b.position) AS places
+    FROM bal b JOIN locations loc ON loc.id = b.location_id GROUP BY b.material_id
+  ),
+  recv AS (
+    SELECT t.po_line_id, SUM(t.qty_delta) AS qty FROM stock_transactions t
+    WHERE t.type = 'inbound' AND t.po_line_id IN (SELECT id FROM sel) GROUP BY t.po_line_id
+  ),
+  cmt AS (
+    SELECT c.po_line_id, COUNT(*) AS n FROM comments c WHERE c.po_line_id IN (SELECT id FROM sel) GROUP BY c.po_line_id
+  )
   SELECT l.id, l.po_id, l.line_no, l.line_code, l.category_key, l.category_names, l.bom_item_id, l.material_id, l.supplier_name,
     l.purchase_qty, l.contract_qty, l.unit_price, l.contract_date::text AS contract_date, l.lead_time_days,
     l.expected_date::text AS expected_date, l.status, l.is_key_focus, l.contract_done, l.prepayment_done, l.final_payment_done,
@@ -255,18 +280,20 @@ const LINE_SELECT = Prisma.sql`
     -- Ngày thực tế nhận đủ hàng: lần gần nhất dòng chuyển sang delivered (chỉ khi đang ở trạng thái đó)
     CASE WHEN l.status = 'delivered' THEN (SELECT MAX(h.at) FROM po_line_status_history h WHERE h.po_line_id = l.id AND h.to_status = 'delivered') END AS actual_done_at,
     -- Tồn kho của vật tư (mọi chỗ, không riêng dòng này): tổng và từng chỗ còn hàng
-    COALESCE((SELECT SUM(b.qty) FROM inventory_balances b WHERE b.material_id = l.material_id), 0) AS stock_qty,
-    COALESCE((SELECT json_agg(json_build_object('location', loc.code, 'position', b.position, 'qty', b.qty) ORDER BY loc.code, b.position)
-      FROM inventory_balances b JOIN locations loc ON loc.id = b.location_id
-      WHERE b.material_id = l.material_id AND b.qty <> 0), '[]'::json) AS stock_places,
+    COALESCE(st.qty, 0) AS stock_qty,
+    COALESCE(st.places, '[]'::json) AS stock_places,
     m.code AS material_code, m.name AS material_name, m.spec AS material_spec, m.material AS material_grade, m.unit,
-    COALESCE((SELECT SUM(t.qty_delta) FROM stock_transactions t WHERE t.po_line_id = l.id AND t.type = 'inbound'), 0) AS received_qty,
-    (SELECT COUNT(*) FROM comments cm WHERE cm.po_line_id = l.id) AS comment_count,
+    COALESCE(rv.qty, 0) AS received_qty,
+    COALESCE(cm.n, 0) AS comment_count,
     ${OVERDUE} AS is_overdue,
     ${DUE_SOON} AS is_due_soon,
     l.contract_qty * l.unit_price AS total_amount
-  FROM po_lines l
-  JOIN materials m ON m.id = l.material_id`;
+  FROM sel l
+  JOIN materials m ON m.id = l.material_id
+  LEFT JOIN stock st ON st.material_id = l.material_id
+  LEFT JOIN recv rv ON rv.po_line_id = l.id
+  LEFT JOIN cmt cm ON cm.po_line_id = l.id
+  ORDER BY l.line_no`;
 
 posRouter.get(
   '/:id/lines',
@@ -283,7 +310,7 @@ posRouter.get(
       const like = `%${search}%`;
       where.push(Prisma.sql`(l.line_code ILIKE ${like} OR m.code ILIKE ${like} OR m.name ILIKE ${like})`);
     }
-    res.json(await prisma.$queryRaw<Row[]>`${LINE_SELECT} WHERE ${Prisma.join(where, ' AND ')} ORDER BY l.line_no`);
+    res.json(await prisma.$queryRaw<Row[]>(lineSelect(where)));
   }),
 );
 
@@ -302,6 +329,32 @@ posRouter.get(
   }),
 );
 
+// Tiến độ giai đoạn làm mẫu của các dòng trong PO (chỉ dòng đã có dữ liệu): kế hoạch và thực tế, ngày "YYYY-MM-DD"
+posRouter.get(
+  '/:id/timeline',
+  wrap(async (req, res) => {
+    const poId = Number(req.params.id);
+    await assertPoAccess(req.user, poId);
+    const rows = await prisma.poLineStage.findMany({ where: { poLine: { po_id: poId } } });
+    const byLine = new Map<number, typeof rows>();
+    for (const r of rows) byLine.set(Number(r.po_line_id), [...(byLine.get(Number(r.po_line_id)) ?? []), r]);
+    res.json(
+      [...byLine].map(([po_line_id, list]) => ({
+        po_line_id,
+        stages: list
+          .sort((a, b) => STAGES.indexOf(a.stage as never) - STAGES.indexOf(b.stage as never))
+          .map((r) => ({
+            stage: r.stage,
+            planned_start: ymd(r.planned_start),
+            planned_end: ymd(r.planned_end),
+            actual_start: ymd(r.actual_start),
+            actual_end: ymd(r.actual_end),
+          })),
+      })),
+    );
+  }),
+);
+
 posRouter.get(
   '/:id/summary',
   wrap(async (req, res) => {
@@ -312,7 +365,8 @@ posRouter.get(
        COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
        COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
        COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count,
-       COALESCE(SUM(l.contract_qty * l.unit_price), 0) AS total_amount
+       COALESCE(SUM(l.contract_qty * l.unit_price), 0) AS total_amount,
+       (SELECT COUNT(*) FROM po_line_stages s JOIN po_lines sl ON sl.id = s.po_line_id WHERE sl.po_id = ${poId} AND ${STAGE_LATE}) AS stage_late_count
      FROM po_lines l WHERE l.po_id = ${poId}`;
     const byStatus = await prisma.poLine.groupBy({ by: ['status'], where: { po_id: poId }, _count: { _all: true } });
     const { due_warning_days } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { due_warning_days: true } });
@@ -328,6 +382,7 @@ posRouter.get(
       overdue_ratio: lines ? overdue / lines : 0,
       due_soon_count: num(s.due_soon_count),
       due_warning_days,
+      stage_late_count: num(s.stage_late_count),
       by_status: Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])),
     });
   }),
@@ -497,6 +552,104 @@ posRouter.patch(
       }
     });
     res.json({ updated: changes.length });
+  }),
+);
+
+// Ghi tiến độ các giai đoạn làm mẫu (thay toàn bộ); chỉ khi dòng đang ở trạng thái Đang làm mẫu. Mảng rỗng = xóa hết.
+const dateField = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid')
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'date_invalid')
+  .nullable();
+const stagesBody = z
+  .object({
+    stages: z
+      .array(
+        z
+          .object({
+            stage: z.enum(STAGES),
+            planned_start: dateField,
+            planned_end: dateField,
+            actual_start: dateField,
+            actual_end: dateField,
+          })
+          .strict(),
+      )
+      .max(STAGES.length),
+  })
+  .strict();
+
+linesRouter.put(
+  '/:id/stages',
+  wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const line = await assertLineAccess(req.user, id);
+    const { stages } = parse(stagesBody, req.body);
+    if (new Set(stages.map((s) => s.stage)).size !== stages.length) throw bad('stage_duplicated');
+    for (const s of stages) {
+      if (
+        (s.planned_start && s.planned_end && s.planned_start > s.planned_end) ||
+        (s.actual_start && s.actual_end && s.actual_start > s.actual_end)
+      )
+        throw bad('stage_range_invalid');
+    }
+    await tx(async (db) => {
+      await lockRow(db, 'purchase_orders', Number(line.po_id));
+      await lockRow(db, 'po_lines', id);
+      const cur = await db.poLine.findUniqueOrThrow({ where: { id }, select: { status: true } });
+      if (cur.status !== 'prototyping') throw bad('line_not_prototyping');
+      // Giữ mốc "đã báo trễ" nếu ngày dự kiến kết thúc không đổi, để lưu lại không làm báo lặp
+      const old = new Map((await db.poLineStage.findMany({ where: { po_line_id: id } })).map((r) => [r.stage, r]));
+      await db.poLineStage.deleteMany({ where: { po_line_id: id } });
+      await db.poLineStage.createMany({
+        data: stages
+          .filter((s) => s.planned_start || s.planned_end || s.actual_start || s.actual_end)
+          .map((s) => {
+            const prev = old.get(s.stage);
+            return {
+              po_line_id: id,
+              stage: s.stage,
+              planned_start: toDate(s.planned_start),
+              planned_end: toDate(s.planned_end),
+              actual_start: toDate(s.actual_start),
+              actual_end: toDate(s.actual_end),
+              late_notified_at: prev && ymd(prev.planned_end) === s.planned_end ? prev.late_notified_at : null,
+            };
+          }),
+      });
+      await publish(db, { type: 'stages', po: Number(line.po_id), line: id });
+    });
+    res.json({ po_line_id: id, stages });
+  }),
+);
+
+// Thao tác nhanh: bắt đầu hoặc xong một giai đoạn hôm nay (chỉ ghi ngày còn trống; xong thì cũng ghi ngày bắt đầu nếu thiếu)
+linesRouter.post(
+  '/:id/stages/:stage/:action',
+  wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const line = await assertLineAccess(req.user, id);
+    const { stage, action } = parse(z.object({ stage: z.enum(STAGES), action: z.enum(['start', 'finish']) }), req.params);
+    const row = await tx(async (db) => {
+      await lockRow(db, 'purchase_orders', Number(line.po_id));
+      await lockRow(db, 'po_lines', id);
+      const cur = await db.poLine.findUniqueOrThrow({ where: { id }, select: { status: true } });
+      if (cur.status !== 'prototyping') throw bad('line_not_prototyping');
+      // Ngày theo giờ Việt Nam (người dùng bấm lúc 6h sáng thì vẫn là hôm nay, không phải hôm qua theo UTC)
+      const today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }));
+      const prev = await db.poLineStage.findUnique({ where: { po_line_id_stage: { po_line_id: id, stage } } });
+      const actual_start = prev?.actual_start ?? today;
+      if (actual_start > today) throw bad('stage_range_invalid'); // ngày bắt đầu nhập trước nằm trong tương lai
+      const actual_end = action === 'finish' ? (prev?.actual_end ?? today) : (prev?.actual_end ?? null);
+      const saved = await db.poLineStage.upsert({
+        where: { po_line_id_stage: { po_line_id: id, stage } },
+        create: { po_line_id: id, stage, actual_start, actual_end },
+        update: { actual_start, actual_end },
+      });
+      await publish(db, { type: 'stages', po: Number(line.po_id), line: id });
+      return saved;
+    });
+    res.json({ stage, actual_start: ymd(row.actual_start), actual_end: ymd(row.actual_end) });
   }),
 );
 

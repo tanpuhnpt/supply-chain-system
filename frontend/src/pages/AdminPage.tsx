@@ -5,21 +5,7 @@ import CatalogTable from '../CatalogTable';
 import type { Role, User } from '../types';
 import { msg, useI18n } from '../i18n';
 import { Icon } from '../icons';
-import {
-  Badge,
-  EmptyRow,
-  ErrorMsg,
-  Field,
-  Modal,
-  ModalFooter,
-  Person,
-  TableCard,
-  Tabs,
-  useAction,
-  useConfirm,
-  linkButtonClass,
-  rowIconClass,
-} from '../ui';
+import { Badge, EmptyRow, ErrorMsg, Field, Modal, ModalFooter, Person, TableCard, Tabs, useAction, useConfirm, rowIconClass } from '../ui';
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 

@@ -204,7 +204,8 @@ export const EVENT_CHANNEL = 'triho_events';
 export type AppEvent =
   | { type: 'notifications'; users: number[] }
   | { type: 'bom'; po: number; origin: string | null }
-  | { type: 'comments'; po: number; line: number };
+  | { type: 'comments'; po: number; line: number }
+  | { type: 'stages'; po: number; line: number };
 
 /** Phát qua pg_notify: gọi trong transaction thì chỉ tới nơi khi commit, rollback thì không phát. */
 export const publish = (db: Db, event: AppEvent) => db.$executeRaw`SELECT pg_notify(${EVENT_CHANNEL}, ${JSON.stringify(event)})`;
