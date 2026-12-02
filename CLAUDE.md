@@ -38,6 +38,7 @@ Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `T
 - The repository lives in WSL. From a Windows shell, run Node commands inside the distro (`wsl.exe -d Ubuntu-E --cd /home/tanpuh/projects/supply-chain -- bash -lic '...'`). `$variables` in that string are expanded too early, so put anything with variables or nested quotes in a script file.
 - PostgreSQL is the Docker container `postgres16-alpine`. Its compose file is outside this repository (`~/infra/postgresql/compose.yaml`).
 - Backend settings are in `backend/.env` (template: `backend/.env.example`).
+- There is one `node_modules`, at the root. TypeScript is split with npm aliases because typescript-eslint only works with the TypeScript 6 API: the root `typescript` is `@typescript/typescript6` (what ESLint imports; its binary is `tsc6`), and `@typescript/native` (`typescript@^7`, in both workspaces) provides the `tsc` that `npm run typecheck` uses. Do not add a plain `typescript` dependency to a workspace: npm would nest a second copy in `backend/node_modules` or `frontend/node_modules`. Revisit when typescript-eslint supports TypeScript 7.1 or later.
 
 ## Database changes
 

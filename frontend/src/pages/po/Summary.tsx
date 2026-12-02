@@ -158,7 +158,7 @@ export function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: L
   const summary = parts.map((p) => tx('{status}: {n} dòng ({p}%)', { status: tx(STATUS_LABEL[p.st]), n: p.n, p: pct(p.n) })).join(', ');
   return (
     <section
-      className="flex min-w-0 grow-2! basis-96! items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card phone:col-span-3"
+      className="flex min-w-0 grow-2! basis-96! items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card max-lg:col-span-2"
       aria-label={tx('Phân bố trạng thái')}
       data-status-mix
     >
@@ -215,7 +215,7 @@ export function Cards({
   const isAdmin = useAuth().role === 'admin';
   if (!s) return null;
   return (
-    <div className={statRowClass}>
+    <div className={statRowClass + ' max-lg:grid max-lg:grid-cols-2 max-lg:*:basis-auto phone:grid-cols-2'}>
       <StatCard label={tx('Tổng tiền')} value={fmtMoney(s.total_amount)} icon="money" tone="teal">
         <span className="block text-xs text-mute">{tx('theo số lượng hợp đồng')}</span>
       </StatCard>
@@ -237,12 +237,17 @@ export function Cards({
       <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" onClick={isAdmin ? onEditWarning : undefined}>
         <span className="block text-xs text-mute">{tx('vật tư')}</span>
       </StatCard>
-      {/* Chỉ hiện khi có giai đoạn làm mẫu trễ; bấm để mở Gantt xem chi tiết */}
-      {s.stage_late_count > 0 && (
-        <StatCard label={tx('Làm mẫu trễ')} value={s.stage_late_count} icon="alert" alert onClick={onOpenGantt}>
-          <span className="block text-xs">{tx('giai đoạn')}</span>
-        </StatCard>
-      )}
+      {/* Luôn hiện; chỉ đổi sang kiểu cảnh báo khi có giai đoạn trễ. Bấm để mở Gantt xem chi tiết */}
+      <StatCard
+        label={tx('Làm mẫu trễ')}
+        value={s.stage_late_count}
+        icon="alert"
+        tone="amber"
+        alert={s.stage_late_count > 0}
+        onClick={onOpenGantt}
+      >
+        <span className={s.stage_late_count > 0 ? 'block text-xs' : 'block text-xs text-mute'}>{tx('giai đoạn')}</span>
+      </StatCard>
       <StatusMix s={s} selected={filter.statuses} onToggle={(st) => onFilter({ ...filter, statuses: toggleItem(filter.statuses, st) })} />
     </div>
   );
