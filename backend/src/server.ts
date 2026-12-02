@@ -27,11 +27,11 @@ function getNetworkIp(): string | undefined {
 }
 
 function logAddresses() {
-  console.log(`🚀 TRIHO Supply Chain (${isProd ? 'Production' : 'Development: Vite middleware + HMR'}) đang chạy tại:`);
+  console.log(`🚀 TRIHO Supply Chain (${isProd ? 'Production' : 'Development'})`);
   console.log(`  ➜ Local:   http://localhost:${config.port}`);
   if (host !== '0.0.0.0') return; // chỉ nghe trên một địa chỉ riêng thì không chắc máy khác vào được
   const networkIp = process.env.LAN_HOST || getNetworkIp();
-  if (networkIp) console.log(`  ➜ Network: http://${networkIp}:${config.port} (Truy cập bằng điện thoại cùng mạng Wi-Fi)`);
+  if (networkIp) console.log(`  ➜ Network: http://${networkIp}:${config.port}`);
 }
 
 async function main() {
@@ -45,7 +45,7 @@ async function main() {
 
   httpServer.once('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`Cổng ${config.port} đang được tiến trình khác sử dụng. Hãy tắt tiến trình đó hoặc đổi PORT trong backend/.env.`);
+      console.error(`Cổng ${config.port} đang được tiến trình khác sử dụng.`);
     } else {
       console.error('Không thể khởi động server:', err.message);
     }
