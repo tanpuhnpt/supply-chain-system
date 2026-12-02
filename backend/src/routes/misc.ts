@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { prisma, wrap, parse, z, authenticate, requireRole, publish, type AuthUser } from '../core.js';
+import { prisma, wrap, parse, z, authenticate, publish, type AuthUser } from '../core.js';
 import type { Notification } from '../generated/prisma/client.js';
 
 export const miscRouter = Router();
@@ -71,32 +71,14 @@ miscRouter.get(
 miscRouter.post(
   '/notifications/read',
   wrap(async (req, res) => {
-    const { ids } = parse(z.object({ ids: z.array(z.number().int()).optional() }), req.body);
+    // Không gửi `ids` = đánh dấu tất cả; `ids: []` = không đánh dấu gì (không bị hiểu nhầm thành "tất cả")
+    const { ids } = parse(z.object({ ids: z.array(z.number().int()).max(1000).optional() }), req.body);
+    if (ids && !ids.length) return void res.json({ ok: true });
     await prisma.notification.updateMany({
-      where: { user_id: req.user.id, ...(ids?.length ? { id: { in: ids } } : {}) },
+      where: { user_id: req.user.id, ...(ids ? { id: { in: ids } } : {}) },
       data: { is_read: true },
     });
     await publish(prisma, { type: 'notifications', users: [req.user.id] }); // số chưa đọc ở các thẻ khác của người này
     res.json({ ok: true });
-  }),
-);
-
-// --- Cấu hình (Admin) -----------------------------------------------------------
-miscRouter.get(
-  '/settings',
-  requireRole('admin'),
-  wrap(async (_req, res) => {
-    res.json(Object.fromEntries((await prisma.setting.findMany()).map((r) => [r.key, r.value])));
-  }),
-);
-
-miscRouter.put(
-  '/settings/:key',
-  requireRole('admin'),
-  wrap(async (req, res) => {
-    const key = String(req.params.key);
-    const { value } = parse(z.object({ value: z.string() }), req.body);
-    await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
-    res.json({ key, value });
   }),
 );

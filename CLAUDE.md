@@ -41,7 +41,7 @@ Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `T
 
 ## Database changes
 
-`backend/prisma/schema.prisma` cannot express the `inventory_balances` view, the triggers, the CHECK constraints or the generated column `po_lines.expected_date`. These exist only in migration SQL under `backend/prisma/migrations/`, and `db push` does not create them.
+`backend/prisma/schema.prisma` cannot express the `inventory_balances` view, the triggers (including the one that fills `stock_balances`), the CHECK constraints or the generated column `po_lines.expected_date`. These exist only in migration SQL under `backend/prisma/migrations/`, and `db push` does not create them.
 
 - Anything meant to last needs a hand-written migration (`N_snake_name/migration.sql`), including data-moving SQL. Drop and recreate the view when a column it uses changes.
 - Prisma applies migrations in name order, so `10_` would run before `1_`. After `9_` the names continue `9a_`, `9b_`, …
@@ -65,6 +65,9 @@ Route files in `backend/src/routes/` contain the business logic; there is no ser
 - Responses keep the database's snake_case names. `core.ts` patches `toJSON` so `BigInt` and `Decimal` serialize as numbers; use `num()` for arithmetic and `ymd()` for `date` columns.
 - Queries mix the Prisma client and `$queryRaw`.
 - Long lists (`/pos`, `/catalog/*`, `/stock/balances`, `/stock/transactions`, `/stock/receivable-lines`, `/documents`) page with `pageOf` / `sendPage`: `?limit` and `?offset`, and the header `X-Has-More: 1` when rows remain. Tables with numbered pages (all of these except `receivable-lines`) also send `X-Total-Count`; the frontend shows them 10 rows a page with `usePaged` and `Pagination` (`ui.tsx`), and other callers read one page with `getPage`. Totals shown above a paged list come from the server (`/pos/stats`), not from the loaded rows.
+- Path ids go through `idParam` (not a positive integer → 404); query enums and dates are parsed with zod (`isoDate` rejects dates that do not exist), so bad input never reaches SQL as a 500. Unhandled unique violations become `duplicate_value`.
+- `app.ts` sets security headers (`X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, HSTS in production).
+- Background jobs start in `server.ts`: `stageAlerts.ts` (hourly) and `maintenance.ts` (daily: deletes BOM images no workspace references, unreferenced files under `uploads/`, read notifications older than 180 days; only things older than one day).
 - ESM with NodeNext: relative imports end in `.js`.
 
 `bomRouter` is mounted on `/api/pos` before `posRouter`, because `posRouter` applies its role guard to everything that reaches it.
@@ -81,7 +84,8 @@ The navigation role lists in `frontend/src/App.tsx` only hide menus.
 
 ### Stock
 
-- `stock_transactions` is an append-only ledger (a trigger blocks UPDATE and DELETE). Balances come from the `inventory_balances` view; corrections are `adjustment` rows created by a stocktake.
+- `stock_transactions` is an append-only ledger (a trigger blocks UPDATE and DELETE). An insert trigger adds each row into `stock_balances` (one row per place, `position_key` = `position` with null as `''`, so the ledger refuses an empty position); the `inventory_balances` view reads that table. Never compute balances by summing the ledger. Corrections are `adjustment` rows created by a stocktake.
+- A low-stock notification is sent only when a write takes the material total from above `min_qty` to at or below it. Quantities are compared as `Prisma.Decimal`.
 - Stock is counted per place: `(material, location, position)`. `position` is free text inside a location; `null` means unrecorded. Inbound requires it. Outbound and stocktake must send the key explicitly, even when `null`. Typed names are normalized and matched case-insensitively to an existing spelling.
 - The low-stock threshold `materials.min_qty` applies to a material's total across all places.
 - Stocktake only accepts materials that have at least one `inbound` transaction (`stocktake_not_received`). Only BOM line generation creates PO lines, so the Stock page has no way to add materials by hand: its first tab lists every material with its balances (`/stock/balances?all=1`).

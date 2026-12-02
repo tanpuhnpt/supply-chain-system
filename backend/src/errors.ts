@@ -46,6 +46,7 @@ export const ERRORS = {
   stage_duplicated: 'Mỗi giai đoạn chỉ được nhập một lần',
   line_not_prototyping: 'Chỉ nhập tiến độ cho dòng đang ở trạng thái Đang làm mẫu',
   comment_empty: 'Nội dung trống',
+  comment_too_long: 'Bình luận tối đa 5000 ký tự',
   comment_parent_invalid: 'Bình luận được trả lời không thuộc dòng này',
   // BOM
   bom_closed: 'PO đã đóng, không sửa được BOM',

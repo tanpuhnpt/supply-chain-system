@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { api, loginAs, base, listenEvents, type Row } from '../helpers.js';
+import { api, loginAs, base, listenEvents, upload, db, uploadDir, PNG, type Row } from '../helpers.js';
 
 test('lỗi trả kèm mã; mọi mã đều có câu hiển thị ở giao diện', async () => {
   const { ERRORS } = await import('../../src/errors.js');
@@ -167,4 +167,125 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
       [txns[1].id],
     );
   }
+});
+
+test('tham số sai trả 404/400 chứ không 500; ngày không có thật bị từ chối; header bảo mật', async () => {
+  const admin = await loginAs.admin();
+  for (const url of ['/pos/abc', '/pos/0', '/pos/1.5/lines', '/documents/-1', '/lines/abc/comments']) {
+    const r = await api('GET', url, admin);
+    assert.deepEqual([r.status, r.data.code], [404, 'not_found'], url);
+  }
+  assert.equal((await api('PUT', '/stock/rules/abc', admin, { min_qty: 1 })).status, 404);
+  for (const url of ['/pos/1/lines?status=foo', '/stock/transactions?type=foo', '/stock/balances?material_id=abc']) {
+    const r = await api('GET', url, admin);
+    assert.deepEqual([r.status, r.data.code], [400, 'invalid_input'], url);
+  }
+  assert.equal((await api('GET', '/stock/transactions?type=outbound', admin)).status, 200);
+
+  // 2026-02-30 không có thật: trước đây bị lặng lẽ đổi thành 02/03
+  const line = (await api('GET', `/pos/${(await api('GET', '/pos?q=PO-0806', admin)).data[0].id}/lines`, admin)).data[0];
+  const bad = await api('PATCH', `/lines/${line.id}`, admin, { contract_date: '2026-02-30' });
+  assert.deepEqual([bad.status, bad.data.code], [400, 'date_invalid']);
+  assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { contract_date: '2028-02-29' })).status, 200); // năm nhuận
+  assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { contract_date: line.contract_date })).status, 200);
+
+  const res = await fetch(base + '/health');
+  assert.equal(res.headers.get('x-powered-by'), null);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(res.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+
+  // Cấu hình chung đã bỏ
+  assert.equal((await api('GET', '/settings', admin)).status, 404);
+});
+
+test('bình luận tối đa 5000 ký tự; đánh dấu đã đọc với danh sách rỗng không đụng gì; tên đăng nhập lạ báo như sai mật khẩu', async () => {
+  const admin = await loginAs.admin();
+  const b1 = await loginAs.buyer1();
+  const line = (await api('GET', `/pos/${(await api('GET', '/pos?q=PO-0806', b1)).data[0].id}/lines`, b1)).data[0];
+  const long = await api('POST', `/lines/${line.id}/comments`, b1, { body: 'x'.repeat(5001) });
+  assert.deepEqual([long.status, long.data.code], [400, 'comment_too_long']);
+  assert.equal((await api('POST', `/lines/${line.id}/comments`, b1, { body: 'x'.repeat(5000) })).status, 201);
+
+  const unread = async () => (await api('GET', '/notifications', admin)).data.unread;
+  const before = await unread();
+  assert.ok(before > 0);
+  assert.equal((await api('POST', '/notifications/read', admin, { ids: [] })).status, 200);
+  assert.equal(await unread(), before);
+
+  const ghost = await api('POST', '/auth/login', null, { username: 'khong-ton-tai', password: 'abcdef' });
+  assert.deepEqual([ghost.status, ghost.data.code], [401, 'login_failed']);
+});
+
+test('dọn dẹp định kỳ: ảnh bản vẽ bỏ dở, ảnh phiếu không dùng, thông báo đã đọc quá hạn', async () => {
+  const admin = await loginAs.admin();
+  const { cleanBomImages, cleanDocumentImages, pruneOldRows, NOTIFICATION_KEEP_DAYS } = await import('../../src/maintenance.js');
+  const po = (await api('POST', '/pos', admin, { po_number: 'PO-CLEAN' })).data;
+  const kept = (await upload(admin, po.id, PNG)).data;
+  const dropped = (await upload(admin, po.id, PNG)).data;
+  const state = { cell: 100, cats: [], items: [], images: [{ id: 'im1', src: kept.url, ox: 0, oy: 0, w: 1, h: 1 }] };
+  assert.equal((await api('PUT', `/pos/${po.id}/bom`, admin, { state })).status, 200);
+  const fileOf = async (id: number) =>
+    (await db.prisma.bomImage.findUnique({ where: { id }, select: { file_url: true } }))?.file_url ?? null;
+  const droppedFile = path.join(uploadDir, (await fileOf(dropped.id))!);
+  // Ảnh mới tải lên (chưa qua một ngày) thì chưa đụng tới
+  await cleanBomImages();
+  assert.ok(await fileOf(dropped.id));
+  await db.prisma.$executeRaw`UPDATE bom_images SET created_at = now() - interval '2 days' WHERE po_id = ${po.id}`;
+  await cleanBomImages();
+  assert.equal(await fileOf(dropped.id), null);
+  assert.equal(fs.existsSync(droppedFile), false);
+  assert.ok(await fileOf(kept.id)); // ảnh còn trong bàn làm việc
+
+  // Ảnh dòng phiếu không thuộc phiếu hay vật tư nào, cũ hơn một ngày
+  const dir = path.join(uploadDir, 'documents', 'images');
+  fs.mkdirSync(dir, { recursive: true });
+  const orphan = path.join(dir, '00000000-0000-0000-0000-000000000000.jpg');
+  fs.writeFileSync(orphan, 'x');
+  const old = new Date(Date.now() - 2 * 86_400_000);
+  fs.utimesSync(orphan, old, old);
+  const used = (await db.prisma.documentLine.findFirst({ where: { image_url: { not: null } }, select: { image_url: true } }))?.image_url;
+  await cleanDocumentImages();
+  assert.equal(fs.existsSync(orphan), false);
+  if (used) assert.ok(fs.existsSync(path.join(dir, used.split('/').pop()!)));
+
+  // Thông báo đã đọc quá hạn bị xóa; chưa đọc thì giữ
+  const me = (await api('GET', '/auth/me', admin)).data.id;
+  const ago = new Date(Date.now() - (NOTIFICATION_KEEP_DAYS + 1) * 86_400_000);
+  const [oldRead, oldUnread] = await Promise.all(
+    [true, false].map((is_read) =>
+      db.prisma.notification.create({ data: { user_id: me, type: 'comment', body: 'cũ', is_read, created_at: ago } }),
+    ),
+  );
+  await pruneOldRows();
+  assert.equal(await db.prisma.notification.findUnique({ where: { id: oldRead.id } }), null);
+  assert.ok(await db.prisma.notification.findUnique({ where: { id: oldUnread.id } }));
+});
+
+test('ô tìm kiếm: % và _ là ký tự thường, không khớp mọi bản ghi', async () => {
+  const admin = await loginAs.admin();
+  const po = (await api('GET', '/pos?q=PO-0806', admin)).data[0];
+  assert.ok(po);
+  for (const q of ['%', '_', '%25', 'PO_0806', 'PO%0806', '\\']) {
+    const enc = encodeURIComponent(q);
+    const urls = [
+      '/pos',
+      `/pos/${po.id}/lines`,
+      '/catalog/materials',
+      '/stock/balances?all=1',
+      '/stock/transactions',
+      '/stock/receivable-lines',
+      '/documents',
+    ].map((u) => `${u}${u.includes('?') ? '&' : '?'}q=${enc}`);
+    for (const url of urls) {
+      const r = await api('GET', url, admin);
+      assert.equal(r.status, 200, url);
+      assert.equal(r.data.length, 0, `${url} khớp ${r.data.length} bản ghi`);
+    }
+    assert.equal((await api('GET', `/pos/stats?q=${enc}`, admin)).data.po_count, 0, q);
+  }
+  // Từ khóa bình thường vẫn tìm được, kể cả khi có dấu gạch ngang
+  assert.ok((await api('GET', '/pos?q=po-08', admin)).data.length >= 1);
+  assert.ok((await api('GET', `/pos/${po.id}/lines?q=th395`, admin)).data.length >= 1);
+  assert.equal((await api('GET', '/pos/stats?q=PO-0806', admin)).data.po_count, 1);
 });

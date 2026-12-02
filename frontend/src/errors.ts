@@ -48,6 +48,7 @@ const API_ERRORS: Record<ErrorCode, UiText> = {
   stage_duplicated: msg('Mỗi giai đoạn chỉ được nhập một lần.'),
   line_not_prototyping: msg('Chỉ nhập được tiến độ cho dòng đang ở trạng thái Đang làm mẫu.'),
   comment_empty: msg('Hãy nhập nội dung bình luận.'),
+  comment_too_long: msg('Bình luận dài tối đa 5000 ký tự.'),
   comment_parent_invalid: msg('Bình luận bạn trả lời không còn ở dòng này. Hãy mở lại khung bình luận.'),
   // BOM
   bom_closed: msg('PO đã đóng nên không sửa được BOM.'),

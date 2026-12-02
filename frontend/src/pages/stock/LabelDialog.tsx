@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
-import { post, errorText } from '../../api';
+import { errorText } from '../../api';
 import type { MaterialDetail } from '../../types';
 import { Icon } from '../../icons';
 import { useI18n } from '../../i18n';
@@ -195,11 +195,7 @@ export default function LabelDialog({ material, onClose }: { material: MaterialD
       .catch((e) => setError(errorText(e)));
   }, [material.code]);
 
-  const print = () => {
-    // Ghi nhật ký in nhãn; lỗi ghi nhật ký không chặn việc in
-    void post('/stock/labels', { material_id: material.id, paper_size: size }).catch((e) => setError(errorText(e)));
-    window.print();
-  };
+  const print = () => window.print();
   const [width, height] = PAPER[size];
   const card = <StockCard material={material} place={material.balances[at]} qr={qr} size={size} />;
 

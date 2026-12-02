@@ -23,11 +23,14 @@ import {
   ymd,
   num,
   isoDate,
+  escapeLike,
+  likePattern,
   pageOf,
   sendPage,
   type Db,
   type AuthUser,
   type Row,
+  idParam,
 } from '../core.js';
 import type { PoLine } from '../generated/prisma/client.js';
 import { recomputeLineStatus } from '../lineStatus.js';
@@ -38,6 +41,9 @@ export const posRouter = Router();
 posRouter.use(authenticate);
 // Nhân viên kho không truy cập PO; chỉ xem dòng chờ nhận qua /stock/receivable-lines
 posRouter.use(requireRole('admin', 'purchaser'));
+
+/** Mọi trạng thái của dòng PO (enum line_status). */
+const STATUSES_ALL = ['pending', 'inquiry', 'prototyping', 'in_production', 'half_delivery', 'delivered'] as const;
 
 /** Quá hạn: đã qua ngày hoàn thành dự kiến (ngày phát hợp đồng + chu kỳ sản xuất) mà chưa giao đủ. */
 const OVERDUE = Prisma.sql`(l.expected_date < CURRENT_DATE AND l.status <> 'delivered')`;
@@ -64,10 +70,31 @@ function poWhere(req: { query: Record<string, unknown>; user: AuthUser }): Prism
   const and: Prisma.PurchaseOrderWhereInput[] = [];
   if (req.user.role === 'purchaser') and.push({ assignments: { some: { user_id: req.user.id } } });
   if (search)
-    and.push({ OR: [{ po_number: { contains: search, mode: 'insensitive' } }, { customer: { contains: search, mode: 'insensitive' } }] });
+    and.push({
+      OR: [
+        { po_number: { contains: escapeLike(search), mode: 'insensitive' } },
+        { customer: { contains: escapeLike(search), mode: 'insensitive' } },
+      ],
+    });
   if (req.query.status === 'open' || req.query.status === 'closed') and.push({ status: req.query.status });
   if (req.query.unassigned === '1' && req.user.role === 'admin') and.push({ assignments: { none: {} } });
   return { AND: and };
+}
+
+/** Cùng bộ lọc với `poWhere`, viết bằng SQL trên bí danh `p` (purchase_orders), để thống kê dòng không phải tải danh sách id
+    PO về rồi gửi lại. Hai bên cùng thoát ký tự đặc biệt của LIKE (`escapeLike`), nên khớp nhau. */
+function poSqlWhere(req: { query: Record<string, unknown>; user: AuthUser }): Prisma.Sql {
+  const and: Prisma.Sql[] = [Prisma.sql`TRUE`];
+  if (req.user.role === 'purchaser')
+    and.push(Prisma.sql`EXISTS (SELECT 1 FROM po_assignments a WHERE a.po_id = p.id AND a.user_id = ${req.user.id})`);
+  if (req.query.q) {
+    const like = likePattern(req.query.q);
+    and.push(Prisma.sql`(p.po_number ILIKE ${like} OR p.customer ILIKE ${like})`);
+  }
+  if (req.query.status === 'open' || req.query.status === 'closed') and.push(Prisma.sql`p.status = ${req.query.status}::po_status`);
+  if (req.query.unassigned === '1' && req.user.role === 'admin')
+    and.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM po_assignments a WHERE a.po_id = p.id)`);
+  return Prisma.join(and, ' AND ');
 }
 
 /** Số liệu trên toàn bộ PO khớp bộ lọc (không chỉ trang đang tải). */
@@ -75,20 +102,17 @@ posRouter.get(
   '/stats',
   wrap(async (req, res) => {
     const where = poWhere(req);
-    const [po_count, open_count, unassigned_count, ids] = await Promise.all([
+    const [po_count, open_count, unassigned_count, [s]] = await Promise.all([
       prisma.purchaseOrder.count({ where }),
       prisma.purchaseOrder.count({ where: { AND: [where, { status: 'open' }] } }),
       prisma.purchaseOrder.count({ where: { AND: [where, { assignments: { none: {} } }] } }),
-      prisma.purchaseOrder.findMany({ where, select: { id: true } }),
-    ]);
-    const [s] = ids.length
-      ? await prisma.$queryRaw<Row[]>`
+      prisma.$queryRaw<Row[]>`
         SELECT COUNT(*) AS line_count,
           COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
           COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
           COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count
-        FROM po_lines l WHERE l.po_id IN (${Prisma.join(ids.map((p) => p.id))})`
-      : [{}];
+        FROM po_lines l WHERE l.po_id IN (SELECT p.id FROM purchase_orders p WHERE ${poSqlWhere(req)})`,
+    ]);
     res.json({
       po_count,
       open_count,
@@ -187,7 +211,7 @@ async function assign(db: Db, poId: number | bigint, userIds: number[], actor: A
 posRouter.get(
   '/:id',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     await assertPoAccess(req.user, id);
     const po = await prisma.purchaseOrder.findUnique({ where: { id }, include: withAssignees });
     if (!po) throw notFound('po_not_found');
@@ -199,7 +223,7 @@ posRouter.get(
 posRouter.patch(
   '/:id',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     await assertPoAccess(req.user, id);
     const b = parse(
       z.object({
@@ -229,7 +253,7 @@ posRouter.put(
   '/:id/assignments',
   requireRole('admin'),
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     const { user_ids } = parse(z.object({ user_ids: z.array(z.number().int()) }), req.body);
     const result = await tx(async (db) => {
       await lockRow(db, 'purchase_orders', id);
@@ -249,17 +273,16 @@ posRouter.put(
 
 // --- Dòng vật tư --------------------------------------------------------------
 /** Dòng PO kèm số liệu: tồn kho của vật tư (tổng và từng chỗ còn hàng), số đã nhận, số bình luận, quá hạn / sắp đến hạn.
-    Lọc dòng trước (`where` trên `l` = po_lines, `m` = materials), rồi chỉ gom giao dịch kho và bình luận của các dòng đó, mỗi thứ
-    một lần. (Không dùng view inventory_balances trong truy vấn con theo từng dòng: view gom toàn bộ sổ kho cho mỗi lần gọi.) */
+    Lọc dòng trước (`where` trên `l` = po_lines, `m` = materials), rồi chỉ gom tồn, số đã nhận và bình luận của các dòng đó,
+    mỗi thứ một lần. */
 const lineSelect = (where: Prisma.Sql[]) => Prisma.sql`
   WITH sel AS (
     SELECT l.* FROM po_lines l JOIN materials m ON m.id = l.material_id WHERE ${Prisma.join(where, ' AND ')}
   ),
-  -- Tồn theo từng chỗ (vật tư, kho, vị trí) như inventory_balances, chỉ các chỗ còn hàng, chỉ vật tư của các dòng đã lọc
+  -- Tồn theo từng chỗ (bảng cộng dồn stock_balances), chỉ các chỗ còn hàng, chỉ vật tư của các dòng đã lọc
   bal AS (
-    SELECT t.material_id, t.location_id, t.position, SUM(t.qty_delta) AS qty
-    FROM stock_transactions t WHERE t.material_id IN (SELECT material_id FROM sel)
-    GROUP BY t.material_id, t.location_id, t.position HAVING SUM(t.qty_delta) <> 0
+    SELECT b.material_id, b.location_id, b.position, b.qty
+    FROM stock_balances b WHERE b.material_id IN (SELECT material_id FROM sel) AND b.qty <> 0
   ),
   stock AS (
     SELECT b.material_id, SUM(b.qty) AS qty,
@@ -298,16 +321,27 @@ const lineSelect = (where: Prisma.Sql[]) => Prisma.sql`
 posRouter.get(
   '/:id/lines',
   wrap(async (req, res) => {
-    const poId = Number(req.params.id);
+    const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
-    const { status, filter, q: search } = req.query;
+    const {
+      status,
+      filter,
+      q: search,
+    } = parse(
+      z.object({
+        status: z.enum(STATUSES_ALL).or(z.literal('')).optional(),
+        filter: z.string().optional(),
+        q: z.string().optional(),
+      }),
+      req.query,
+    );
     const where: Prisma.Sql[] = [Prisma.sql`l.po_id = ${poId}`];
-    if (status) where.push(Prisma.sql`l.status = ${String(status)}::line_status`);
+    if (status) where.push(Prisma.sql`l.status = ${status}::line_status`);
     if (filter === 'overdue') where.push(OVERDUE);
     if (filter === 'due_soon') where.push(DUE_SOON);
     if (filter === 'key_focus') where.push(Prisma.sql`l.is_key_focus`);
     if (search) {
-      const like = `%${search}%`;
+      const like = likePattern(search);
       where.push(Prisma.sql`(l.line_code ILIKE ${like} OR m.code ILIKE ${like} OR m.name ILIKE ${like})`);
     }
     res.json(await prisma.$queryRaw<Row[]>(lineSelect(where)));
@@ -318,7 +352,7 @@ posRouter.get(
 posRouter.get(
   '/:id/comments',
   wrap(async (req, res) => {
-    const poId = Number(req.params.id);
+    const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
     const rows = await prisma.comment.findMany({
       where: { poLine: { po_id: poId } },
@@ -333,7 +367,7 @@ posRouter.get(
 posRouter.get(
   '/:id/timeline',
   wrap(async (req, res) => {
-    const poId = Number(req.params.id);
+    const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
     const rows = await prisma.poLineStage.findMany({ where: { poLine: { po_id: poId } } });
     const byLine = new Map<number, typeof rows>();
@@ -358,7 +392,7 @@ posRouter.get(
 posRouter.get(
   '/:id/summary',
   wrap(async (req, res) => {
-    const poId = Number(req.params.id);
+    const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
     const [s] = await prisma.$queryRaw<Row[]>`
     SELECT COUNT(*) AS line_count,
@@ -443,8 +477,9 @@ async function writeBackToBom(db: Db, poId: bigint, itemId: string, m: { name: s
   await publish(db, { type: 'bom', po: Number(poId), origin: null });
 }
 
-/** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng. */
-async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) {
+/** Ghi thay đổi của một dòng trong transaction `db`; người gọi đã kiểm tra quyền với dòng.
+    `poLocked`: người gọi đã khóa PO của dòng (lưu bảng tính khóa một lần cho mọi dòng). */
+async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch, { poLocked = false } = {}) {
   if (!Object.keys(b).length) throw bad('nothing_to_update');
   const {
     contract_date,
@@ -470,8 +505,10 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
   if (note !== undefined) data.note = note || null;
   if (code_change_log !== undefined) data.code_change_log = code_change_log || null;
   // Khóa PO trước rồi mới tới dòng, cùng thứ tự với lưu BOM và cập nhật dòng từ BOM (routes/bom.ts), để không khóa chéo
-  const { po_id } = await db.poLine.findUniqueOrThrow({ where: { id }, select: { po_id: true } });
-  await lockRow(db, 'purchase_orders', Number(po_id));
+  if (!poLocked) {
+    const { po_id } = await db.poLine.findUniqueOrThrow({ where: { id }, select: { po_id: true } });
+    await lockRow(db, 'purchase_orders', Number(po_id));
+  }
   await lockRow(db, 'po_lines', id);
   const cur = await db.poLine.findUniqueOrThrow({ where: { id } });
   if (b.status && ['half_delivery', 'delivered'].includes(cur.status)) throw bad('line_status_locked');
@@ -497,7 +534,7 @@ async function applyLinePatch(db: Db, user: AuthUser, id: number, b: LinePatch) 
 linesRouter.patch(
   '/:id',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     await assertLineAccess(req.user, id);
     const b = parse(linePatch, req.body);
     res.json(formatLine(await tx((db) => applyLinePatch(db, req.user, id, b))));
@@ -513,7 +550,7 @@ const lineError = (e: unknown, line: string) =>
 posRouter.patch(
   '/:id/lines',
   wrap(async (req, res) => {
-    const poId = Number(req.params.id);
+    const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
     const { changes: raw } = parse(
       z
@@ -542,10 +579,11 @@ posRouter.patch(
       }
     });
     await tx(async (db) => {
-      // Khóa dòng theo thứ tự id để hai lượt lưu cùng lúc không chờ nhau vòng tròn
+      // Khóa PO một lần (mọi dòng đều thuộc PO này), rồi khóa dòng theo thứ tự id để hai lượt lưu không chờ nhau vòng tròn
+      await lockRow(db, 'purchase_orders', poId);
       for (const { id, ...b } of [...changes].sort((x, y) => x.id - y.id)) {
         try {
-          await applyLinePatch(db, req.user, id, b);
+          await applyLinePatch(db, req.user, id, b, { poLocked: true });
         } catch (e) {
           throw lineError(e, codeOf.get(id)!);
         }
@@ -556,11 +594,7 @@ posRouter.patch(
 );
 
 // Ghi tiến độ các giai đoạn làm mẫu (thay toàn bộ); chỉ khi dòng đang ở trạng thái Đang làm mẫu. Mảng rỗng = xóa hết.
-const dateField = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid')
-  .refine((v) => !Number.isNaN(Date.parse(v)), 'date_invalid')
-  .nullable();
+const dateField = isoDate.nullable();
 const stagesBody = z
   .object({
     stages: z
@@ -582,7 +616,7 @@ const stagesBody = z
 linesRouter.put(
   '/:id/stages',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     const line = await assertLineAccess(req.user, id);
     const { stages } = parse(stagesBody, req.body);
     if (new Set(stages.map((s) => s.stage)).size !== stages.length) throw bad('stage_duplicated');
@@ -627,7 +661,7 @@ linesRouter.put(
 linesRouter.post(
   '/:id/stages/:stage/:action',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     const line = await assertLineAccess(req.user, id);
     const { stage, action } = parse(z.object({ stage: z.enum(STAGES), action: z.enum(['start', 'finish']) }), req.params);
     const row = await tx(async (db) => {
@@ -656,7 +690,7 @@ linesRouter.post(
 linesRouter.get(
   '/:id/history',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     await assertLineAccess(req.user, id);
     const rows = await prisma.poLineStatusHistory.findMany({
       where: { po_line_id: id },
@@ -671,7 +705,7 @@ linesRouter.get(
 linesRouter.get(
   '/:id/mentionable',
   wrap(async (req, res) => {
-    const line = await assertLineAccess(req.user, Number(req.params.id));
+    const line = await assertLineAccess(req.user, idParam(req.params.id));
     res.json(await mentionableUsers(line.po_id));
   }),
 );
@@ -679,7 +713,7 @@ linesRouter.get(
 linesRouter.get(
   '/:id/comments',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     await assertLineAccess(req.user, id);
     const rows = (
       await prisma.comment.findMany({
@@ -706,11 +740,11 @@ linesRouter.get(
 linesRouter.post(
   '/:id/comments',
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     const line = await assertLineAccess(req.user, id);
     const b = parse(
       z.object({
-        body: z.string().trim().min(1, 'comment_empty'),
+        body: z.string().trim().min(1, 'comment_empty').max(5000, 'comment_too_long'),
         parent_id: z.number().int().nullable().optional(),
       }),
       req.body,

@@ -14,6 +14,8 @@ import {
   sendPage,
   type Role,
   type Row,
+  idParam,
+  escapeLike,
 } from '../core.js';
 
 export const catalogRouter = Router();
@@ -67,7 +69,7 @@ function crud(
     wrap(async (req, res) => {
       const search = req.query.q ? String(req.query.q) : '';
       const where: Row = { ...filter?.(req.query) };
-      if (search && searchCols.length) where.OR = searchCols.map((c) => ({ [c]: { contains: search, mode: 'insensitive' } }));
+      if (search && searchCols.length) where.OR = searchCols.map((c) => ({ [c]: { contains: escapeLike(search), mode: 'insensitive' } }));
       if (deactivatable && req.query.all !== '1') where.is_active = true;
       const page = pageOf(req.query, 1000);
       const [rows, total] = await Promise.all([
@@ -92,7 +94,7 @@ function crud(
     `/${path}/:id`,
     writerOnly,
     wrap(async (req, res) => {
-      const id = Number(req.params.id);
+      const id = idParam(req.params.id);
       const b = parse(patchSchema, req.body);
       if (!Object.keys(b).length) throw bad('nothing_to_update');
       const d = delegate(model);
@@ -107,7 +109,7 @@ function crud(
       `/${path}/:id`,
       requireRole('admin'),
       wrap(async (req, res) => {
-        const id = Number(req.params.id);
+        const id = idParam(req.params.id);
         const d = delegate(model);
         if (!(await d.findUnique({ where: { id } }))) throw notFound();
         await d.update({ where: { id }, data: { is_active: false } });

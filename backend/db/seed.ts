@@ -18,7 +18,7 @@ export const LOCATIONS = [
   { code: 'Office', note: 'Tủ mẫu và vật tư văn phòng' },
 ]
 
-/** Tạo dữ liệu nền (admin, cấu hình); `demo` thêm người dùng và ba kho; `samples` thêm PO, vật tư mẫu nhỏ (test dùng). Schema do `prisma migrate deploy` tạo. */
+/** Tạo dữ liệu nền (tài khoản admin); `demo` thêm người dùng và ba kho; `samples` thêm PO, vật tư mẫu nhỏ (test dùng). Schema do `prisma migrate deploy` tạo. */
 export async function seed({ demo = false, samples = demo }: { demo?: boolean; samples?: boolean } = {}) {
   const hash = (p: string) => bcrypt.hash(p, 10)
   const user = async (username: string, full_name: string, role: Prisma.UserCreateInput['role'], password: string) => {
@@ -114,9 +114,9 @@ export async function seed({ demo = false, samples = demo }: { demo?: boolean; s
   await line(p1, 3, 'PO-0806-5-16-X06', m3, 'c4', 1000, 0.02, '2026-12-01', 30)
 }
 
-/** Xóa mọi dữ liệu nghiệp vụ và ảnh tải lên; giữ người dùng, phiên đăng nhập, cấu hình và lịch sử migration. */
+/** Xóa mọi dữ liệu nghiệp vụ và ảnh tải lên; giữ người dùng, phiên đăng nhập và lịch sử migration. */
 async function reset() {
-  const keep = ['users', 'session', 'settings', '_prisma_migrations']
+  const keep = ['users', 'session', '_prisma_migrations']
   const rows = await prisma.$queryRaw<{ tablename: string }[]>`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
   const tables = rows.map((r) => r.tablename).filter((t) => !keep.includes(t))
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY`)

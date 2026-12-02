@@ -134,7 +134,7 @@ test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệ
     ['TRIHO-20260305-0001'],
   );
   assert.equal((await api('GET', `/documents?q=${encodeURIComponent('物料-02')}&doc_type=inbound`, kho)).data.length, 0);
-  assert.equal((await api('GET', '/documents/abc', kho)).status, 400);
+  assert.equal((await api('GET', '/documents/abc', kho)).status, 404);
 });
 
 test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa một giao dịch hai lần', async () => {

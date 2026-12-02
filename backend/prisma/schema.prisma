@@ -72,7 +72,6 @@ model User {
   bomGenerations        BomWorkspace[]      @relation("WorkspaceGenerator")
   comments              Comment[]
   documents             Document[]
-  labelLogs             LabelPrintLog[]
   notifications         Notification[]
   assignmentsAsUser     PoAssignment[]        @relation("AssignmentUser")
   assignmentsAsAssigner PoAssignment[]        @relation("AssignmentAssigner")
@@ -82,24 +81,6 @@ model User {
   stocktakes            Stocktake[]
 
   @@map("users")
-}
-
-model Setting {
-  key   String @id
-  value String
-
-  @@map("settings")
-}
-
-model ImportJob {
-  id          BigInt    @id @default(autoincrement())
-  source      String?
-  status      String?
-  summary     Json?
-  started_at  DateTime? @db.Timestamptz(6)
-  finished_at DateTime? @db.Timestamptz(6)
-
-  @@map("import_jobs")
 }
 
 model Notification {
@@ -115,6 +96,7 @@ model Notification {
   user User @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([user_id, is_read], map: "notifications_user_idx")
+  @@index([user_id, created_at(sort: Desc)], map: "notifications_user_created_idx")
   @@map("notifications")
 }
 
@@ -141,7 +123,6 @@ model Material {
   /// Ngưỡng cảnh báo tồn thấp; null = chưa đặt.
   min_qty     Decimal? @db.Decimal
 
-  labelLogs         LabelPrintLog[]
   poLines           PoLine[]
   stockTransactions StockTransaction[]
   stocktakes        Stocktake[]
@@ -370,7 +351,21 @@ model StockTransaction {
 
   @@index([material_id, created_at], map: "stock_txn_material_idx")
   @@index([po_line_id], map: "stock_txn_po_line_idx")
+  @@index([created_at], map: "stock_txn_created_idx")
   @@map("stock_transactions")
+}
+
+/// Tồn theo từng chỗ, cộng dồn bằng trigger khi ghi sổ kho (migration 9e). Chỉ đọc từ ứng dụng; view inventory_balances đọc từ đây.
+/// `position_key` = position, null thành '' (khóa chính không nhận null).
+model StockBalance {
+  material_id  BigInt
+  location_id  BigInt
+  position_key String
+  position     String?
+  qty          Decimal @default(0) @db.Decimal
+
+  @@id([material_id, location_id, position_key])
+  @@map("stock_balances")
 }
 
 model Stocktake {
@@ -391,19 +386,6 @@ model Stocktake {
   user        User              @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@map("stocktakes")
-}
-
-model LabelPrintLog {
-  id          BigInt   @id @default(autoincrement())
-  material_id BigInt
-  paper_size  String
-  user_id     BigInt
-  printed_at  DateTime @default(now()) @db.Timestamptz(6)
-
-  material Material @relation(fields: [material_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  user     User     @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-
-  @@map("label_print_log")
 }
 
 // --- Chứng từ -----------------------------------------------------------------

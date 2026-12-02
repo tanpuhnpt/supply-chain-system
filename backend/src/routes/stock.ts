@@ -14,6 +14,8 @@ import {
   bad,
   notFound,
   advisoryLock,
+  likePattern,
+  lockRow,
   purchaserScope,
   num,
   pageOf,
@@ -21,6 +23,7 @@ import {
   type AuthUser,
   type Db,
   type Row,
+  idParam,
 } from '../core.js';
 import { recomputeLineStatus } from '../lineStatus.js';
 
@@ -30,12 +33,18 @@ stockRouter.use(authenticate);
 const lockMaterial = (db: Db, materialId: number | bigint) => advisoryLock(db, 1, Number(materialId));
 
 /** Tồn tại một chỗ: vị trí kho + vị trí cụ thể (null = hàng chưa ghi vị trí cụ thể). */
-async function balance(db: Db, materialId: number, locationId: number, position: string | null): Promise<number> {
-  const agg = await db.stockTransaction.aggregate({
-    where: { material_id: materialId, location_id: locationId, position },
-    _sum: { qty_delta: true },
+async function balance(db: Db, materialId: number, locationId: number, position: string | null): Promise<Prisma.Decimal> {
+  const row = await db.stockBalance.findUnique({
+    where: { material_id_location_id_position_key: { material_id: materialId, location_id: locationId, position_key: position ?? '' } },
+    select: { qty: true },
   });
-  return num(agg._sum.qty_delta);
+  return row?.qty ?? new Prisma.Decimal(0);
+}
+
+/** Tổng tồn của vật tư ở mọi chỗ. */
+async function materialTotal(db: Db, materialId: number | bigint): Promise<Prisma.Decimal> {
+  const agg = await db.stockBalance.aggregate({ where: { material_id: materialId }, _sum: { qty: true } });
+  return agg._sum.qty ?? new Prisma.Decimal(0);
 }
 
 /** Tên vị trí cụ thể gõ tay: chuẩn hóa dấu và khoảng trắng để cùng một chỗ không thành hai dòng tồn. */
@@ -61,7 +70,11 @@ async function checkMaterialLocation(db: Db, materialId: number, locationId: num
   return m;
 }
 
-const like = (v: unknown) => `%${String(v)}%`;
+const like = likePattern;
+
+/** `?material_id=`: số nguyên dương; giá trị sai trả 400 thay vì lọt xuống SQL. */
+const materialQuery = (query: unknown) =>
+  parse(z.object({ material_id: z.coerce.number().int().positive().optional() }), query).material_id;
 
 /** Kho chỉ cần dòng PO tồn tại (không đọc dữ liệu PO); các vai trò khác phải được giao PO đó. */
 const lineForStock = (user: AuthUser, lineId: number, db: Db) =>
@@ -77,7 +90,8 @@ stockRouter.get(
       const s = like(req.query.q);
       where.push(Prisma.sql`(l.line_code ILIKE ${s} OR m.code ILIKE ${s} OR m.name ILIKE ${s} OR p.po_number ILIKE ${s})`);
     }
-    if (req.query.material_id) where.push(Prisma.sql`l.material_id = ${Number(req.query.material_id)}`);
+    const materialId = materialQuery(req.query);
+    if (materialId) where.push(Prisma.sql`l.material_id = ${materialId}`);
     const page = pageOf(req.query, 300);
     sendPage(
       res,
@@ -145,7 +159,8 @@ stockRouter.get(
       const s = like(req.query.q);
       where.push(Prisma.sql`(m.code ILIKE ${s} OR m.name ILIKE ${s} OR loc.code ILIKE ${s} OR b.position ILIKE ${s})`);
     }
-    if (req.query.material_id) where.push(Prisma.sql`m.id = ${Number(req.query.material_id)}`);
+    const materialId = materialQuery(req.query);
+    if (materialId) where.push(Prisma.sql`m.id = ${materialId}`);
     // low: vật tư có tổng tồn chạm ngưỡng; empty: chỗ đang hết hàng (lọc trên máy chủ để đúng khi chia trang)
     if (req.query.level === 'low') {
       where.push(
@@ -203,8 +218,10 @@ stockRouter.get(
       const s = like(req.query.q);
       where.push(Prisma.sql`(m.code ILIKE ${s} OR m.name ILIKE ${s} OR t.note ILIKE ${s} OR t.position ILIKE ${s})`);
     }
-    if (req.query.material_id) where.push(Prisma.sql`t.material_id = ${Number(req.query.material_id)}`);
-    if (req.query.type) where.push(Prisma.sql`t.type = ${String(req.query.type)}::txn_type`);
+    const materialId = materialQuery(req.query);
+    if (materialId) where.push(Prisma.sql`t.material_id = ${materialId}`);
+    const { type } = parse(z.object({ type: z.enum(['inbound', 'outbound', 'adjustment']).or(z.literal('')).optional() }), req.query);
+    if (type) where.push(Prisma.sql`t.type = ${type}::txn_type`);
     if (req.query.ids) {
       // đúng các giao dịch đã chọn (lập phiếu), "1,2,3"
       const ids = String(req.query.ids).split(',').map(Number).filter(Number.isSafeInteger);
@@ -255,7 +272,10 @@ stockRouter.post(
     );
     const result = await tx(async (db) => {
       const line = await lineForStock(req.user, b.po_line_id, db);
-      if (line.status === 'delivered') throw bad('line_delivered');
+      // Khóa dòng rồi mới xét trạng thái, để hai lần nhập cùng lúc không cùng thấy "chưa nhận đủ"
+      await lockRow(db, 'po_lines', b.po_line_id);
+      const { status } = await db.poLine.findUniqueOrThrow({ where: { id: b.po_line_id }, select: { status: true } });
+      if (status === 'delivered') throw bad('line_delivered');
       await lockMaterial(db, line.material_id);
       await checkMaterialLocation(db, Number(line.material_id), b.location_id);
       const position = await knownPosition(db, line.material_id, b.location_id, b.position);
@@ -302,7 +322,8 @@ stockRouter.post(
       await lockMaterial(db, b.material_id);
       const mat = await checkMaterialLocation(db, b.material_id, b.location_id);
       const have = await balance(db, b.material_id, b.location_id, b.position);
-      if (b.qty > have) throw bad('stock_short', { have, qty: b.qty });
+      // So bằng Decimal như số lưu trong sổ kho (0.1 + 0.2 không thành 0.30000000000000004)
+      if (new Prisma.Decimal(b.qty).gt(have)) throw bad('stock_short', { have: have.toNumber(), qty: b.qty });
       const created = await db.stockTransaction.create({
         data: {
           material_id: b.material_id,
@@ -315,18 +336,21 @@ stockRouter.post(
           user_id: req.user.id,
         },
       });
-      await lowStockCheck(db, mat);
+      await lowStockCheck(db, mat, new Prisma.Decimal(-b.qty));
       return created;
     });
     res.status(201).json(result);
   }),
 );
 
-async function lowStockCheck(db: Db, mat: { id: bigint; code: string; min_qty: Prisma.Decimal | null }) {
-  if (mat.min_qty === null) return;
-  const agg = await db.stockTransaction.aggregate({ where: { material_id: mat.id }, _sum: { qty_delta: true } });
-  const total = num(agg._sum.qty_delta);
-  if (total <= num(mat.min_qty)) {
+/** Báo tồn thấp khi tổng tồn của vật tư vừa tụt từ trên ngưỡng xuống chạm ngưỡng (`delta`: thay đổi vừa ghi).
+    Đang ở dưới ngưỡng mà xuất tiếp thì không báo lại, để không gửi cùng một cảnh báo sau mỗi lần xuất. */
+async function lowStockCheck(db: Db, mat: { id: bigint; code: string; min_qty: Prisma.Decimal | null }, delta: Prisma.Decimal) {
+  if (mat.min_qty === null || !delta.isNegative()) return;
+  const after = await materialTotal(db, mat.id);
+  const before = after.minus(delta);
+  if (after.lte(mat.min_qty) && before.gt(mat.min_qty)) {
+    const total = after.toNumber();
     const users = await db.user.findMany({ where: { is_active: true, role: { in: ['admin', 'warehouse'] } }, select: { id: true } });
     await notify(
       db,
@@ -365,9 +389,9 @@ stockRouter.post(
       if (!received) throw bad('stocktake_not_received');
       const position = b.position ? await knownPosition(db, b.material_id, b.location_id, b.position) : null;
       const system = await balance(db, b.material_id, b.location_id, position);
-      const diff = b.counted_qty - system;
+      const diff = new Prisma.Decimal(b.counted_qty).minus(system);
       let txnId: bigint | null = null;
-      if (diff !== 0) {
+      if (!diff.isZero()) {
         const adj = await db.stockTransaction.create({
           data: {
             material_id: b.material_id,
@@ -393,7 +417,7 @@ stockRouter.post(
           user_id: req.user.id,
         },
       });
-      await lowStockCheck(db, mat);
+      await lowStockCheck(db, mat, diff);
       return st;
     });
     res.status(201).json(result);
@@ -407,19 +431,9 @@ stockRouter.put(
   requireRole('admin'),
   wrap(async (req, res) => {
     const { min_qty } = parse(z.object({ min_qty: z.number().min(0).nullable() }), req.body);
-    const id = Number(req.params.materialId);
+    const id = idParam(req.params.materialId);
     const { count } = await prisma.material.updateMany({ where: { id }, data: { min_qty } });
     if (!count) throw notFound('material_not_found');
     res.json({ material_id: id, min_qty });
-  }),
-);
-
-// --- Nhật ký in nhãn QR --------------------------------------------------------------
-stockRouter.post(
-  '/labels',
-  wrap(async (req, res) => {
-    const b = parse(z.object({ material_id: z.number().int(), paper_size: z.enum(['A5', 'A6', 'A7', 'STD']) }), req.body);
-    await prisma.labelPrintLog.create({ data: { material_id: b.material_id, paper_size: b.paper_size, user_id: req.user.id } });
-    res.status(201).json({ ok: true });
   }),
 );

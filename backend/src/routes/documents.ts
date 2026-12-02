@@ -16,10 +16,12 @@ import {
   advisoryLock,
   ymd,
   isoDate,
+  escapeLike,
   pageOf,
   sendPage,
   type Db,
   type Row,
+  idParam,
 } from '../core.js';
 import { renderPdf, IMAGE_DIR, IMAGE_NAME_RE, IMAGE_URL_PREFIX, type PdfDocData } from '../documentPdf.js';
 import { sniffImage } from '../images.js';
@@ -269,7 +271,7 @@ documentsRouter.get(
   '/',
   wrap(async (req, res) => {
     const { q, doc_type } = parse(z.object({ q: z.string().optional(), doc_type: docTypeEnum.or(z.literal('')).optional() }), req.query);
-    const contains = { contains: q ?? '', mode: 'insensitive' as const };
+    const contains = { contains: escapeLike(q ?? ''), mode: 'insensitive' as const };
     const page = pageOf(req.query, 300);
     const where: Prisma.DocumentWhereInput = {
       ...(q
@@ -303,18 +305,16 @@ documentsRouter.get(
   }),
 );
 
-const docId = (v: unknown) => parse(z.coerce.number().int().positive(), v);
-
 documentsRouter.get(
   '/:id',
-  wrap(async (req, res) => res.json(await loadDoc(docId(req.params.id)))),
+  wrap(async (req, res) => res.json(await loadDoc(idParam(req.params.id)))),
 );
 
 // `?download=1`: tải về thay vì mở trong trình duyệt
 documentsRouter.get(
   '/:id/pdf',
   wrap(async (req, res) => {
-    const doc = await loadDoc(docId(req.params.id));
+    const doc = await loadDoc(idParam(req.params.id));
     // Phiếu không sửa được nên tải lại đúng tệp đã tạo; thiếu tệp (phiếu cũ, mất tệp) thì tạo lại
     const stored = doc.pdf_url ? await fs.readFile(path.join(config.uploadDir, doc.pdf_url)).catch(() => null) : null;
     const data = stored ?? (await createPdf(doc));
