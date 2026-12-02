@@ -9,13 +9,21 @@ const PATTERNS: [string, RegExp, UiText, string[]][] = [
   ['line_delivered', /^Dòng (.+) đã nhận đủ hàng$/, msg('Dòng {line} đã nhận đủ hàng'), ['line']],
   ['po_assigned', /^Bạn được giao phụ trách PO (.+)$/, msg('Bạn được giao phụ trách PO {po}'), ['po']],
   ['comment_mention', /^(.+) nhắc đến bạn ở dòng (.+)$/, msg('{name} nhắc đến bạn ở dòng {line}'), ['name', 'line']],
-  ['comment_reply', /^(.+) trả lời bình luận của bạn ở dòng (.+)$/, msg('{name} trả lời bình luận của bạn ở dòng {line}'), ['name', 'line']],
+  [
+    'comment_reply',
+    /^(.+) trả lời bình luận của bạn ở dòng (.+)$/,
+    msg('{name} trả lời bình luận của bạn ở dòng {line}'),
+    ['name', 'line'],
+  ],
   ['comment', /^(.+) bình luận ở dòng (.+)$/, msg('{name} bình luận ở dòng {line}'), ['name', 'line']],
   ['low_stock', /^Tồn thấp: (.+) còn (\S+) \(ngưỡng (\S+)\)$/, msg('Tồn thấp: {code} còn {qty} (ngưỡng {min})'), ['code', 'qty', 'min']],
 ];
 
 /** Một đoạn của câu thông báo; `keep`: mã (dòng, PO, vật tư) không được xuống dòng ở giữa, kể cả tại dấu gạch nối. */
-export interface NotificationPart { text: string; keep: boolean }
+export interface NotificationPart {
+  text: string;
+  keep: boolean;
+}
 
 /** Tham số là mã, hiển thị liền một khối. */
 const CODE_PARAMS = new Set(['line', 'po', 'code']);
@@ -29,7 +37,9 @@ export function notificationParts(n: Notification, tx: Tx): NotificationPart[] {
     // Thay mã bằng dấu giữ chỗ \u0000i\u0000 rồi tách câu đã dịch theo dấu đó
     const values = names.map((_, i) => m[i + 1]);
     const params = Object.fromEntries(names.map((k, i) => [k, CODE_PARAMS.has(k) ? `\u0000${i}\u0000` : values[i]]));
-    return tx(text, params).split('\u0000').map((piece, i) => (i % 2 ? { text: values[Number(piece)], keep: true } : { text: piece, keep: false }));
+    return tx(text, params)
+      .split('\u0000')
+      .map((piece, i) => (i % 2 ? { text: values[Number(piece)], keep: true } : { text: piece, keep: false }));
   }
   return [{ text: n.body, keep: false }];
 }

@@ -18,7 +18,9 @@ function initialLang(): Lang {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (isLang(saved)) return saved;
-  } catch { /* trình duyệt chặn localStorage */ }
+  } catch {
+    /* trình duyệt chặn localStorage */
+  }
   return DEFAULT_LANG;
 }
 
@@ -32,7 +34,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);
-    try { localStorage.setItem(STORAGE_KEY, next); } catch { /* bỏ qua */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* bỏ qua */
+    }
   }, []);
 
   const value = useMemo<I18nValue>(

@@ -58,7 +58,10 @@ test('người mua hàng chỉ thấy PO được giao', async () => {
   const all = (await api('GET', '/pos', admin)).data;
   assert.equal(all.length, 2);
   const mine = (await api('GET', '/pos', b1)).data;
-  assert.deepEqual(mine.map((p: Row) => p.po_number), ['PO-0806']);
+  assert.deepEqual(
+    mine.map((p: Row) => p.po_number),
+    ['PO-0806'],
+  );
   assert.equal((await api('GET', '/pos', b2)).data.length, 0);
 
   const unassigned = all.find((p: Row) => p.po_number === 'PO-0901');

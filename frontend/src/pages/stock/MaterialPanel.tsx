@@ -15,8 +15,21 @@ export function ScanButton({ onCode }: { onCode: (code: string) => void }) {
   const [scanning, setScanning] = useState(false);
   return (
     <>
-      <button className="phone:w-full" onClick={() => setScanning(true)}><Icon name="scan" />{tx('Quét QR')}</button>
-      {scanning && <Suspense fallback={null}><QrScanner onCode={(code) => { setScanning(false); onCode(code); }} onClose={() => setScanning(false)} /></Suspense>}
+      <button className="phone:w-full" onClick={() => setScanning(true)}>
+        <Icon name="scan" />
+        {tx('Quét QR')}
+      </button>
+      {scanning && (
+        <Suspense fallback={null}>
+          <QrScanner
+            onCode={(code) => {
+              setScanning(false);
+              onCode(code);
+            }}
+            onClose={() => setScanning(false)}
+          />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -26,8 +39,14 @@ function Threshold({ material, editable, onSaved }: { material: MaterialDetail; 
   const { tx } = useI18n();
   const [value, setValue] = useState(material.min_qty);
   const { error, busy, run } = useAction();
-  useEffect(() => { setValue(material.min_qty); }, [material.id, material.min_qty]);
-  const save = () => run(async () => { await put(`/stock/rules/${material.id}`, { min_qty: value }); onSaved(); });
+  useEffect(() => {
+    setValue(material.min_qty);
+  }, [material.id, material.min_qty]);
+  const save = () =>
+    run(async () => {
+      await put(`/stock/rules/${material.id}`, { min_qty: value });
+      onSaved();
+    });
   if (!editable) return <div className="text-[13px]">{tx('Ngưỡng cảnh báo: {n}', { n: material.min_qty ?? tx('chưa đặt') })}</div>;
   return (
     <div>
@@ -35,7 +54,13 @@ function Threshold({ material, editable, onSaved }: { material: MaterialDetail; 
         {tx('Ngưỡng cảnh báo tồn thấp')}
         <span className="flex gap-2">
           <Num className="min-w-0 flex-1 text-sm font-normal" min={0} placeholder={tx('chưa đặt')} value={value} onChange={setValue} />
-          <button className={secondaryButtonClass + ' shrink-0 text-sm'} disabled={busy || value === material.min_qty || (value !== null && value < 0)} onClick={save}>{tx('Lưu')}</button>
+          <button
+            className={secondaryButtonClass + ' shrink-0 text-sm'}
+            disabled={busy || value === material.min_qty || (value !== null && value < 0)}
+            onClick={save}
+          >
+            {tx('Lưu')}
+          </button>
         </span>
       </label>
       <ErrorMsg error={error} />
@@ -45,14 +70,32 @@ function Threshold({ material, editable, onSaved }: { material: MaterialDetail; 
 
 export type MaterialAction = 'inbound' | 'outbound' | 'stocktake' | 'history';
 
-export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, onClose }: {
-  material: MaterialDetail; isAdmin: boolean; onAction: (a: MaterialAction) => void; onLabel: () => void; onSaved: () => void; onClose: () => void;
+export function MaterialPanel({
+  material,
+  isAdmin,
+  onAction,
+  onLabel,
+  onSaved,
+  onClose,
+}: {
+  material: MaterialDetail;
+  isAdmin: boolean;
+  onAction: (a: MaterialAction) => void;
+  onLabel: () => void;
+  onSaved: () => void;
+  onClose: () => void;
 }) {
   const { tx } = useI18n();
-  const info = [[tx('Quy cách'), material.spec], [tx('Chất liệu'), material.material], [tx('Đơn vị'), material.unit]] as const;
+  const info = [
+    [tx('Quy cách'), material.spec],
+    [tx('Chất liệu'), material.material],
+    [tx('Đơn vị'), material.unit],
+  ] as const;
   /* Điện thoại: mặc định chỉ hiện tổng tồn và thao tác để khung không đẩy nội dung xuống quá xa. */
   const [details, setDetails] = useState(false);
-  useEffect(() => { setDetails(false); }, [material.id]);
+  useEffect(() => {
+    setDetails(false);
+  }, [material.id]);
   const more = details ? '' : ' phone:hidden';
   return (
     <div className={panelClass + ' ' + (material.is_low ? 'border-danger/40!' : '')} data-material={material.code}>
@@ -61,17 +104,34 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
           <h2 className="break-all">{material.code}</h2>
           <div>{material.name}</div>
         </div>
-        <button className={iconButtonClass} aria-label={tx('Đóng vật tư')} onClick={onClose}><Icon name="close" size={18} /></button>
+        <button className={iconButtonClass} aria-label={tx('Đóng vật tư')} onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
       </div>
       <div className="flex flex-col gap-3 p-4">
-        {material.image_url && <img src={material.image_url} alt={material.name} className={'max-h-44 w-full rounded-xl border border-line object-contain' + more} />}
+        {material.image_url && (
+          <img
+            src={material.image_url}
+            alt={material.name}
+            className={'max-h-44 w-full rounded-xl border border-line object-contain' + more}
+          />
+        )}
         <div className={'rounded-xl px-3.5 py-3 ' + (material.is_low ? 'bg-danger-soft' : 'bg-brand-soft')}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span>{tx('Tổng tồn:')} <strong className="text-2xl tabular-nums">{material.total_qty}</strong> {material.unit}</span>
+            <span>
+              {tx('Tổng tồn:')} <strong className="text-2xl tabular-nums">{material.total_qty}</strong> {material.unit}
+            </span>
             <span className="flex gap-1">
               {/* Như bảng vật tư: chưa từng vào kho và không đặt ngưỡng thì không gọi là hết hàng */}
-              {material.total_qty === 0 && <Badge>{material.balances.length === 0 && material.min_qty === null ? tx('Chưa trong kho') : tx('Hết hàng')}</Badge>}
-              {material.is_low && <Badge tone="danger"><Icon name="alert" size={12} />{tx('Tồn thấp')}</Badge>}
+              {material.total_qty === 0 && (
+                <Badge>{material.balances.length === 0 && material.min_qty === null ? tx('Chưa trong kho') : tx('Hết hàng')}</Badge>
+              )}
+              {material.is_low && (
+                <Badge tone="danger">
+                  <Icon name="alert" size={12} />
+                  {tx('Tồn thấp')}
+                </Badge>
+              )}
             </span>
           </div>
         </div>
@@ -79,7 +139,10 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
           <ul className={'divide-y divide-line rounded-xl border border-line text-[13px]' + more}>
             {material.balances.map((b) => (
               <li key={`${b.location_id}-${b.position}`} className="flex justify-between gap-3 px-3 py-2">
-                <span className="min-w-0 wrap-break-word">{b.location_code}{b.position && ` · ${b.position}`}</span>
+                <span className="min-w-0 wrap-break-word">
+                  {b.location_code}
+                  {b.position && ` · ${b.position}`}
+                </span>
                 <strong className="tabular-nums">{b.qty}</strong>
               </li>
             ))}
@@ -93,17 +156,42 @@ export function MaterialPanel({ material, isAdmin, onAction, onLabel, onSaved, o
             </Fragment>
           ))}
         </dl>
-        <div className={more.trim()}><Threshold material={material} editable={isAdmin} onSaved={onSaved} /></div>
+        <div className={more.trim()}>
+          <Threshold material={material} editable={isAdmin} onSaved={onSaved} />
+        </div>
         <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 phone:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
-          <button onClick={() => onAction('inbound')}><Icon name="download" />{tx('Nhập kho')}</button>
-          <button onClick={() => onAction('outbound')}><Icon name="truck" />{tx('Xuất kho')}</button>
-          {isAdmin && <button className={secondaryButtonClass} disabled={!material.received} onClick={() => onAction('stocktake')}><Icon name="check" />{tx('Kiểm kê')}</button>}
-          <button className={secondaryButtonClass} onClick={() => onAction('history')}><Icon name="clock" />{tx('Lịch sử')}</button>
-          <button className={secondaryButtonClass + ' col-span-2 phone:col-span-1'} onClick={onLabel}><Icon name="printer" />{tx('In nhãn QR')}</button>
+          <button onClick={() => onAction('inbound')}>
+            <Icon name="download" />
+            {tx('Nhập kho')}
+          </button>
+          <button onClick={() => onAction('outbound')}>
+            <Icon name="truck" />
+            {tx('Xuất kho')}
+          </button>
+          {isAdmin && (
+            <button className={secondaryButtonClass} disabled={!material.received} onClick={() => onAction('stocktake')}>
+              <Icon name="check" />
+              {tx('Kiểm kê')}
+            </button>
+          )}
+          <button className={secondaryButtonClass} onClick={() => onAction('history')}>
+            <Icon name="clock" />
+            {tx('Lịch sử')}
+          </button>
+          <button className={secondaryButtonClass + ' col-span-2 phone:col-span-1'} onClick={onLabel}>
+            <Icon name="printer" />
+            {tx('In nhãn QR')}
+          </button>
         </div>
         {isAdmin && !material.received && <p className="text-xs text-mute">{tx('Chỉ kiểm kê được vật tư đã nhập kho theo PO.')}</p>}
-        <button type="button" className={linkButtonClass + ' hidden phone:inline-flex'} aria-expanded={details} onClick={() => setDetails(!details)}>
-          <Icon name="down" className={details ? 'rotate-180' : ''} />{details ? tx('Ẩn chi tiết') : tx('Xem tồn từng vị trí và chi tiết')}
+        <button
+          type="button"
+          className={linkButtonClass + ' hidden phone:inline-flex'}
+          aria-expanded={details}
+          onClick={() => setDetails(!details)}
+        >
+          <Icon name="down" className={details ? 'rotate-180' : ''} />
+          {details ? tx('Ẩn chi tiết') : tx('Xem tồn từng vị trí và chi tiết')}
         </button>
       </div>
     </div>

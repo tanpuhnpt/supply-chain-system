@@ -5,7 +5,22 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  prisma, Prisma, tx, wrap, parse, z, config, authenticate, requireRole, assertPoAccess, lockRow, bad, notFound, prismaCode, publish, HttpError,
+  prisma,
+  Prisma,
+  tx,
+  wrap,
+  parse,
+  z,
+  config,
+  authenticate,
+  requireRole,
+  assertPoAccess,
+  lockRow,
+  bad,
+  notFound,
+  prismaCode,
+  publish,
+  HttpError,
   type Db,
 } from '../core.js';
 import { planLines, type Issue, type PlannedLine } from '../bomLines.js';
@@ -33,60 +48,76 @@ async function loadPo(db: Db, poId: number, { forWrite = false } = {}) {
 }
 
 // --- Đọc bàn làm việc ---------------------------------------------------------------
-bomRouter.get('/:id/bom', ...guard, wrap(async (req, res) => {
-  const poId = idParam(req.params.id);
-  await assertPoAccess(req.user, poId);
-  const po = await loadPo(prisma, poId);
-  const ws = await prisma.bomWorkspace.findUnique({ where: { po_id: poId } });
-  res.json({
-    po: { id: Number(po.id), po_number: po.po_number, closed: po.status === 'closed' },
-    state: ws?.state ?? null,
-    updated_at: ws?.updated_at ?? null,
-    generated_at: ws?.generated_at ?? null,
-  });
-}));
+bomRouter.get(
+  '/:id/bom',
+  ...guard,
+  wrap(async (req, res) => {
+    const poId = idParam(req.params.id);
+    await assertPoAccess(req.user, poId);
+    const po = await loadPo(prisma, poId);
+    const ws = await prisma.bomWorkspace.findUnique({ where: { po_id: poId } });
+    res.json({
+      po: { id: Number(po.id), po_number: po.po_number, closed: po.status === 'closed' },
+      state: ws?.state ?? null,
+      updated_at: ws?.updated_at ?? null,
+      generated_at: ws?.generated_at ?? null,
+    });
+  }),
+);
 
 // Chỉ lấy mốc lưu gần nhất, để bàn làm việc đang mở biết mình có còn mới không (sau khi mất kết nối sự kiện).
-bomRouter.get('/:id/bom/updated-at', ...guard, wrap(async (req, res) => {
-  const poId = idParam(req.params.id);
-  await assertPoAccess(req.user, poId);
-  const ws = await prisma.bomWorkspace.findUnique({ where: { po_id: poId }, select: { updated_at: true } });
-  res.json({ updated_at: ws?.updated_at ?? null });
-}));
+bomRouter.get(
+  '/:id/bom/updated-at',
+  ...guard,
+  wrap(async (req, res) => {
+    const poId = idParam(req.params.id);
+    await assertPoAccess(req.user, poId);
+    const ws = await prisma.bomWorkspace.findUnique({ where: { po_id: poId }, select: { updated_at: true } });
+    res.json({ updated_at: ws?.updated_at ?? null });
+  }),
+);
 
 // --- Lưu bàn làm việc ----------------------------------------------------------------
 // Bản gửi sau cùng ghi đè bản đang có (không so phiên bản).
-bomRouter.put('/:id/bom', ...guard, wrap(async (req, res) => {
-  const poId = idParam(req.params.id);
-  await assertPoAccess(req.user, poId);
-  const b = parse(z.object({ state: z.record(z.string(), z.any()) }), req.body);
+bomRouter.put(
+  '/:id/bom',
+  ...guard,
+  wrap(async (req, res) => {
+    const poId = idParam(req.params.id);
+    await assertPoAccess(req.user, poId);
+    const b = parse(z.object({ state: z.record(z.string(), z.any()) }), req.body);
 
-  const { saved, removed } = await tx(async (db) => {
-    await lockRow(db, 'purchase_orders', poId); // lưu và sinh dòng của cùng một PO chạy lần lượt
-    await loadPo(db, poId, { forWrite: true });
-    const data = { state: b.state as Prisma.InputJsonObject, updated_by: req.user.id, updated_at: new Date() };
-    const saved = await db.bomWorkspace.upsert({
-      where: { po_id: poId }, create: { po_id: poId, ...data }, update: data, select: { updated_at: true },
+    const { saved, removed } = await tx(async (db) => {
+      await lockRow(db, 'purchase_orders', poId); // lưu và sinh dòng của cùng một PO chạy lần lượt
+      await loadPo(db, poId, { forWrite: true });
+      const data = { state: b.state as Prisma.InputJsonObject, updated_by: req.user.id, updated_at: new Date() };
+      const saved = await db.bomWorkspace.upsert({
+        where: { po_id: poId },
+        create: { po_id: poId, ...data },
+        update: data,
+        select: { updated_at: true },
+      });
+      // Báo các bàn làm việc khác đang mở BOM này (bỏ qua nơi gửi, nhận ra bằng X-Client-Id)
+      await publish(db, { type: 'bom', po: poId, origin: req.get('x-client-id')?.slice(0, 64) ?? null });
+
+      // Dọn ảnh không còn được tham chiếu (bản vẽ đã xóa). Chừa ảnh mới tải lên trong 1 phút
+      // vì có thể đang chờ lần lưu kế tiếp.
+      const keep = (Array.isArray(b.state.images) ? b.state.images : [])
+        .map((im) => IMAGE_URL_RE.exec(String(im?.src ?? ''))?.[1])
+        .filter(Boolean)
+        .map(Number);
+      const stale = await db.bomImage.findMany({
+        where: { po_id: poId, id: { notIn: keep }, created_at: { lt: new Date(Date.now() - 60_000) } },
+        select: { id: true, file_url: true },
+      });
+      await db.bomImage.deleteMany({ where: { id: { in: stale.map((i) => i.id) } } });
+      return { saved, removed: stale.map((r) => r.file_url) };
     });
-    // Báo các bàn làm việc khác đang mở BOM này (bỏ qua nơi gửi, nhận ra bằng X-Client-Id)
-    await publish(db, { type: 'bom', po: poId, origin: req.get('x-client-id')?.slice(0, 64) ?? null });
 
-    // Dọn ảnh không còn được tham chiếu (bản vẽ đã xóa). Chừa ảnh mới tải lên trong 1 phút
-    // vì có thể đang chờ lần lưu kế tiếp.
-    const keep = (Array.isArray(b.state.images) ? b.state.images : [])
-      .map((im) => IMAGE_URL_RE.exec(String(im?.src ?? ''))?.[1])
-      .filter(Boolean).map(Number);
-    const stale = await db.bomImage.findMany({
-      where: { po_id: poId, id: { notIn: keep }, created_at: { lt: new Date(Date.now() - 60_000) } },
-      select: { id: true, file_url: true },
-    });
-    await db.bomImage.deleteMany({ where: { id: { in: stale.map((i) => i.id) } } });
-    return { saved, removed: stale.map((r) => r.file_url) };
-  });
-
-  await Promise.all(removed.map((f) => fs.unlink(path.join(config.uploadDir, f)).catch(() => {})));
-  res.json({ updated_at: saved.updated_at });
-}));
+    await Promise.all(removed.map((f) => fs.unlink(path.join(config.uploadDir, f)).catch(() => {})));
+    res.json({ updated_at: saved.updated_at });
+  }),
+);
 
 // --- Sinh / cập nhật dòng vật tư theo BOM ---------------------------------------------------
 // BOM không khóa: bấm nhiều lần, mỗi lần đưa dòng vật tư của PO về khớp với các marker hiện có.
@@ -97,8 +128,13 @@ bomRouter.put('/:id/bom', ...guard, wrap(async (req, res) => {
 // Có một lỗi thì không ghi gì cả.
 
 interface BomLine {
-  id: bigint; line_code: string; bom_item_id: string; category_key: string | null; category_names: Prisma.JsonValue;
-  material_id: bigint; code_change_log: string | null;
+  id: bigint;
+  line_code: string;
+  bom_item_id: string;
+  category_key: string | null;
+  category_names: Prisma.JsonValue;
+  material_id: bigint;
+  code_change_log: string | null;
   material: { code: string; name: string; spec: string | null; material: string | null };
 }
 
@@ -107,16 +143,27 @@ const sameNames = (a: Prisma.JsonValue, b: { vi: string; zh: string }) => {
   return o.vi === b.vi && o.zh === b.zh;
 };
 const changed = (l: BomLine, p: PlannedLine) =>
-  l.line_code !== p.code || l.category_key !== p.categoryKey || !sameNames(l.category_names, p.categoryNames)
-  || l.material.name !== p.name || l.material.spec !== p.spec || l.material.material !== p.material;
+  l.line_code !== p.code ||
+  l.category_key !== p.categoryKey ||
+  !sameNames(l.category_names, p.categoryNames) ||
+  l.material.name !== p.name ||
+  l.material.spec !== p.spec ||
+  l.material.material !== p.material;
 /** Ngày theo giờ Việt Nam, dạng dd/mm/yyyy, cho lịch sử đổi mã. */
-const today = () => new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
+const today = () =>
+  new Date().toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 async function planSync(db: Db, poId: number, state: unknown, poNumber: string) {
   const existing = (await db.poLine.findMany({
     where: { po_id: poId, bom_item_id: { not: null } },
     select: {
-      id: true, line_code: true, bom_item_id: true, category_key: true, category_names: true, material_id: true, code_change_log: true,
+      id: true,
+      line_code: true,
+      bom_item_id: true,
+      category_key: true,
+      category_names: true,
+      material_id: true,
+      code_change_log: true,
       material: { select: { code: true, name: true, spec: true, material: true } },
     },
   })) as BomLine[];
@@ -127,7 +174,10 @@ async function planSync(db: Db, poId: number, state: unknown, poNumber: string) 
   const byItem = new Map(existing.map((l) => [l.bom_item_id, l]));
   const planned = new Set(lines.map((l) => l.itemId));
   const create = lines.filter((p) => !byItem.has(p.itemId));
-  const update = lines.flatMap((p) => { const l = byItem.get(p.itemId); return l && changed(l, p) ? [{ line: l, plan: p }] : []; });
+  const update = lines.flatMap((p) => {
+    const l = byItem.get(p.itemId);
+    return l && changed(l, p) ? [{ line: l, plan: p }] : [];
+  });
   const remove = existing.filter((l) => !planned.has(l.bom_item_id));
 
   // Dòng sắp xóa mà đã có giao dịch kho hoặc kiểm kê thì không xóa được
@@ -191,7 +241,9 @@ async function updateLines(db: Db, items: { line: BomLine; plan: PlannedLine }[]
     await db.poLine.update({
       where: { id: line.id },
       data: {
-        line_code: plan.code, category_key: plan.categoryKey, category_names: plan.categoryNames,
+        line_code: plan.code,
+        category_key: plan.categoryKey,
+        category_names: plan.categoryNames,
         ...(rename && { code_change_log: [line.code_change_log, `${line.line_code} → ${plan.code} (${day})`].filter(Boolean).join('\n') }),
       },
     });
@@ -209,85 +261,109 @@ async function createLines(db: Db, poId: number, lines: PlannedLine[]) {
   const lastNo = (await db.poLine.aggregate({ where: { po_id: poId }, _max: { line_no: true } }))._max.line_no ?? 0;
   await db.poLine.createMany({
     data: lines.map((l, i) => ({
-      po_id: poId, line_no: lastNo + i + 1, line_code: l.code, material_id: materialId.get(l.code)!,
-      category_key: l.categoryKey, category_names: l.categoryNames, bom_item_id: l.itemId,
+      po_id: poId,
+      line_no: lastNo + i + 1,
+      line_code: l.code,
+      material_id: materialId.get(l.code)!,
+      category_key: l.categoryKey,
+      category_names: l.categoryNames,
+      bom_item_id: l.itemId,
     })),
   });
 }
 
 // `dry_run` chỉ kiểm tra và đếm, không ghi gì. Lỗi dữ liệu trả 422 kèm `issues`.
-bomRouter.post('/:id/bom/generate-lines', ...guard, wrap(async (req, res) => {
-  const poId = idParam(req.params.id);
-  await assertPoAccess(req.user, poId);
-  const b = parse(z.object({ dry_run: z.boolean().optional() }), req.body);
+bomRouter.post(
+  '/:id/bom/generate-lines',
+  ...guard,
+  wrap(async (req, res) => {
+    const poId = idParam(req.params.id);
+    await assertPoAccess(req.user, poId);
+    const b = parse(z.object({ dry_run: z.boolean().optional() }), req.body);
 
-  const result = await tx(async (db) => {
-    await lockRow(db, 'purchase_orders', poId); // lưu BOM, sửa dòng và cập nhật dòng của cùng một PO chạy lần lượt
-    const po = await loadPo(db, poId, { forWrite: true });
-    const ws = await db.bomWorkspace.findUnique({ where: { po_id: poId } });
-    const { create, update, remove, issues } = await planSync(db, poId, ws?.state, po.po_number);
-    if (issues.length) return { status: 422, body: { ...new HttpError(422, 'bom_generate_failed').body(), issues } };
+    const result = await tx(async (db) => {
+      await lockRow(db, 'purchase_orders', poId); // lưu BOM, sửa dòng và cập nhật dòng của cùng một PO chạy lần lượt
+      const po = await loadPo(db, poId, { forWrite: true });
+      const ws = await db.bomWorkspace.findUnique({ where: { po_id: poId } });
+      const { create, update, remove, issues } = await planSync(db, poId, ws?.state, po.po_number);
+      if (issues.length) return { status: 422, body: { ...new HttpError(422, 'bom_generate_failed').body(), issues } };
 
-    const summary = {
-      created: create.length,
-      updated: update.length,
-      renamed: update.filter((u) => u.line.line_code !== u.plan.code).length,
-      removed: remove.map((l) => l.line_code).sort(),
-    };
-    if (b.dry_run) return { status: 200, body: summary };
+      const summary = {
+        created: create.length,
+        updated: update.length,
+        renamed: update.filter((u) => u.line.line_code !== u.plan.code).length,
+        removed: remove.map((l) => l.line_code).sort(),
+      };
+      if (b.dry_run) return { status: 200, body: summary };
 
-    await removeLines(db, remove);
-    await updateLines(db, update);
-    await createLines(db, poId, create);
-    const saved = await db.bomWorkspace.update({
-      where: { po_id: poId }, data: { generated_at: new Date(), generated_by: req.user.id }, select: { generated_at: true },
+      await removeLines(db, remove);
+      await updateLines(db, update);
+      await createLines(db, poId, create);
+      const saved = await db.bomWorkspace.update({
+        where: { po_id: poId },
+        data: { generated_at: new Date(), generated_by: req.user.id },
+        select: { generated_at: true },
+      });
+      return { status: 201, body: { ...summary, ...saved } };
+    }).catch((e) => {
+      if (prismaCode(e) === 'P2002') throw bad('bom_code_taken');
+      throw e;
     });
-    return { status: 201, body: { ...summary, ...saved } };
-  }).catch((e) => { if (prismaCode(e) === 'P2002') throw bad('bom_code_taken'); throw e; });
 
-  res.status(result.status).json(result.body);
-}));
+    res.status(result.status).json(result.body);
+  }),
+);
 
 // --- Ảnh bản vẽ ------------------------------------------------------------------------
 const rawImage = express.raw({ type: 'image/*', limit: '25mb' });
 
-bomRouter.post('/:id/bom/images', ...guard, rawImage, wrap(async (req, res) => {
-  const poId = idParam(req.params.id);
-  await assertPoAccess(req.user, poId);
-  await loadPo(prisma, poId, { forWrite: true });
-  const buf = req.body;
-  if (!Buffer.isBuffer(buf) || !buf.length) throw bad('image_missing');
-  const ext = sniffImage(buf);
-  if (!ext) throw bad('image_type');
+bomRouter.post(
+  '/:id/bom/images',
+  ...guard,
+  rawImage,
+  wrap(async (req, res) => {
+    const poId = idParam(req.params.id);
+    await assertPoAccess(req.user, poId);
+    await loadPo(prisma, poId, { forWrite: true });
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || !buf.length) throw bad('image_missing');
+    const ext = sniffImage(buf);
+    if (!ext) throw bad('image_type');
 
-  const fileUrl = `bom/${randomUUID()}.${ext}`;
-  const full = path.join(config.uploadDir, fileUrl);
-  await fs.mkdir(path.dirname(full), { recursive: true });
-  await fs.writeFile(full, buf);
-  try {
-    const name = String(req.query.name ?? '').slice(0, 200) || null;
-    const image = await prisma.bomImage.create({
-      data: { po_id: poId, file_url: fileUrl, name, uploaded_by: req.user.id }, select: { id: true },
+    const fileUrl = `bom/${randomUUID()}.${ext}`;
+    const full = path.join(config.uploadDir, fileUrl);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(full, buf);
+    try {
+      const name = String(req.query.name ?? '').slice(0, 200) || null;
+      const image = await prisma.bomImage.create({
+        data: { po_id: poId, file_url: fileUrl, name, uploaded_by: req.user.id },
+        select: { id: true },
+      });
+      res.status(201).json({ id: Number(image.id), url: imageUrl(poId, Number(image.id)) });
+    } catch (e) {
+      await fs.unlink(full).catch(() => {});
+      throw e;
+    }
+  }),
+);
+
+bomRouter.get(
+  '/:id/bom/images/:imageId',
+  ...guard,
+  wrap(async (req, res, next) => {
+    const poId = idParam(req.params.id);
+    const imageId = idParam(req.params.imageId);
+    await assertPoAccess(req.user, poId);
+    const row = await prisma.bomImage.findFirst({ where: { id: imageId, po_id: poId }, select: { file_url: true } });
+    if (!row) throw notFound('image_not_found');
+    res.set({
+      'Content-Type': MIME[path.extname(row.file_url).slice(1)] ?? 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=86400',
     });
-    res.status(201).json({ id: Number(image.id), url: imageUrl(poId, Number(image.id)) });
-  } catch (e) {
-    await fs.unlink(full).catch(() => {});
-    throw e;
-  }
-}));
-
-bomRouter.get('/:id/bom/images/:imageId', ...guard, wrap(async (req, res, next) => {
-  const poId = idParam(req.params.id);
-  const imageId = idParam(req.params.imageId);
-  await assertPoAccess(req.user, poId);
-  const row = await prisma.bomImage.findFirst({ where: { id: imageId, po_id: poId }, select: { file_url: true } });
-  if (!row) throw notFound('image_not_found');
-  res.set({
-    'Content-Type': MIME[path.extname(row.file_url).slice(1)] ?? 'application/octet-stream',
-    'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': 'private, max-age=86400',
-  });
-  res.sendFile(path.join(config.uploadDir, row.file_url), (err) => {
-    if (err && !res.headersSent) next(notFound('image_not_found'));
-  });
-}));
+    res.sendFile(path.join(config.uploadDir, row.file_url), (err) => {
+      if (err && !res.headersSent) next(notFound('image_not_found'));
+    });
+  }),
+);

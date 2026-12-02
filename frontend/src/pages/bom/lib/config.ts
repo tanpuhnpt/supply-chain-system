@@ -12,8 +12,8 @@ export const PALETTE = [
   '#dc2626',
   '#0d9488',
   '#4f46e5',
-  '#65a30d'
-]
+  '#65a30d',
+];
 
 export const CATEGORIES = [
   { id: 'c1', zh: '产品', vi: 'Sản phẩm' },
@@ -25,8 +25,8 @@ export const CATEGORIES = [
   { id: 'c7', zh: '运输', vi: 'Vận chuyển' },
   { id: 'c8', zh: '图纸', vi: 'Bản vẽ' },
   { id: 'c9', zh: '印刷品', vi: 'Bản in' },
-  { id: 'c10', zh: '作业指导书', vi: 'Hướng dẫn công việc' }
-]
+  { id: 'c10', zh: '作业指导书', vi: 'Hướng dẫn công việc' },
+];
 
 export const DEFAULT_CELL = 100;
 export const MIN_CELL = 10;

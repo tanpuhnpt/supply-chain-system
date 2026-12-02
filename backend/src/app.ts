@@ -23,19 +23,21 @@ export function createApp(mountFrontend?: (app: express.Express) => void) {
   app.use(express.json({ limit: '2mb' }));
 
   const PgStore = connectPgSimple(session);
-  app.use(session({
-    name: 'triho.sid',
-    secret: config.sessionSecret,
-    store: new PgStore({ pool: sessionPool, tableName: 'session' }), // bảng `session` nằm trong schema.sql
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: isProd,
-      maxAge: config.sessionMaxAgeHours * 3600 * 1000,
-    },
-  }));
+  app.use(
+    session({
+      name: 'triho.sid',
+      secret: config.sessionSecret,
+      store: new PgStore({ pool: sessionPool, tableName: 'session' }), // bảng `session` nằm trong schema.sql
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isProd,
+        maxAge: config.sessionMaxAgeHours * 3600 * 1000,
+      },
+    }),
+  );
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRouter);

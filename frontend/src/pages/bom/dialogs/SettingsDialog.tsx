@@ -8,9 +8,17 @@ import type { Bom } from '../useBomController';
 function NameInputs({ bom, obj }: { bom: Bom; obj: { names: LocalizedName } }) {
   return LANGS.map((l) => (
     <input
-      key={l} type="text" className={'nm-' + l} data-lang={l} lang={l === 'zh' ? 'zh-CN' : 'vi'}
-      placeholder={bom.t('bom.missingTr')} value={obj.names[l] || ''}
-      onChange={(e) => { obj.names[l] = e.target.value; bom.commit(); }}
+      key={l}
+      type="text"
+      className={'nm-' + l}
+      data-lang={l}
+      lang={l === 'zh' ? 'zh-CN' : 'vi'}
+      placeholder={bom.t('bom.missingTr')}
+      value={obj.names[l] || ''}
+      onChange={(e) => {
+        obj.names[l] = e.target.value;
+        bom.commit();
+      }}
     />
   ));
 }
@@ -35,7 +43,10 @@ export default function SettingsDialog({ bom, onDone }: { bom: Bom; onDone: () =
 
   const deleteCategory = async (index: number) => {
     const cat = s.cats[index];
-    if (s.cats.length <= 1) { bom.toast(t('bom.toastKeepOneCat')); return; }
+    if (s.cats.length <= 1) {
+      bom.toast(t('bom.toastKeepOneCat'));
+      return;
+    }
     const used = itemsOf(s, cat.id).length;
     if (used && !(await bom.confirm({ message: t('bom.confirmDeleteCat', { n: used }), okText: t('bom.deleteCategory') }))) return;
     removeCategory(s, index);
@@ -46,7 +57,9 @@ export default function SettingsDialog({ bom, onDone }: { bom: Bom; onDone: () =
     <Dialog id="settingsDlg" onClose={onDone}>
       <div className="dlg-head">
         <h2>{t('bom.settings')}</h2>
-        <button type="button" id="closeSettings" title={t('bom.close')} aria-label={t('bom.close')} onClick={onDone}><CloseIcon /></button>
+        <button type="button" id="closeSettings" title={t('bom.close')} aria-label={t('bom.close')} onClick={onDone}>
+          <CloseIcon />
+        </button>
       </div>
       <div className="dlg-body">
         <p className="note">{t('bom.catNote')}</p>
@@ -56,8 +69,13 @@ export default function SettingsDialog({ bom, onDone }: { bom: Bom; onDone: () =
             <div className="row" key={cat.id}>
               <span className="n">{index + 1}</span>
               <input
-                type="color" className="sw" value={cat.color}
-                onChange={(e) => { cat.color = e.target.value; bom.commit(); }}
+                type="color"
+                className="sw"
+                value={cat.color}
+                onChange={(e) => {
+                  cat.color = e.target.value;
+                  bom.commit();
+                }}
               />
               <NameInputs bom={bom} obj={cat} />
               <button type="button" className="del" title={t('bom.deleteCategory')} onClick={() => deleteCategory(index)}>
@@ -66,10 +84,21 @@ export default function SettingsDialog({ bom, onDone }: { bom: Bom; onDone: () =
             </div>
           ))}
         </div>
-        <button type="button" className="addrow" onClick={() => { addCategory(s); bom.commit(); }}>{t('bom.addCategory')}</button>
+        <button
+          type="button"
+          className="addrow"
+          onClick={() => {
+            addCategory(s);
+            bom.commit();
+          }}
+        >
+          {t('bom.addCategory')}
+        </button>
       </div>
       <div className="dlg-foot">
-        <button type="button" className="primary" id="doneSettings" onClick={onDone}>{t('bom.done')}</button>
+        <button type="button" className="primary" id="doneSettings" onClick={onDone}>
+          {t('bom.done')}
+        </button>
       </div>
     </Dialog>
   );

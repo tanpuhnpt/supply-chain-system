@@ -34,7 +34,8 @@ async function deliver(payload: string) {
   } else {
     const users = await prisma.user.findMany({
       where: {
-        id: { in: connected }, is_active: true,
+        id: { in: connected },
+        is_active: true,
         OR: [{ role: 'admin' }, { role: 'purchaser', assignmentsAsUser: { some: { po_id: event.po } } }],
       },
       select: { id: true },
@@ -61,8 +62,13 @@ function listen() {
     dropAll();
     void client.end().catch(() => {});
   };
-  client.on('notification', (m) => { deliver(m.payload ?? '').catch((e) => console.error('Không gửi được sự kiện:', e)); });
-  client.on('error', (e) => { console.error('Mất kết nối nhận sự kiện:', e.message); lost(); });
+  client.on('notification', (m) => {
+    deliver(m.payload ?? '').catch((e) => console.error('Không gửi được sự kiện:', e));
+  });
+  client.on('error', (e) => {
+    console.error('Mất kết nối nhận sự kiện:', e.message);
+    lost();
+  });
   client.on('end', lost);
   started.catch(lost);
   listener = started;
@@ -79,22 +85,30 @@ export async function closeEvents() {
 
 export const eventsRouter = Router();
 
-eventsRouter.get('/', authenticate, wrap(async (req, res) => {
-  await listen(); // nghe trước rồi mới trả lời, để không lọt sự kiện sau khi trình duyệt thấy đã nối
-  if (res.destroyed) return; // trình duyệt đã đóng trong lúc chờ
-  res.set({
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    'X-Accel-Buffering': 'no', // Nginx không gom dữ liệu
-  });
-  res.flushHeaders();
-  res.write('retry: 3000\n\n');
-  clients.set(res, req.user.id);
-  const heartbeat = setInterval(() => { if (clients.has(res)) res.write(': ping\n\n'); }, HEARTBEAT_MS);
-  const expire = setTimeout(() => { if (clients.delete(res)) res.end(); }, MAX_AGE_MS);
-  res.on('close', () => {
-    clearInterval(heartbeat);
-    clearTimeout(expire);
-    clients.delete(res);
-  });
-}));
+eventsRouter.get(
+  '/',
+  authenticate,
+  wrap(async (req, res) => {
+    await listen(); // nghe trước rồi mới trả lời, để không lọt sự kiện sau khi trình duyệt thấy đã nối
+    if (res.destroyed) return; // trình duyệt đã đóng trong lúc chờ
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no', // Nginx không gom dữ liệu
+    });
+    res.flushHeaders();
+    res.write('retry: 3000\n\n');
+    clients.set(res, req.user.id);
+    const heartbeat = setInterval(() => {
+      if (clients.has(res)) res.write(': ping\n\n');
+    }, HEARTBEAT_MS);
+    const expire = setTimeout(() => {
+      if (clients.delete(res)) res.end();
+    }, MAX_AGE_MS);
+    res.on('close', () => {
+      clearInterval(heartbeat);
+      clearTimeout(expire);
+      clients.delete(res);
+    });
+  }),
+);

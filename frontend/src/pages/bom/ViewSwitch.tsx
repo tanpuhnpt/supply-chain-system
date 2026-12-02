@@ -8,7 +8,11 @@ import type { Bom } from './useBomController';
 export type PhoneView = 'drawing' | 'items';
 
 interface Props {
-  bom: Bom; view: PhoneView; onChange: (v: PhoneView) => void; saveState: SaveStatus; back?: ReactNode;
+  bom: Bom;
+  view: PhoneView;
+  onChange: (v: PhoneView) => void;
+  saveState: SaveStatus;
+  back?: ReactNode;
 }
 
 /** Hai đầu của hàng trên cùng, chỉ hiện trên điện thoại (bom.css). Đầu trái: nút quay về và mã PO. Đầu phải: hai nút
@@ -27,16 +31,35 @@ export default function ViewSwitch({ bom, view, onChange, saveState, back }: Pro
       <div id="barEnd">
         {view === 'drawing' && <SaveState status={saveState} t={t} />}
         {view === 'items' && !bom.lock && (
-          <button type="button" className="settings" title={t('bom.settings')} aria-label={t('bom.settings')} onClick={() => bom.openSettings()}>
+          <button
+            type="button"
+            className="settings"
+            title={t('bom.settings')}
+            aria-label={t('bom.settings')}
+            onClick={() => bom.openSettings()}
+          >
             <SettingsIcon />
           </button>
         )}
         <div className="seg" role="group" aria-label={t('bom.viewSwitch')}>
-          <button type="button" title={t('bom.viewDrawing')} aria-label={t('bom.viewDrawing')} aria-pressed={view === 'drawing'} onClick={() => onChange('drawing')}>
+          <button
+            type="button"
+            title={t('bom.viewDrawing')}
+            aria-label={t('bom.viewDrawing')}
+            aria-pressed={view === 'drawing'}
+            onClick={() => onChange('drawing')}
+          >
             <DrawingIcon />
           </button>
-          <button type="button" title={t('bom.viewItems')} aria-label={t('bom.viewItems') + ' ' + s.items.length} aria-pressed={view === 'items'} onClick={() => onChange('items')}>
-            <ListIcon /><span className="count">{s.items.length}</span>
+          <button
+            type="button"
+            title={t('bom.viewItems')}
+            aria-label={t('bom.viewItems') + ' ' + s.items.length}
+            aria-pressed={view === 'items'}
+            onClick={() => onChange('items')}
+          >
+            <ListIcon />
+            <span className="count">{s.items.length}</span>
           </button>
         </div>
       </div>

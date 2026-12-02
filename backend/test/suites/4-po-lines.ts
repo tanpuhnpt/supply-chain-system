@@ -33,8 +33,7 @@ test('thẻ chỉ số PO: quá hạn, sắp đến hạn theo ngưỡng ngày r
   assert.ok(s.total_amount > 0);
   assert.equal(s.due_warning_days, 7); // mặc định
   assert.ok(s.overdue_count >= 1); // X05 quá hạn (2025-12-29), X04 đã giao
-  const lineOf = async (code: string) =>
-    (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.line_code.endsWith(code));
+  const lineOf = async (code: string) => (await api('GET', `/pos/${po.id}/lines`, b1)).data.find((l: Row) => l.line_code.endsWith(code));
   const x06 = await lineOf('X06');
   // X06 còn 5 ngày tới ngày hoàn thành dự kiến (ngày phát hợp đồng hôm nay + chu kỳ 5 ngày)
   const today = new Date().toISOString().slice(0, 10);
@@ -93,8 +92,9 @@ test('ngày hợp đồng: nhận YYYY-MM-DD, từ chối định dạng khác',
 test('thanh toán: tick hoặc bỏ tick từng bước tùy ý, không theo thứ tự', async () => {
   const b1 = await loginAs.buyer1();
   const po = (await api('GET', '/pos', b1)).data[0];
-  const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data
-    .find((l: Row) => !l.contract_done && !l.prepayment_done && !l.final_payment_done);
+  const line = (await api('GET', `/pos/${po.id}/lines`, b1)).data.find(
+    (l: Row) => !l.contract_done && !l.prepayment_done && !l.final_payment_done,
+  );
   assert.ok(line, 'cần một dòng chưa có bước thanh toán nào');
   const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
   const flags = async () => {
@@ -119,10 +119,19 @@ test('bảng tính: cột nhập tay của dòng PO lưu được, link chỉ nh
   assert.equal(line.actual_done_at !== null, line.status === 'delivered'); // có ngày hoàn thành thực tế khi và chỉ khi đã giao đủ
   assert.ok(Array.isArray(line.stock_places));
   const set = (body: Row) => api('PATCH', `/lines/${line.id}`, b1, body);
-  assert.equal((await set({
-    drawing_no: ' BV-01 ', qty_per_set: 2.5, price_compare_url: 'https://vd.example/gia', is_confirmed: true,
-    note: 'Gấp', code_change_log: 'A-01 → A-02',
-  })).status, 200);
+  assert.equal(
+    (
+      await set({
+        drawing_no: ' BV-01 ',
+        qty_per_set: 2.5,
+        price_compare_url: 'https://vd.example/gia',
+        is_confirmed: true,
+        note: 'Gấp',
+        code_change_log: 'A-01 → A-02',
+      })
+    ).status,
+    200,
+  );
   const after = await first();
   assert.deepEqual(
     [after.drawing_no, after.qty_per_set, after.price_compare_url, after.is_confirmed, after.note, after.code_change_log],
@@ -144,22 +153,39 @@ test('bảng tính: lưu một lượt nhiều dòng; một dòng lỗi thì kh�
   assert.ok(a && b, 'cần hai dòng trong PO');
   const save = (changes: Row[]) => api('PATCH', `/pos/${po.id}/lines`, b1, { changes });
 
-  const ok = await save([{ id: a.id, note: 'Lô 1', is_confirmed: true }, { id: b.id, drawing_no: 'BV-02', unit_price: 12.5 }]);
+  const ok = await save([
+    { id: a.id, note: 'Lô 1', is_confirmed: true },
+    { id: b.id, drawing_no: 'BV-02', unit_price: 12.5 },
+  ]);
   assert.equal(ok.status, 200);
   assert.equal(ok.data.updated, 2);
   let [a1, b1l] = await lines();
   assert.deepEqual([a1.note, a1.is_confirmed, b1l.drawing_no, b1l.unit_price], ['Lô 1', true, 'BV-02', 12.5]);
 
   // Dòng thứ hai sai: cả lượt bị từ chối, lỗi có mã dòng, dòng thứ nhất giữ giá trị cũ
-  const rejected = await save([{ id: a.id, note: 'Lô 2' }, { id: b.id, price_compare_url: 'ftp://x' }]);
+  const rejected = await save([
+    { id: a.id, note: 'Lô 2' },
+    { id: b.id, price_compare_url: 'ftp://x' },
+  ]);
   assert.equal(rejected.status, 400);
   assert.match(rejected.data.error, new RegExp(b.line_code));
   [a1] = await lines();
   assert.equal(a1.note, 'Lô 1');
-  const half = await save([{ id: a.id, note: 'Lô 2' }, { id: b.id, status: 'delivered' }]);
+  const half = await save([
+    { id: a.id, note: 'Lô 2' },
+    { id: b.id, status: 'delivered' },
+  ]);
   assert.equal(half.status, 400);
 
-  assert.equal((await save([{ id: a.id, note: 'x' }, { id: a.id, note: 'y' }])).status, 400); // trùng dòng
+  assert.equal(
+    (
+      await save([
+        { id: a.id, note: 'x' },
+        { id: a.id, note: 'y' },
+      ])
+    ).status,
+    400,
+  ); // trùng dòng
   assert.equal((await save([])).status, 400);
   // Dòng của PO khác không sửa qua PO này được
   const other = pos.find((p: Row) => p.id !== po.id);
@@ -171,7 +197,15 @@ test('bảng tính: lưu một lượt nhiều dòng; một dòng lỗi thì kh�
   const b2 = await loginAs.buyer2();
   assert.equal((await api('PATCH', `/pos/${po.id}/lines`, b2, { changes: [{ id: a.id, note: 'x' }] })).status, 404);
   // Trả lại giá trị cũ cho các test sau
-  assert.equal((await save([{ id: a.id, note: a.note, is_confirmed: a.is_confirmed }, { id: b.id, drawing_no: b.drawing_no, unit_price: b.unit_price }])).status, 200);
+  assert.equal(
+    (
+      await save([
+        { id: a.id, note: a.note, is_confirmed: a.is_confirmed },
+        { id: b.id, drawing_no: b.drawing_no, unit_price: b.unit_price },
+      ])
+    ).status,
+    200,
+  );
 });
 
 test('nhà cung cấp trên dòng PO là chữ tự do: cắt khoảng trắng, bỏ trống thì gỡ', async () => {

@@ -15,7 +15,10 @@ export interface User {
 
 export type LineStatus = 'pending' | 'inquiry' | 'prototyping' | 'in_production' | 'half_delivery' | 'delivered';
 
-export interface Assignee { id: number; full_name: string }
+export interface Assignee {
+  id: number;
+  full_name: string;
+}
 
 export interface Po {
   id: number;
@@ -108,9 +111,13 @@ export interface Comment {
   user_id: number;
   full_name: string;
 }
-export interface CommentThread extends Comment { replies: Comment[] }
+export interface CommentThread extends Comment {
+  replies: Comment[];
+}
 /** Bình luận kèm dòng của nó (danh sách theo PO, dùng cho Gantt). */
-export interface PoComment extends Comment { po_line_id: number }
+export interface PoComment extends Comment {
+  po_line_id: number;
+}
 
 export interface Notification {
   id: number;
@@ -129,10 +136,25 @@ export interface Notification {
   is_read: boolean;
   created_at: string;
 }
-export interface NotificationList { unread: number; has_more: boolean; items: Notification[] }
+export interface NotificationList {
+  unread: number;
+  has_more: boolean;
+  items: Notification[];
+}
 
-export interface Material { id: number; code: string; name: string; spec: string | null; material: string | null; unit: string | null }
-export interface Location { id: number; code: string; note: string | null }
+export interface Material {
+  id: number;
+  code: string;
+  name: string;
+  spec: string | null;
+  material: string | null;
+  unit: string | null;
+}
+export interface Location {
+  id: number;
+  code: string;
+  note: string | null;
+}
 
 export interface StockStats {
   material_count: number;
@@ -170,7 +192,11 @@ export interface MaterialDetail extends Material {
 }
 
 /** Dòng PO của một vật tư (chọn khi xuất kho). */
-export interface MaterialLine { id: number; line_code: string; po_number: string }
+export interface MaterialLine {
+  id: number;
+  line_code: string;
+  po_number: string;
+}
 
 export interface ReceivableLine {
   id: number;

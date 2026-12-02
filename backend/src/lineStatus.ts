@@ -11,7 +11,8 @@ export async function recomputeLineStatus(db: Db, lineId: number, userId: number
   await lockRow(db, 'po_lines', lineId);
   const line = await db.poLine.findUniqueOrThrow({ where: { id: lineId } });
   const agg = await db.stockTransaction.aggregate({
-    where: { po_line_id: lineId, type: 'inbound' }, _sum: { qty_delta: true },
+    where: { po_line_id: lineId, type: 'inbound' },
+    _sum: { qty_delta: true },
   });
   const received = num(agg._sum.qty_delta);
   const contractQty = num(line.contract_qty);
@@ -27,8 +28,14 @@ export async function recomputeLineStatus(db: Db, lineId: number, userId: number
       data: { po_line_id: lineId, from_status: line.status, to_status: next, user_id: userId },
     });
     if (next === 'delivered') {
-      await notify(db, await poStakeholders(db, line.po_id), 'line_delivered', 'po_lines', lineId,
-        `Dòng ${line.line_code} đã nhận đủ hàng`);
+      await notify(
+        db,
+        await poStakeholders(db, line.po_id),
+        'line_delivered',
+        'po_lines',
+        lineId,
+        `Dòng ${line.line_code} đã nhận đủ hàng`,
+      );
     }
   }
   return { received, status: next };

@@ -37,7 +37,10 @@ async function main() {
   // Một HTTP server duy nhất: Express xử lý request, Vite (dev) gắn HMR WebSocket vào chính server này.
   const httpServer = http.createServer();
   const frontend = await createFrontend(httpServer, isProd);
-  httpServer.on('request', createApp((app) => frontend.mount(app)));
+  httpServer.on(
+    'request',
+    createApp((app) => frontend.mount(app)),
+  );
 
   httpServer.once('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRINUSE') {

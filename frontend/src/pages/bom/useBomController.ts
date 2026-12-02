@@ -57,7 +57,10 @@ export interface Bom {
 export type DialogState = { type: 'settings' };
 
 /** Số lần cần vẽ lại: `data` (danh sách bên phải, hộp thoại…) và `view` (khu vẽ). */
-export interface Revs { data: number; view: number }
+export interface Revs {
+  data: number;
+  view: number;
+}
 
 export function useBomController() {
   const [revs, setRevs] = useState<Revs>({ data: 0, view: 0 });
@@ -81,24 +84,30 @@ export function useBomController() {
       lang: 'vi',
       t: (key, params) => translate(b.lang, key, params),
       vpSize: () => ({ w: 800, h: 600 }),
-      save: () => { if (!b.lock) b.remote?.scheduleSave(); },
+      save: () => {
+        if (!b.lock) b.remote?.scheduleSave();
+      },
       commit: ({ save = true, view = false } = {}) => {
         if (save) b.save();
         setRevs((r) => ({ data: view ? r.data : r.data + 1, view: r.view + 1 }));
       },
       refresh: () => b.commit({ save: false }),
       fitView: () => fitView(b.state, b.vpSize()),
-      selectMarker: (id) => { b.ui.selected = id; b.refresh(); },
+      selectMarker: (id) => {
+        b.ui.selected = id;
+        b.refresh();
+      },
       toast: (msg) => {
         setToast({ msg, on: true });
         clearTimeout(toastTimer.current);
         toastTimer.current = setTimeout(() => setToast((x) => ({ ...x, on: false })), 2200);
       },
-      confirm: (opts) => new Promise<boolean>((resolve) => {
-        confirmResolver.current?.(false); // đang có hộp thoại khác → coi như huỷ
-        confirmResolver.current = resolve;
-        setConfirmReq(typeof opts === 'string' ? { message: opts } : opts);
-      }),
+      confirm: (opts) =>
+        new Promise<boolean>((resolve) => {
+          confirmResolver.current?.(false); // đang có hộp thoại khác → coi như huỷ
+          confirmResolver.current = resolve;
+          setConfirmReq(typeof opts === 'string' ? { message: opts } : opts);
+        }),
       openSettings: () => setDialog({ type: 'settings' }),
     };
     return b;

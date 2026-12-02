@@ -22,7 +22,10 @@ function codeList(s: BomState, unnamed: string): string {
 }
 
 export async function copyToClipboard(bom: Bom) {
-  if (!bom.state.items.length) { bom.toast(bom.t('bom.toastNoMarkers')); return; }
+  if (!bom.state.items.length) {
+    bom.toast(bom.t('bom.toastNoMarkers'));
+    return;
+  }
   const text = codeList(bom.state, bom.t('bom.unnamedCategory'));
   try {
     await navigator.clipboard.writeText(text);
@@ -34,8 +37,12 @@ export async function copyToClipboard(bom: Bom) {
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); bom.toast(bom.t('bom.toastCopyFallback')); }
-    catch { bom.toast(bom.t('bom.toastCopyBlocked')); }
+    try {
+      document.execCommand('copy');
+      bom.toast(bom.t('bom.toastCopyFallback'));
+    } catch {
+      bom.toast(bom.t('bom.toastCopyBlocked'));
+    }
     ta.remove();
   }
 }
@@ -45,13 +52,21 @@ const safeName = (str: unknown) => String(str || 'BOM').replace(/[\\/:*?"<>|]/g,
 
 export async function saveSnapshot(bom: Bom) {
   const s = bom.state;
-  if (!s.images.length) { bom.toast(bom.t('bom.toastNoImage')); return; }
+  if (!s.images.length) {
+    bom.toast(bom.t('bom.toastNoImage'));
+    return;
+  }
   let blob = null;
   try {
     const canvas = await renderMap(s);
-    blob = canvas && await canvasToBlob(canvas);
-  } catch { blob = null; }
-  if (!blob) { bom.toast(bom.t('bom.toastSnapshotFail')); return; }
+    blob = canvas && (await canvasToBlob(canvas));
+  } catch {
+    blob = null;
+  }
+  if (!blob) {
+    bom.toast(bom.t('bom.toastSnapshotFail'));
+    return;
+  }
   const filename = safeName(s.po) + '-map.png';
   if (downloadFile(filename, blob, 'image/png')) bom.toast(bom.t('bom.toastCreated', { file: filename }));
   else bom.toast(bom.t('bom.toastDownloadFail'));

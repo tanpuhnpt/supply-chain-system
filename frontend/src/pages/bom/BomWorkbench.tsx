@@ -76,7 +76,10 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
 
     remote.init().then((error) => {
       if (!alive) return;
-      if (error) { setPhase({ kind: 'error', msg: error }); return; }
+      if (error) {
+        setPhase({ kind: 'error', msg: error });
+        return;
+      }
       bom.state = createState(remote.initialState, remote.poNumber);
       bom.ui.imageSelected = null;
       bom.ui.selected = null;
@@ -86,8 +89,15 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
     });
 
     const onHide = () => remote.flushOnLeave();
-    const onBeforeUnload = (e: BeforeUnloadEvent) => { if (remote.hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } };
-    const onVisibility = () => { if (document.visibilityState === 'hidden') void remote.flush(); };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (remote.hasUnsaved()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') void remote.flush();
+    };
     window.addEventListener('pagehide', onHide);
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('visibilitychange', onVisibility);
@@ -109,12 +119,24 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
     else if (e.type === 'sync') void remote.checkStale();
   });
   // Thay đổi xảy ra trong lúc đang tải thì không có sự kiện nào bắt được: hỏi lại một lần khi tải xong
-  useEffect(() => { if (phase.kind === 'ready') void bom.remote?.checkStale(); }, [phase, bom]);
+  useEffect(() => {
+    if (phase.kind === 'ready') void bom.remote?.checkStale();
+  }, [phase, bom]);
 
   return (
     <div className="bomapp" ref={rootRef} data-view={view}>
-      {phase.kind === 'loading' && <div className="bom-fatal bom-loading">{back}<p>{t('common.loading')}</p></div>}
-      {phase.kind === 'error' && <div className="bom-fatal">{back}<p>{phase.msg}</p></div>}
+      {phase.kind === 'loading' && (
+        <div className="bom-fatal bom-loading">
+          {back}
+          <p>{t('common.loading')}</p>
+        </div>
+      )}
+      {phase.kind === 'error' && (
+        <div className="bom-fatal">
+          {back}
+          <p>{phase.msg}</p>
+        </div>
+      )}
       {phase.kind === 'ready' && (
         <>
           <div id="rotateHint">
@@ -133,12 +155,18 @@ export default function BomWorkbench({ poId, back }: { poId: number; back?: Reac
             <div id="staleBar" role="alert">
               <p>{t('bom.staleMessage')}</p>
               <div>
-                <button type="button" className="primary" onClick={() => setReloads((n) => n + 1)}>{t('bom.staleReload')}</button>
-                <button type="button" onClick={() => bom.remote?.keepMine()}>{t('bom.staleKeep')}</button>
+                <button type="button" className="primary" onClick={() => setReloads((n) => n + 1)}>
+                  {t('bom.staleReload')}
+                </button>
+                <button type="button" onClick={() => bom.remote?.keepMine()}>
+                  {t('bom.staleKeep')}
+                </button>
               </div>
             </div>
           )}
-          <div id="toast" className={toast.on ? 'on' : ''}>{toast.msg}</div>
+          <div id="toast" className={toast.on ? 'on' : ''}>
+            {toast.msg}
+          </div>
         </>
       )}
     </div>

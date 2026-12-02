@@ -14,7 +14,12 @@ export type Issue =
   | { code: 'line_in_use'; value: string };
 
 /** Kết quả cập nhật dòng vật tư theo BOM (chạy thử hoặc thật): số dòng tạo mới, cập nhật, đổi mã, và mã các dòng bị xóa. */
-export interface SyncSummary { created: number; updated: number; renamed: number; removed: string[] }
+export interface SyncSummary {
+  created: number;
+  updated: number;
+  renamed: number;
+  removed: string[];
+}
 export type GenerateResult = SyncSummary | { issues: Issue[] };
 
 export interface RemoteHooks {
@@ -56,7 +61,6 @@ export interface Remote {
   keepMine: () => void;
 }
 
-
 /* Kết nối với máy chủ TRIHO: tải và lưu bàn làm việc BOM của một PO.
    - Dùng chung cookie phiên đăng nhập của hệ thống (cùng origin).
    - Số PO hiển thị lấy từ máy chủ và không sửa được.
@@ -71,7 +75,10 @@ export interface Remote {
 export function createRemote(poId: number, hooks: RemoteHooks) {
   const base = '/api/pos/' + poId + '/bom';
   const R = {
-    poId, poNumber: '', closed: false, generatedAt: null,
+    poId,
+    poNumber: '',
+    closed: false,
+    generatedAt: null,
     initialState: null as Partial<BomState> | null,
     // Không dùng crypto.randomUUID: không có khi mở bằng HTTP qua địa chỉ mạng nội bộ
     clientId: Math.random().toString(36).slice(2) + Date.now().toString(36),
@@ -84,7 +91,9 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
   let savedAt: string | null = null; // mốc lưu của bản đang mở (do máy chủ đặt)
   let saves = 0; // số lần gửi lưu, để biết mốc đổi có phải do chính mình
 
-  const toLogin = () => { window.location.assign('/login'); };
+  const toLogin = () => {
+    window.location.assign('/login');
+  };
 
   const readOnly = () => R.closed;
 
@@ -114,7 +123,10 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
       if (typeof im.src !== 'string' || !im.src.startsWith('data:')) continue;
       const blob = await (await fetch(im.src)).blob();
       const res = await send(base + '/images', {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'image/png' }, body: blob
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': blob.type || 'image/png' },
+        body: blob,
       });
       if (res.status === 401) toLogin();
       if (!res.ok) throw await responseError(res);
@@ -135,9 +147,15 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
       await uploadPendingImages();
       saves++;
       const res = await send(base, {
-        method: 'PUT', credentials: 'same-origin', headers: saveHeaders, body: serialize()
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: saveHeaders,
+        body: serialize(),
       });
-      if (res.status === 401) { toLogin(); return; }
+      if (res.status === 401) {
+        toLogin();
+        return;
+      }
       if (!res.ok) throw await responseError(res);
       savedAt = (await res.json()).updated_at;
       hooks.onStatus(dirty ? 'pending' : 'saved');
@@ -148,7 +166,10 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
       hooks.onError(hooks.tr('bom.remoteSaveFail', { msg: errorText(e) }));
     } finally {
       saving = false;
-      if (dirty && !stale && !destroyed) { clearTimeout(timer); timer = setTimeout(flush, failed ? 5000 : 300); }
+      if (dirty && !stale && !destroyed) {
+        clearTimeout(timer);
+        timer = setTimeout(flush, failed ? 5000 : 300);
+      }
     }
   }
 
@@ -164,11 +185,16 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
   R.flush = flush;
   R.hasUnsaved = () => (dirty || saving) && !readOnly();
 
-  const idle = async () => { while (saving) await new Promise((r) => setTimeout(r, 100)); };
+  const idle = async () => {
+    while (saving) await new Promise((r) => setTimeout(r, 100));
+  };
 
   R.saveNow = async () => {
     if (readOnly() || destroyed) return false;
-    if (stale) { hooks.onError(hooks.tr('bom.stalePaused')); return false; }
+    if (stale) {
+      hooks.onError(hooks.tr('bom.stalePaused'));
+      return false;
+    }
     dirty = true;
     await idle();
     clearTimeout(timer);
@@ -179,7 +205,9 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
 
   R.generateLines = async (dryRun) => {
     const res = await send(base + '/generate-lines', {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dry_run: dryRun }),
     });
     if (res.status === 401) toLogin();
@@ -195,9 +223,14 @@ export function createRemote(poId: number, hooks: RemoteHooks) {
     if (!dirty || saving || stale || readOnly()) return;
     if (hooks.getState().images.some((im) => String(im.src).startsWith('data:'))) return;
     fetch(base, {
-      method: 'PUT', credentials: 'same-origin', keepalive: true,
-      headers: saveHeaders, body: serialize()
-    }).catch(() => { /* quá 64KB hoặc mất mạng: bỏ qua, đã có cảnh báo beforeunload */ });
+      method: 'PUT',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: saveHeaders,
+      body: serialize(),
+    }).catch(() => {
+      /* quá 64KB hoặc mất mạng: bỏ qua, đã có cảnh báo beforeunload */
+    });
   };
 
   /* Đóng bàn làm việc (chuyển trang trong ứng dụng): lưu nốt phần còn lại, không thử lại nữa. */

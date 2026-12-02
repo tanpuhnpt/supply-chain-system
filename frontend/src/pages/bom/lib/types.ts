@@ -57,4 +57,7 @@ export interface BomUi {
 }
 
 export type LayerMove = 'top' | 'up' | 'down' | 'bottom';
-export interface Size { w: number; h: number }
+export interface Size {
+  w: number;
+  h: number;
+}

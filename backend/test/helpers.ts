@@ -24,11 +24,20 @@ let testDb: string;
 export let uploadDir: string;
 export const base = `http://localhost:${API_PORT}/api`;
 
-const withDb = (url: string, name: string) => { const u = new URL(url); u.pathname = `/${name}`; return u.toString(); };
+const withDb = (url: string, name: string) => {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  return u.toString();
+};
 
 /** `cookie` là chuỗi "triho.sid=..." lấy từ lần đăng nhập (đóng vai cookie jar của trình duyệt). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function api(method: string, url: string, cookie?: string | null, body?: unknown): Promise<{ status: number; data: any; setCookie: string[] }> {
+export async function api(
+  method: string,
+  url: string,
+  cookie?: string | null,
+  body?: unknown,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<{ status: number; data: any; setCookie: string[] }> {
   const res = await fetch(base + url, {
     method,
     headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
@@ -67,9 +76,12 @@ before(async () => {
   process.env.ADMIN_FULL_NAME = 'Quản trị viên';
   uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'triho-uploads-'));
   process.env.UPLOAD_DIR = uploadDir;
-  const prismaCli = (...args: string[]) => execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), ...args], {
-    cwd: path.join(import.meta.dirname, '..'), env: process.env, stdio: 'pipe',
-  });
+  const prismaCli = (...args: string[]) =>
+    execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), ...args], {
+      cwd: path.join(import.meta.dirname, '..'),
+      env: process.env,
+      stdio: 'pipe',
+    });
   // Dựng từ migration trước (có trigger, view, cột sinh mà `db push` không tự tạo được) …
   prismaCli('migrate', 'deploy');
   // … rồi đưa vào các thay đổi trong schema.prisma chưa viết thành migration (lúc phát triển dùng `npm run db:push`).
@@ -97,12 +109,21 @@ after(async () => {
 
 // --- BOM: ảnh bản vẽ -----------------------------------------------------------------
 export const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function upload(cookie: string | null, poId: number, body: Buffer | string, type = 'image/png'): Promise<{ status: number; data: any }> {
+export async function upload(
+  cookie: string | null,
+  poId: number,
+  body: Buffer | string,
+  type = 'image/png',
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<{ status: number; data: any }> {
   const res = await fetch(`${base}/pos/${poId}/bom/images`, {
-    method: 'POST', headers: { 'Content-Type': type, ...(cookie ? { Cookie: cookie } : {}) }, body,
+    method: 'POST',
+    headers: { 'Content-Type': type, ...(cookie ? { Cookie: cookie } : {}) },
+    body,
   });
   return { status: res.status, data: await res.json() };
 }

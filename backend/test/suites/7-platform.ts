@@ -8,7 +8,10 @@ import { api, loginAs, base, listenEvents, type Row } from '../helpers.js';
 test('lỗi trả kèm mã; mọi mã đều có câu hiển thị ở giao diện', async () => {
   const { ERRORS } = await import('../../src/errors.js');
   const ui = fs.readFileSync(path.join(import.meta.dirname, '../../../frontend/src/errors.ts'), 'utf8');
-  assert.deepEqual(Object.keys(ERRORS).filter((code) => !new RegExp(`\\n  ${code}: msg\\(`).test(ui)), []);
+  assert.deepEqual(
+    Object.keys(ERRORS).filter((code) => !new RegExp(`\\n  ${code}: msg\\(`).test(ui)),
+    [],
+  );
 
   assert.equal((await api('POST', '/auth/login', null, { username: 'admin', password: 'sai' })).data.code, 'login_failed');
   const admin = await loginAs.admin();
@@ -44,7 +47,9 @@ test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình lu�
   const [sAdmin, sB1, sB2, sKho] = streams;
   try {
     const saved = await fetch(`${base}/pos/${po.id}/bom`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: b1, 'X-Client-Id': 'tab-1' }, body: JSON.stringify({ state }),
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: b1, 'X-Client-Id': 'tab-1' },
+      body: JSON.stringify({ state }),
     });
     assert.equal(saved.status, 200);
     const savedAt = ((await saved.json()) as Row).updated_at;
@@ -86,8 +91,14 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
   const first = await page('/pos?limit=1');
   assert.equal(first.headers.get('X-Has-More'), '1');
   const page1 = (await first.json()) as Row[];
-  assert.deepEqual(page1.map((p: Row) => p.id), [all[0].id]);
-  assert.deepEqual((await api('GET', '/pos?limit=1&offset=1', admin)).data.map((p: Row) => p.id), [all[1].id]);
+  assert.deepEqual(
+    page1.map((p: Row) => p.id),
+    [all[0].id],
+  );
+  assert.deepEqual(
+    (await api('GET', '/pos?limit=1&offset=1', admin)).data.map((p: Row) => p.id),
+    [all[1].id],
+  );
   assert.equal((await page(`/pos?limit=${all.length}`)).headers.get('X-Has-More'), '0');
   // Không gửi limit thì trả như cũ (tối đa 500), không ảnh hưởng nơi gọi cũ
   assert.equal((await page('/pos')).headers.get('X-Has-More'), '0');
@@ -108,14 +119,28 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
   assert.equal((await api('GET', '/pos/stats', b1)).data.po_count, (await api('GET', '/pos', b1)).data.length);
 
   // Các danh sách khác cũng chia trang
-  for (const url of ['/stock/transactions?limit=1', '/catalog/materials?limit=1', '/stock/balances?limit=1', '/documents?limit=1', '/stock/receivable-lines?limit=1']) {
+  for (const url of [
+    '/stock/transactions?limit=1',
+    '/catalog/materials?limit=1',
+    '/stock/balances?limit=1',
+    '/documents?limit=1',
+    '/stock/receivable-lines?limit=1',
+  ]) {
     const r = await page(url);
     assert.equal(r.status, 200, url);
     assert.ok(((await r.json()) as Row[]).length <= 1, url);
     assert.match(r.headers.get('X-Has-More') ?? '', /^[01]$/, url);
   }
   // Danh sách phân trang theo số trang: tổng số dòng khớp bộ lọc, không phụ thuộc trang đang lấy
-  for (const url of ['/pos', '/stock/transactions', '/stock/transactions?type=inbound', '/catalog/materials', '/stock/balances', '/stock/balances?level=empty', '/documents']) {
+  for (const url of [
+    '/pos',
+    '/stock/transactions',
+    '/stock/transactions?type=inbound',
+    '/catalog/materials',
+    '/stock/balances',
+    '/stock/balances?level=empty',
+    '/documents',
+  ]) {
     const sep = url.includes('?') ? '&' : '?';
     const whole = ((await (await page(`${url}${sep}limit=5000`)).json()) as Row[]).length;
     for (const query of ['limit=1', 'limit=1&offset=100000']) {
@@ -132,6 +157,9 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
   assert.ok((await api('GET', '/stock/balances?level=empty', admin)).data.every((b: Row) => b.is_empty));
   const txns = (await api('GET', '/stock/transactions', admin)).data;
   if (txns.length >= 2) {
-    assert.deepEqual((await api('GET', '/stock/transactions?limit=1&offset=1', admin)).data.map((t: Row) => t.id), [txns[1].id]);
+    assert.deepEqual(
+      (await api('GET', '/stock/transactions?limit=1&offset=1', admin)).data.map((t: Row) => t.id),
+      [txns[1].id],
+    );
   }
 });

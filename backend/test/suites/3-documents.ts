@@ -37,18 +37,27 @@ test('trả lời bình luận: hai cấp, cùng dòng, có thông báo', async 
   // CSDL chặn trả lời của trả lời nếu bỏ qua tầng ứng dụng
   await assert.rejects(
     db.prisma.$executeRawUnsafe('INSERT INTO comments (po_line_id, user_id, parent_id, body) VALUES ($1, 1, $2, $3)', l1.id, reply.id, 'x'),
-    /hai cấp/);
+    /hai cấp/,
+  );
 });
 
 test('phiếu nhập sinh từ giao dịch kho, số phiếu tăng dần, PDF hợp lệ', async () => {
   const kho = await loginAs.kho();
   const txns = (await api('GET', '/stock/transactions?type=inbound', kho)).data;
-  const d1 = (await api('POST', '/documents', kho, {
-    doc_type: 'inbound', partner_name: 'NCC A', from_transactions: [{ id: txns[0].id }],
-  })).data;
-  const d2 = (await api('POST', '/documents', kho, {
-    doc_type: 'inbound', partner_name: 'NCC A', from_transactions: [{ id: txns[1].id }],
-  })).data;
+  const d1 = (
+    await api('POST', '/documents', kho, {
+      doc_type: 'inbound',
+      partner_name: 'NCC A',
+      from_transactions: [{ id: txns[0].id }],
+    })
+  ).data;
+  const d2 = (
+    await api('POST', '/documents', kho, {
+      doc_type: 'inbound',
+      partner_name: 'NCC A',
+      from_transactions: [{ id: txns[1].id }],
+    })
+  ).data;
   assert.match(d1.doc_no, /^TRIHO-\d{8}-0001$/);
   assert.match(d2.doc_no, /^TRIHO-\d{8}-0002$/);
   const full = (await api('GET', `/documents/${d1.id}`, kho)).data;
@@ -66,10 +75,14 @@ test('phiếu nhập sinh từ giao dịch kho, số phiếu tăng dần, PDF h�
 test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệp PDF, tìm lại', async () => {
   const kho = await loginAs.kho();
   const raw = async (url: string, init: RequestInit = {}) => fetch(base + url, { ...init, headers: { Cookie: kho, ...init.headers } });
-  const upload = (body: Buffer) => raw('/documents/images', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: new Uint8Array(body) });
+  const upload = (body: Buffer) =>
+    raw('/documents/images', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: new Uint8Array(body) });
 
   // Ảnh: chỉ nhận JPEG theo nội dung; JPEG 1×1 điểm ảnh
-  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==', 'base64');
+  const jpeg = Buffer.from(
+    '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==',
+    'base64',
+  );
   assert.equal((await upload(Buffer.from('\x89PNG\r\n\x1a\n0000000000', 'latin1'))).status, 400);
   const up = await upload(jpeg);
   assert.equal(up.status, 201);
@@ -80,7 +93,9 @@ test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệ
   assert.equal((await raw('/documents/images/..%2F..%2Fpackage.json')).status, 404);
 
   const body = {
-    doc_type: 'outbound', doc_date: '2026-03-05', partner_name: '客户甲',
+    doc_type: 'outbound',
+    doc_date: '2026-03-05',
+    partner_name: '客户甲',
     lines: [{ product_name: 'Vật tư 2 / 物料 2', material_code: '物料-02', qty_per_box: 10, boxes: 3, image_url: url }],
   };
   const count = async () => (await api('GET', '/documents', kho)).data.length;
@@ -96,7 +111,10 @@ test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệ
   assert.equal((await api('POST', '/documents', kho, { ...body, partner_name: '  ' })).status, 400);
   assert.equal((await api('POST', '/documents', kho, { ...body, lines: [{ ...body.lines[0], material_code: '' }] })).status, 400);
   assert.equal((await api('POST', '/documents', kho, { ...body, lines: [{ ...body.lines[0], qty_per_box: 2.5 }] })).status, 400);
-  assert.equal((await api('POST', '/documents', kho, { ...body, lines: [{ ...body.lines[0], image_url: 'http://example.com/a.jpg' }] })).status, 400);
+  assert.equal(
+    (await api('POST', '/documents', kho, { ...body, lines: [{ ...body.lines[0], image_url: 'http://example.com/a.jpg' }] })).status,
+    400,
+  );
 
   const created = (await api('POST', '/documents', kho, body)).data;
   assert.equal(created.doc_no, 'TRIHO-20260305-0001');
@@ -111,10 +129,12 @@ test('phiếu tay: xem trước không lưu, ảnh dòng, số thùng, lưu tệ
 
   // Tìm theo mã vật tư trên dòng, lọc theo loại
   const found = (await api('GET', `/documents?q=${encodeURIComponent('物料-02')}&doc_type=outbound`, kho)).data;
-  assert.deepEqual(found.map((d: Row) => d.doc_no), ['TRIHO-20260305-0001']);
+  assert.deepEqual(
+    found.map((d: Row) => d.doc_no),
+    ['TRIHO-20260305-0001'],
+  );
   assert.equal((await api('GET', `/documents?q=${encodeURIComponent('物料-02')}&doc_type=inbound`, kho)).data.length, 0);
   assert.equal((await api('GET', '/documents/abc', kho)).status, 400);
-
 });
 
 test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa một giao dịch hai lần', async () => {
@@ -122,10 +142,12 @@ test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa
   const material = (await api('GET', '/stock/material?code=TH395-1-RED-B5', admin)).data; // đã nhập kho theo PO nên kiểm kê được
   const location = (await api('GET', '/catalog/locations', admin)).data[0];
   await api('POST', '/stock/stocktake', admin, { material_id: material.id, location_id: location.id, position: 'A', counted_qty: 10 });
-  const out = async (qty: number) => (await api('POST', '/stock/outbound', admin, { material_id: material.id, location_id: location.id, position: 'A', qty })).data;
+  const out = async (qty: number) =>
+    (await api('POST', '/stock/outbound', admin, { material_id: material.id, location_id: location.id, position: 'A', qty })).data;
   const txn = await out(6);
   const odd = await out(2.5);
-  const make = (from_transactions: Row[]) => api('POST', '/documents', admin, { doc_type: 'outbound', partner_name: 'Khách A', from_transactions });
+  const make = (from_transactions: Row[]) =>
+    api('POST', '/documents', admin, { doc_type: 'outbound', partner_name: 'Khách A', from_transactions });
 
   assert.equal((await make([{ id: txn.id }, { id: txn.id }])).status, 400);
   assert.equal((await make([{ id: txn.id, boxes: 4 }])).status, 400); // 6 / 4 = 1,5 mỗi thùng
@@ -136,7 +158,10 @@ test('phiếu từ giao dịch: số lượng mỗi thùng nguyên, không đưa
   const line = (await api('GET', `/documents/${split.data.id}`, admin)).data.lines[0];
   assert.equal(line.qty_per_box, 2);
   assert.equal(line.boxes, 3);
-  assert.deepEqual((await api('GET', `/stock/transactions?ids=${txn.id}`, admin)).data.map((t: Row) => t.id), [txn.id]);
+  assert.deepEqual(
+    (await api('GET', `/stock/transactions?ids=${txn.id}`, admin)).data.map((t: Row) => t.id),
+    [txn.id],
+  );
 });
 
 test('phiếu kiểm kê và phiếu tổng hợp: gồm cả lần đếm khớp, trộn nhiều loại giao dịch', async () => {
@@ -155,7 +180,10 @@ test('phiếu kiểm kê và phiếu tổng hợp: gồm cả lần đếm khớ
   assert.equal(matched.id, -same.id);
   assert.deepEqual([matched.type, matched.qty_delta, matched.system_qty, matched.counted_qty], ['adjustment', 0, 20, 20]);
   assert.equal(counted.counted_qty, 20);
-  assert.deepEqual((await api('GET', `/stock/transactions?ids=${matched.id},${counted.id}`, admin)).data.map((t: Row) => t.id), [matched.id, counted.id]);
+  assert.deepEqual(
+    (await api('GET', `/stock/transactions?ids=${matched.id},${counted.id}`, admin)).data.map((t: Row) => t.id),
+    [matched.id, counted.id],
+  );
 
   const make = (doc_type: string, ids: number[], extra: Row = {}) =>
     api('POST', '/documents', admin, { doc_type, from_transactions: ids.map((id) => ({ id })), ...extra });
@@ -166,7 +194,10 @@ test('phiếu kiểm kê và phiếu tổng hợp: gồm cả lần đếm khớ
   assert.equal(sheet.status, 201);
   assert.equal(sheet.data.partner_name, null);
   const lines = (await api('GET', `/documents/${sheet.data.id}`, admin)).data.lines;
-  assert.deepEqual([lines[1].line_type, lines[1].qty_delta, lines[1].system_qty, lines[1].counted_qty, lines[1].stock_transaction_id], ['adjustment', 0, 20, 20, null]);
+  assert.deepEqual(
+    [lines[1].line_type, lines[1].qty_delta, lines[1].system_qty, lines[1].counted_qty, lines[1].stock_transaction_id],
+    ['adjustment', 0, 20, 20, null],
+  );
 
   // Phiếu tổng hợp: số lẻ vẫn nhận (không chia thùng), đối tác không bắt buộc, không nhận dòng tay
   const manual = { lines: [{ product_name: 'x', material_code: 'x', qty_per_box: 1 }] };
@@ -177,9 +208,15 @@ test('phiếu kiểm kê và phiếu tổng hợp: gồm cả lần đếm khớ
   // Phiếu tổng hợp không có đối tác; chế độ hình ảnh tiêu chuẩn lưu theo phiếu
   assert.deepEqual([mixed.data.partner_name, mixed.data.standard_images, sheet.data.standard_images], [null, true, false]);
   const full = (await api('GET', `/documents/${mixed.data.id}`, admin)).data;
-  assert.deepEqual(full.lines.map((l: Row) => l.line_type), ['inbound', 'outbound', 'adjustment']);
+  assert.deepEqual(
+    full.lines.map((l: Row) => l.line_type),
+    ['inbound', 'outbound', 'adjustment'],
+  );
   assert.equal(full.lines[1].qty_delta, -2.5);
   const pdf = await api('GET', `/documents/${mixed.data.id}/pdf`, admin);
   assert.equal(Buffer.from(pdf.data).subarray(0, 4).toString(), '%PDF');
-  assert.deepEqual((await api('GET', '/documents?doc_type=stocktake', admin)).data.map((d: Row) => d.id), [sheet.data.id]);
+  assert.deepEqual(
+    (await api('GET', '/documents?doc_type=stocktake', admin)).data.map((d: Row) => d.id),
+    [sheet.data.id],
+  );
 });

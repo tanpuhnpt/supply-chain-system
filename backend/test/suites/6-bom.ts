@@ -27,7 +27,10 @@ test('BOM: lưu bàn làm việc, bản gửi sau cùng ghi đè bản đang có
   // Hai lần lưu đầu tiên đến cùng lúc đều thành công
   const po = (await api('POST', '/pos', admin, { po_number: 'PO-SAVE' })).data;
   const both = await Promise.all([1, 2].map(() => api('PUT', `/pos/${po.id}/bom`, admin, { state: { images: [] } })));
-  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  assert.deepEqual(
+    both.map((r) => r.status),
+    [200, 200],
+  );
 });
 
 test('BOM: phân quyền theo PO (chưa đăng nhập 401, kho 403, người mua khác 404)', async () => {
@@ -64,7 +67,10 @@ test('BOM: tải ảnh, chỉ nhận ảnh thật, người ngoài không xem đ
   assert.equal((await fetch(`http://localhost:${API_PORT}${up.data.url}`)).status, 401);
 
   // Không phải ảnh / SVG (có thể chứa script) / thiếu nội dung → từ chối
-  assert.equal((await upload(b1, poId, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'), 'image/svg+xml')).status, 400);
+  assert.equal(
+    (await upload(b1, poId, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'), 'image/svg+xml')).status,
+    400,
+  );
   assert.equal((await upload(b1, poId, Buffer.from('not an image at all, just text'), 'image/png')).status, 400);
   assert.equal((await upload(b1, poId, Buffer.alloc(0))).status, 400);
 
@@ -191,7 +197,10 @@ test('cập nhật dòng theo BOM: đổi mã có lịch sử, xóa dòng chưa 
   const byItem = async (id: string) => (await linesOf()).find((l) => l.bom_item_id === id);
   const state = {
     cell: 100,
-    cats: [{ id: 'c1', names: { vi: 'Khung', zh: '框架' } }, { id: 'c2', names: { vi: 'Ốc', zh: '螺丝' } }],
+    cats: [
+      { id: 'c1', names: { vi: 'Khung', zh: '框架' } },
+      { id: 'c2', names: { vi: 'Ốc', zh: '螺丝' } },
+    ],
     images: [{ id: 'im1', src: '', ox: 0, oy: 0, w: 1000, h: 1000 }],
     items: [
       { id: 'a', no: 1, catId: 'c1', imgId: 'im1', x: 0.05, y: 0.05, data: { name: 'Tấm A' } },
@@ -202,7 +211,10 @@ test('cập nhật dòng theo BOM: đổi mã có lịch sử, xóa dòng chưa 
   const save = async () => assert.equal((await api('PUT', `/pos/${po.id}/bom`, admin, { state })).status, 200);
   await save();
   assert.equal((await gen()).status, 201);
-  assert.deepEqual((await linesOf()).map((l) => l.line_code), ['PO-SYNC-1-01-A01', 'PO-SYNC-1-02-B01', 'PO-SYNC-2-03-C01']);
+  assert.deepEqual(
+    (await linesOf()).map((l) => l.line_code),
+    ['PO-SYNC-1-01-A01', 'PO-SYNC-1-02-B01', 'PO-SYNC-2-03-C01'],
+  );
 
   // Dòng của b có bình luận (vẫn xóa được); dòng của c đã nhập kho (không xóa được)
   const lb = (await byItem('b'))!;
