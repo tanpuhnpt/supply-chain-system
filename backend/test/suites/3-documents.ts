@@ -43,7 +43,8 @@ test('trả lời bình luận: hai cấp, cùng dòng, có thông báo', async 
 
 test('phiếu nhập sinh từ giao dịch kho, số phiếu tăng dần, PDF hợp lệ', async () => {
   const kho = await loginAs.kho();
-  const txns = (await api('GET', '/stock/transactions?type=inbound', kho)).data;
+  // Phiếu nhập chia thùng nguyên: bỏ các lần nhập số lẻ (test tồn kho nhập 0.1 và 0.2)
+  const txns = ((await api('GET', '/stock/transactions?type=inbound', kho)).data as Row[]).filter((t) => Number.isInteger(t.qty_delta));
   const d1 = (
     await api('POST', '/documents', kho, {
       doc_type: 'inbound',
