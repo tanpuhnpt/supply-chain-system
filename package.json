@@ -15,6 +15,17 @@
     "test": "npm test -w backend",
     "build": "npm run build -w frontend && npm run build -w backend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
-    "start": "npm run start -w backend"
+    "start": "npm run start -w backend",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.74.0"
   }
 }
