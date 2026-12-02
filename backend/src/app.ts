@@ -18,6 +18,20 @@ export function createApp(mountFrontend?: (app: express.Express) => void) {
   const app = express();
   const isProd = process.env.NODE_ENV === 'production';
   if (isProd) app.set('trust proxy', 1); // sau Nginx/Caddy, để cookie `secure` hoạt động
+  app.disable('x-powered-by');
+
+  // Header bảo mật cho mọi phản hồi: không cho trang khác nhúng ứng dụng (chống clickjacking), không đoán kiểu nội dung,
+  // không gửi đường dẫn đầy đủ sang trang khác; production thêm HSTS (chỉ chạy sau HTTPS)
+  app.use((_req, res, next) => {
+    res.set({
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+    });
+    if (isProd) res.set('Strict-Transport-Security', 'max-age=15552000');
+    next();
+  });
 
   app.use(cors({ origin: config.corsOrigin.split(','), credentials: true }));
   app.use(express.json({ limit: '2mb' }));
@@ -63,6 +77,8 @@ export function createApp(mountFrontend?: (app: express.Express) => void) {
     // Lỗi từ trigger/ràng buộc CSDL (ví dụ trả lời của trả lời)
     if (err.code === 'P0001') return reply(new HttpError(400, 'rule_violation', undefined, err.message));
     if (prismaCode(err) === 'P2003' || err.code === '23503') return reply(new HttpError(400, 'invalid_reference'));
+    // Trùng khóa duy nhất mà route không tự đổi thành mã riêng (ví dụ hai người tạo cùng lúc, lọt qua bước kiểm tra trước)
+    if (prismaCode(err) === 'P2002' || err.code === '23505') return reply(new HttpError(400, 'duplicate_value'));
     console.error(err);
     reply(new HttpError(500, 'server_error'));
   });

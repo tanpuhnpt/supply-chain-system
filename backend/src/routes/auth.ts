@@ -14,10 +14,14 @@ import {
   bad,
   tx,
   lockRow,
+  idParam,
 } from '../core.js';
 import type { User } from '../generated/prisma/client.js';
 
 export const authRouter = Router();
+
+/** Hash bcrypt (cost 10, như mật khẩu thật) của một chuỗi ngẫu nhiên, chỉ để so khi tên đăng nhập không tồn tại. */
+const DUMMY_HASH = bcrypt.hashSync(Math.random().toString(36), 10);
 export const usersRouter = Router();
 
 type PublicUserSource = Omit<Pick<User, 'id' | 'full_name' | 'username' | 'role' | 'is_active'>, 'id'> & { id: number | bigint };
@@ -35,7 +39,9 @@ authRouter.post(
     // Bàn phím điện thoại hay thêm khoảng trắng quanh tên đăng nhập; mật khẩu giữ nguyên từng ký tự
     const { username, password } = parse(z.object({ username: z.string().trim().min(1), password: z.string().min(1) }), req.body);
     const u = await prisma.user.findUnique({ where: { username } });
-    if (!u || !(await bcrypt.compare(password, u.password_hash))) throw new HttpError(401, 'login_failed');
+    // Tên không tồn tại vẫn so với một hash giả, để thời gian trả lời không cho biết tên đăng nhập nào có thật
+    const ok = await bcrypt.compare(password, u?.password_hash ?? DUMMY_HASH);
+    if (!u || !ok) throw new HttpError(401, 'login_failed');
     if (!u.is_active) throw new HttpError(403, 'account_locked');
     await startSession(req, u);
     res.json({ user: publicUser(u) });
@@ -118,7 +124,7 @@ usersRouter.patch(
   '/:id',
   requireRole('admin'),
   wrap(async (req, res) => {
-    const id = Number(req.params.id);
+    const id = idParam(req.params.id);
     const b = parse(
       z.object({
         full_name: z.string().min(1, 'full_name_required').optional(),

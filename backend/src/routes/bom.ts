@@ -22,6 +22,7 @@ import {
   publish,
   HttpError,
   type Db,
+  idParam,
 } from '../core.js';
 import { planLines, type PlannedLine } from '../bomLines.js';
 import { sniffImage } from '../images.js';
@@ -30,12 +31,6 @@ export const bomRouter = Router();
 const guard = [authenticate, requireRole('admin', 'purchaser')];
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
-
-const idParam = (v: unknown) => {
-  const n = Number(v);
-  if (!Number.isSafeInteger(n) || n <= 0) throw notFound();
-  return n;
-};
 
 const imageUrl = (poId: number, imageId: number) => `/api/pos/${poId}/bom/images/${imageId}`;
 const IMAGE_URL_RE = /\/bom\/images\/(\d+)(?:[?#].*)?$/;
@@ -222,7 +217,6 @@ async function removeLines(db: Db, lines: BomLine[]) {
   await db.poLineStatusHistory.deleteMany({ where: { po_line_id: { in: ids } } });
   await db.poLineStage.deleteMany({ where: { po_line_id: { in: ids } } });
   await db.poLine.deleteMany({ where: { id: { in: ids } } });
-  await db.labelPrintLog.deleteMany({ where: { material_id: { in: mats } } });
   await db.material.deleteMany({ where: { id: { in: mats } } });
 }
 

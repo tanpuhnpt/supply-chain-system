@@ -5,6 +5,7 @@ import { config, prisma, sessionPool } from './core.js';
 import { createFrontend } from './frontend.js';
 import { closeEvents } from './events.js';
 import { startStageAlerts } from './stageAlerts.js';
+import { startMaintenance } from './maintenance.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 const host = process.env.HOST || '0.0.0.0';
@@ -55,6 +56,7 @@ async function main() {
   await new Promise<void>((resolve) => httpServer.listen(config.port, host, resolve));
   logAddresses();
   startStageAlerts();
+  startMaintenance();
 
   let closing = false;
   const shutdown = (signal: string) => {

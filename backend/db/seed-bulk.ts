@@ -925,15 +925,6 @@ export async function seedBulk() {
     data: notes.sort((a, b) => new Date(a.created_at!).getTime() - new Date(b.created_at!).getTime()),
   })
 
-  // --- Nhật ký in nhãn QR ---
-  const labels = sample([...materials.keys()], 40).map((material_id) => ({
-    material_id,
-    paper_size: pick(['A5', 'A6', 'A7', 'STD']),
-    user_id: pick([...keepers, admin]).id,
-    printed_at: daysAgo(int(0, 150)),
-  }))
-  await prisma.labelPrintLog.createMany({ data: labels.sort((a, b) => a.printed_at.getTime() - b.printed_at.getTime()) })
-
   return {
     po: PO_COUNT,
     dòng: lines.length,
@@ -943,6 +934,5 @@ export async function seedBulk() {
     'chứng từ': issued.length,
     'bình luận': comments,
     'thông báo': notes.length,
-    'nhãn đã in': labels.length,
   }
 }

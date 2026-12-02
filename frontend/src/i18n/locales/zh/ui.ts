@@ -432,6 +432,7 @@ export const zhUi = {
   'Mỗi dòng chỉ được gửi một lần.': '每一行只能提交一次。',
   'Có dòng không còn thuộc PO này. Hãy tải lại trang.': '有些行已不属于此 PO，请刷新页面。',
   'Hãy nhập nội dung bình luận.': '请输入评论内容。',
+  'Bình luận dài tối đa 5000 ký tự.': '评论最多 5000 个字符。',
   'Bình luận bạn trả lời không còn ở dòng này. Hãy mở lại khung bình luận.': '您回复的评论已不在此行，请重新打开评论框。',
   'PO đã đóng nên không sửa được BOM.': 'PO 已关闭，无法修改 BOM。',
   'Chưa cập nhật được dòng vật tư.': '物料行未能更新。',

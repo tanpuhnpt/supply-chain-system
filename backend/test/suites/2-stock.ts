@@ -101,3 +101,77 @@ test('sổ giao dịch kho không sửa, không xóa được', async () => {
   await assert.rejects(db.prisma.$executeRawUnsafe('UPDATE stock_transactions SET qty_delta = 1'), /chỉ được thêm/);
   await assert.rejects(db.prisma.$executeRawUnsafe('DELETE FROM stock_transactions'), /chỉ được thêm/);
 });
+
+/** Một PO mới có một dòng sinh từ BOM, số lượng hợp đồng `qty`: dòng riêng cho test, không đụng dữ liệu mẫu. */
+async function freshLine(admin: string, poNumber: string, qty: number) {
+  const po = (await api('POST', '/pos', admin, { po_number: poNumber })).data;
+  const state = {
+    cell: 100,
+    cats: [{ id: 'c1', names: { vi: 'Sản phẩm', zh: '产品' } }],
+    images: [{ id: 'im1', src: '', ox: 0, oy: 0, w: 1000, h: 1000 }],
+    items: [{ id: 'a', no: 1, catId: 'c1', imgId: 'im1', x: 0.05, y: 0.05, data: { name: 'Vật tư ' + poNumber } }],
+  };
+  assert.equal((await api('PUT', `/pos/${po.id}/bom`, admin, { state })).status, 200);
+  assert.equal((await api('POST', `/pos/${po.id}/bom/generate-lines`, admin, {})).status, 201);
+  const line = (await api('GET', `/pos/${po.id}/lines`, admin)).data[0];
+  assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { contract_qty: qty })).status, 200);
+  return line as Row;
+}
+
+test('tồn thấp: chỉ báo khi tồn vừa tụt xuống ngưỡng, xuất tiếp dưới ngưỡng không báo lại', async () => {
+  const admin = await loginAs.admin();
+  const kho = await loginAs.kho();
+  const loc = (await api('GET', '/catalog/locations', kho)).data[0].id;
+  const line = await freshLine(admin, 'PO-LOW', 10);
+  assert.equal((await api('POST', '/stock/inbound', kho, { position: 'L', po_line_id: line.id, location_id: loc, qty: 10 })).status, 201);
+  assert.equal((await api('PUT', `/stock/rules/${line.material_id}`, admin, { min_qty: 5 })).status, 200);
+  const alerts = async () =>
+    ((await api('GET', '/notifications?group=stock&limit=1000', kho)).data.items as Row[]).filter((n) =>
+      n.body.startsWith(`Tồn thấp: ${line.material_code} `),
+    ).length;
+  const out = (qty: number) => api('POST', '/stock/outbound', kho, { material_id: line.material_id, location_id: loc, position: 'L', qty });
+
+  assert.equal((await out(4)).status, 201); // còn 6 > 5
+  assert.equal(await alerts(), 0);
+  assert.equal((await out(2)).status, 201); // còn 4: vừa chạm ngưỡng
+  assert.equal(await alerts(), 1);
+  assert.equal((await out(1)).status, 201); // còn 3: vẫn dưới ngưỡng, không báo lại
+  assert.equal(await alerts(), 1);
+  // Kiểm kê tăng lên trên ngưỡng rồi xuất xuống lại: báo lần nữa
+  assert.equal(
+    (await api('POST', '/stock/stocktake', admin, { material_id: line.material_id, location_id: loc, position: 'L', counted_qty: 9 }))
+      .status,
+    201,
+  );
+  assert.equal(await alerts(), 1);
+  assert.equal((await out(5)).status, 201);
+  assert.equal(await alerts(), 2);
+});
+
+test('số lẻ: nhập 0.1 + 0.2 thì xuất được đúng 0.3; bảng tồn cộng dồn luôn khớp sổ kho', async () => {
+  const admin = await loginAs.admin();
+  const kho = await loginAs.kho();
+  const loc = (await api('GET', '/catalog/locations', kho)).data[0].id;
+  const line = await freshLine(admin, 'PO-DEC', 1);
+  for (const qty of [0.1, 0.2]) {
+    assert.equal((await api('POST', '/stock/inbound', kho, { position: 'D', po_line_id: line.id, location_id: loc, qty })).status, 201);
+  }
+  const out = (qty: number) => api('POST', '/stock/outbound', kho, { material_id: line.material_id, location_id: loc, position: 'D', qty });
+  const short = await out(0.30001);
+  assert.deepEqual([short.status, short.data.code, short.data.params.have], [400, 'stock_short', 0.3]);
+  assert.equal((await out(0.3)).status, 201);
+
+  // stock_balances (trigger cộng dồn) và tổng của sổ kho trùng nhau ở mọi chỗ
+  const diff = await db.prisma.$queryRaw<Row[]>`
+    SELECT count(*)::int AS n FROM (
+      SELECT material_id, location_id, COALESCE(position, '') AS k, SUM(qty_delta) AS q FROM stock_transactions GROUP BY 1, 2, 3
+      EXCEPT SELECT material_id, location_id, position_key, qty FROM stock_balances
+    ) x`;
+  assert.equal(diff[0].n, 0);
+  // Vị trí rỗng không được ghi vào sổ (khóa của bảng tồn coi null và '' là một)
+  await assert.rejects(
+    db.prisma.$executeRaw`INSERT INTO stock_transactions (material_id, location_id, type, qty_delta, position, user_id)
+      VALUES (${line.material_id}, ${loc}, 'adjustment', 1, '', 1)`,
+    /stock_transactions_position_check/,
+  );
+});

@@ -118,8 +118,24 @@ export function sendPage<T>(res: Response, rows: T[], limit: number, map: (r: T)
   res.json(rows.slice(0, limit).map(map));
 }
 
-/** Ngày dạng "YYYY-MM-DD" (cột `date`). */
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Ngày dạng "YYYY-MM-DD" (cột `date`) và phải là ngày có thật: "2026-02-30" bị từ chối (Date sẽ lặng lẽ đổi thành 02/03). */
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid')
+  .refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'date_invalid');
+
+/** Chuỗi gõ vào ô tìm kiếm → dùng trong LIKE/ILIKE như chữ thường: `\\`, `%` và `_` được thoát, nên gõ `_` hay `%` chỉ khớp đúng ký tự đó
+    (Postgres thoát bằng dấu gạch chéo ngược). Dùng cho `contains` của Prisma và cho mẫu `%…%` trong SQL thô. */
+export const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
+/** Mẫu `%từ khóa%` an toàn cho ILIKE. */
+export const likePattern = (s: unknown) => `%${escapeLike(String(s))}%`;
+
+/** Id trong đường dẫn (`/pos/:id`): không phải số nguyên dương thì coi như không tìm thấy (404), không để lọt xuống CSDL. */
+export const idParam = (v: unknown): number => {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n <= 0) throw notFound();
+  return n;
+};
 
 /** Gắn `full_name` của người thao tác vào dòng kết quả (thay cho quan hệ `user` lồng nhau). */
 export const flattenUser = <T extends { user: { full_name: string } | null }>({ user, ...rest }: T) => ({
@@ -225,11 +241,6 @@ export async function poStakeholders(db: Db, poId: number | bigint): Promise<num
     db.poAssignment.findMany({ where: { po_id: poId }, select: { user_id: true } }),
   ]);
   return [...new Set([...admins.map((u) => Number(u.id)), ...assigned.map((a) => Number(a.user_id))])];
-}
-
-export async function getSetting<T extends string | null>(key: string, fallback: T, db: Db = prisma): Promise<string | T> {
-  const s = await db.setting.findUnique({ where: { key } });
-  return s ? s.value : fallback;
 }
 
 /** Khóa dòng (SELECT ... FOR UPDATE) trong transaction để tuần tự hóa các thay đổi cùng bản ghi. */
