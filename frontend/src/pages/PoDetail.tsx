@@ -323,6 +323,7 @@ export default function PoDetail() {
             key={po.id}
             poId={po.id}
             lines={visible}
+            onEditLine={setEditing}
             onOpenComments={(line, focusId) => {
               setFocusComment(focusId);
               setCommenting(line);

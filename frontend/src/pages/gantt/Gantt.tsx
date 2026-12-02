@@ -259,11 +259,14 @@ export default function Gantt({
   poId,
   lines,
   onOpenComments,
+  onEditLine,
 }: {
   poId: number;
   lines: PoLine[];
   /** Mở khung bình luận đầy đủ của dòng; `focusId`: bình luận cần cuộn tới. */
   onOpenComments: (line: PoLine, focusId: number | null) => void;
+  /** Bấm vật tư ở cột trái: mở khung sửa dòng. */
+  onEditLine: (line: PoLine) => void;
 }) {
   const { lang, t, tx } = useI18n();
   const [view, setView] = useState<GanttView>('day');
@@ -513,7 +516,21 @@ export default function Gantt({
                 const category = pickName(lang, line.category_names);
                 return (
                   <div key={line.id} data-line={line.id} className="relative flex border-b border-line" style={{ height: ROW }}>
-                    <div className="sticky left-0 z-10 shrink-0 border-r border-line bg-white px-3 py-2" style={{ width: LEFT }}>
+                    <div
+                      className="sticky left-0 z-10 shrink-0 cursor-pointer border-r border-line bg-white px-3 py-2 hover:bg-soft"
+                      style={{ width: LEFT }}
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        if (!(e.target as HTMLElement).closest('button')) onEditLine(line);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          onEditLine(line);
+                        }
+                      }}
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1 font-semibold" title={line.line_code}>
