@@ -15,17 +15,17 @@ Tài liệu này dành cho nhóm 2–3 người làm chung dự án TRIHO Supply
 
 Quy tắc đặt tên:
 
-- Viết thường, không dấu, nối bằng dấu gạch ngang: `feature/nhap-kho-tung-phan`, `fix/sai-trang-thai-po`.
-- Ngắn gọn, mô tả việc cần làm. Nếu có issue, thêm số issue: `fix/12-sai-trang-thai-po`.
+- Đặt bằng tiếng Anh, viết thường, nối bằng dấu gạch ngang: `feature/partial-stock-receipt`, `fix/wrong-po-status`.
+- Ngắn gọn, mô tả việc cần làm. Nếu có issue, thêm số issue: `fix/12-wrong-po-status`.
 - Mỗi nhánh chỉ làm một việc. Xong thì merge và xóa nhánh.
 
 Quy trình làm việc:
 
 ```bash
 git checkout dev && git pull
-git checkout -b feature/ten-tinh-nang     # tách từ dev, không tách từ main
+git checkout -b feature/feature-name      # tách từ dev, không tách từ main
 # ... sửa code, commit ...
-git push -u origin feature/ten-tinh-nang
+git push -u origin feature/feature-name
 # Mở Pull Request vào dev trên GitHub
 ```
 
@@ -77,7 +77,6 @@ Dùng Issues trên GitHub cho mọi việc cần làm: lỗi, tính năng mới,
   ```
 
 - Ít nhất một người khác đọc và đồng ý trước khi merge. Trong nhóm nhỏ, người tạo PR không tự merge PR của mình khi chưa có ai xem.
-- Dùng **Squash and merge** hoặc **Rebase and merge** để lịch sử của `dev` gọn. Sau khi merge, xóa nhánh.
 
 ## 5. Lưu ý khi làm việc với database và dữ liệu
 
