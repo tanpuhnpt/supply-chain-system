@@ -70,7 +70,8 @@ test('sự kiện đẩy (SSE): chỉ người được phép nhận; bình lu�
 
     // Tiến độ làm mẫu: lưu giai đoạn báo cho người được giao PO
     assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { status: 'prototyping' })).status, 200);
-    assert.equal((await api('POST', `/lines/${line.id}/stages/trial_run/start`, admin, {})).status, 200);
+    const stage = { stage: 'trial_run', planned_start: null, planned_end: null, actual_start: '2026-01-05', actual_end: null };
+    assert.equal((await api('PUT', `/lines/${line.id}/stages`, admin, { stages: [stage] })).status, 200);
     assert.deepEqual(await sB1.next((e) => e.type === 'stages'), { type: 'stages', po: po.id, line: line.id });
 
     // Người không được giao và kho không nhận gì (chờ thêm một nhịp cho chắc)

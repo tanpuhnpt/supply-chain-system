@@ -331,24 +331,6 @@ test('tiến độ giai đoạn làm mẫu (Gantt): chỉ dòng đang làm mẫu
   assert.equal((await api('GET', `/pos/${po.id}/timeline`, kho)).status, 403);
   assert.equal((await api('GET', `/pos/${po.id}/timeline`, b2)).status, 404);
 
-  // Thao tác nhanh: bắt đầu rồi xong hôm nay; giai đoạn chưa có hàng thì tạo mới
-  const vnToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }); // ngày máy chủ ghi khi bấm nhanh
-  const quick = (stage: string, action: string, who = admin) => api('POST', `/lines/${line.id}/stages/${stage}/${action}`, who, {});
-  let q = await quick('trial_planning', 'start');
-  assert.equal(q.status, 200);
-  assert.deepEqual(q.data, { stage: 'trial_planning', actual_start: vnToday, actual_end: null });
-  q = await quick('trial_planning', 'finish');
-  assert.deepEqual(q.data, { stage: 'trial_planning', actual_start: vnToday, actual_end: vnToday });
-  q = await quick('trial_run', 'finish'); // chưa bắt đầu: ghi cả ngày bắt đầu
-  assert.deepEqual([q.data.actual_start, q.data.actual_end], [vnToday, vnToday]);
-  assert.equal((await quick('nope', 'start')).status, 400);
-  assert.equal((await quick('trial_run', 'pause')).status, 400);
-  assert.equal((await quick('trial_run', 'start', b2)).status, 404);
-  assert.deepEqual(
-    (await timeline())[0].stages.map((s: Row) => s.stage),
-    ['mold_shipping', 'trial_planning', 'trial_run', 'shipment'],
-  );
-
   // Giai đoạn trễ: đếm ở thẻ chỉ số, báo một lần cho người liên quan; đổi ngày dự kiến kết thúc thì báo lại
   assert.equal((await put([row('mold_shipping', -6, -2, -6), row('trial_run', -3, 4, -3)])).status, 200);
   assert.equal((await api('GET', `/pos/${po.id}/summary`, admin)).data.stage_late_count, 1);
@@ -373,14 +355,13 @@ test('tiến độ giai đoạn làm mẫu (Gantt): chỉ dòng đang làm mẫu
   await checkLateStages();
   assert.equal((await lateNotes()).length, before + 2);
   // Xong giai đoạn thì hết trễ
-  await quick('mold_shipping', 'finish');
+  assert.equal((await put([row('mold_shipping', -6, -1, -6, 0), row('trial_run', -3, 4, -3)])).status, 200);
   assert.equal((await api('GET', `/pos/${po.id}/summary`, admin)).data.stage_late_count, 0);
 
   // Dòng chuyển sang trạng thái khác: dữ liệu giữ nguyên nhưng không sửa được nữa
   assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { status: 'in_production' })).status, 200);
   assert.equal((await timeline())[0].stages.length, 2);
   assert.equal((await put([])).status, 400);
-  assert.equal((await quick('trial_run', 'start')).status, 400);
   assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { status: 'prototyping' })).status, 200);
   assert.equal((await put([])).status, 200);
   assert.deepEqual(await timeline(), []);

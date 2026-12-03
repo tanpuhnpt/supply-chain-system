@@ -47,7 +47,17 @@ export function useDismiss(open: boolean, close: () => void) {
 }
 
 /** Đóng bằng nút ✕, phím Esc hoặc bấm ra ngoài khung. Điện thoại: khung trượt sát đáy, rộng hết cỡ. */
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  wide,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean | 'xl';
+}) {
   const { tx } = useI18n();
   const close = useRef(onClose);
   close.current = onClose;
@@ -80,7 +90,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
         aria-label={title}
         className={
           'my-[5vh] max-w-full rounded-3xl bg-white px-5 pb-4 text-ink shadow-pop phone:mt-auto phone:mb-0 phone:w-full phone:rounded-b-none ' +
-          (wide ? 'w-190 phone:max-w-190' : 'w-110 phone:max-w-140')
+          (wide === 'xl' ? 'w-220' : wide ? 'w-190 phone:max-w-190' : 'w-110 phone:max-w-140')
         }
       >
         <div className="-mx-5 mb-3 flex items-center justify-between gap-3 border-b border-line py-3 pr-3 pl-5">
