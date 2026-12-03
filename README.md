@@ -79,7 +79,7 @@ npm test
 
 - Test sử dụng database riêng có hậu tố `_test`.
 - Quá trình kiểm thử tự tạo database test khi cần.
-- Database test được dựng từ các file migration, sau đó `db push` theo `schema.prisma`. Vì vậy test không phát hiện được migration còn thiếu.
+- Database test chỉ được dựng từ các file migration. Đổi `schema.prisma` thì viết migration trước khi chạy test.
 - Sau khi kiểm thử hoàn tất, database test sẽ được xóa.
 
 ## 4. Tài khoản đăng nhập
