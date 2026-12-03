@@ -31,7 +31,7 @@ node --import tsx --test --test-reporter=spec --test-name-pattern="<part of the 
 
 `backend/test/api.test.ts` only imports `helpers.ts` (database and server setup, `api`, `loginAs`) and the groups in `test/suites/`. All tests share one database and run in import order. Some depend on data created by earlier tests and fail when run alone, so confirm a failure with `npm test`; add a test to the matching suite and do not run a suite file by itself.
 
-Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `TEST_PG_URL`). They create `<db>_test`, run `migrate deploy` then `db push`, seed demo data, listen on port 4999, and drop the database afterwards.
+Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `TEST_PG_URL`). They create `<db>_test`, run `migrate deploy` (no `db push`), seed demo data, listen on port 4999, and drop the database afterwards.
 
 ### Local environment
 
@@ -47,7 +47,7 @@ Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `T
 - Anything meant to last needs a hand-written migration (`N_snake_name/migration.sql`), including data-moving SQL. Drop and recreate the view when a column it uses changes.
 - Prisma applies migrations in name order, so `10_` would run before `1_`. After `9_` the names continue `9a_`, `9b_`, …
 - A new dev database needs `npm run migrate` before any `db push`. After using `db push`, do not run `migrate:dev` on that database.
-- Tests cannot detect a missing migration because they also run `db push`. On a database built only by `migrate deploy`, this should report no difference (from `backend/`): `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`
+- Tests build their database from migrations only, so a schema change without a migration fails the tests that touch it. Untested parts are not covered: on a database built only by `migrate deploy`, this should report no difference (from `backend/`): `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`
 
 The Prisma client is generated into `backend/src/generated/` (ignored, do not edit).
 

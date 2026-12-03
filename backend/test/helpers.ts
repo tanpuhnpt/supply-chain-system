@@ -82,12 +82,9 @@ before(async () => {
       env: process.env,
       stdio: 'pipe',
     });
-  // Dựng từ migration trước (có trigger, view, cột sinh mà `db push` không tự tạo được) …
+  // Chỉ dựng từ migration, giống production: thay đổi schema chưa viết thành migration sẽ làm test lỗi.
+  // Không gọi `db push` (Prisma chặn lệnh đó khi công cụ AI chạy test).
   prismaCli('migrate', 'deploy');
-  // … rồi đưa vào các thay đổi trong schema.prisma chưa viết thành migration (lúc phát triển dùng `npm run db:push`).
-  // Vì vậy test không phát hiện được migration bị thiếu: phải kiểm tra riêng trước khi phát hành.
-  // `--accept-data-loss` an toàn ở đây: database test vừa tạo, chưa có dữ liệu (không có cờ này, thêm ràng buộc duy nhất sẽ bị chặn).
-  prismaCli('db', 'push', '--accept-data-loss');
   db = await import('../src/core.js');
   const { seed } = await import('../db/seed.js');
   await seed({ demo: true });
