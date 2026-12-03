@@ -29,9 +29,13 @@ Single test (from `backend/`):
 node --import tsx --test --test-reporter=spec --test-name-pattern="<part of the test name>" test/api.test.ts
 ```
 
-`backend/test/api.test.ts` only imports `helpers.ts` (database and server setup, `api`, `loginAs`) and the groups in `test/suites/`. All tests share one database and run in import order. Some depend on data created by earlier tests and fail when run alone, so confirm a failure with `npm test`; add a test to the matching suite and do not run a suite file by itself.
+`backend/test/api.test.ts` only imports `helpers.ts` (database and server setup, `api`, `loginAs`) and the groups in `test/suites/`. All tests share one database and run in import order. Some depend on data created by earlier tests and fail when run alone, so confirm a failure with `npm test`; add a test to the matching suite and do not run a suite file by itself. Because the database is shared, a test that adds odd data (such as fractional quantities) can break a later test that reads the same list (`/stock/transactions` is newest first); filter the data you need.
 
 Tests need a running PostgreSQL that can create databases (`DATABASE_URL`, or `TEST_PG_URL`). They create `<db>_test`, run `migrate deploy` then `db push`, seed demo data, listen on port 4999, and drop the database afterwards.
+
+### Git workflow
+
+Follow `CONTRIBUTING.md` (read it before branching or committing). Never commit or push to `dev` or `main`; open a PR into `dev`. The remote is `tanpuhnpt/supply-chain-system`. `gh` is not installed; open PRs through the GitHub REST API with the token from `git credential fill`.
 
 ### Local environment
 
@@ -100,7 +104,7 @@ Each PO's workbench is one JSON document (`bom_workspaces.state`). The last save
 
 ### Prototyping progress (Gantt)
 
-The `prototyping` status has six stages (`STAGES` in `backend/src/stageAlerts.ts`, `StageKey` in `frontend/src/types.ts`): 模具发运, 检查+试模安排, 试模, 制作镶件, 生产+过程磨合+检验, 出货. `po_line_stages` holds one row per line and stage with planned and actual dates, all entered by hand (`PUT /lines/:id/stages` replaces them; `POST /lines/:id/stages/:stage/start|finish` writes today, Vietnam time). Both refuse lines not in `prototyping` (`line_not_prototyping`); rows are kept when the status moves on. `GET /pos/:id/timeline` returns only lines with rows. A stage is late when its line is in `prototyping`, `actual_end` is null and `planned_end` is past (`STAGE_LATE`); `/pos/:id/summary` counts them and `checkLateStages` (hourly, from `server.ts`, and after `npm run seed`) notifies once per stage (`late_notified_at`, cleared when `planned_end` changes). Writes publish the `stages` event. Code that deletes lines must delete their stage rows.
+The `prototyping` status has six stages (`STAGES` in `backend/src/stageAlerts.ts`, `StageKey` in `frontend/src/types.ts`): 模具发运, 检查+试模安排, 试模, 制作镶件, 生产+过程磨合+检验, 出货. `po_line_stages` holds one row per line and stage with planned and actual dates, all entered by hand (`PUT /lines/:id/stages` replaces them; `POST /lines/:id/stages/:stage/start|finish` writes today, Vietnam time). Both refuse lines not in `prototyping` (`line_not_prototyping`); rows are kept when the status moves on. `GET /pos/:id/timeline` returns only lines with rows. A stage is late when its line is in `prototyping`, `actual_end` is null and `planned_end` is past (`STAGE_LATE`); `/pos/:id/summary` counts them and `checkLateStages` (hourly, from `server.ts`, and after `npm run seed`) notifies once per stage (`late_notified_at`, cleared when `planned_end` changes). Writes publish the `stages` event. Code that deletes lines must delete their stage rows. In the Gantt, a line in `prototyping` has a calendar button in its left cell that opens `StagesEditor` (the date form, with quick start/finish buttons); clicking anywhere else in the left cell opens the same line edit modal as the list view (`onEditLine` from `PoDetail`). The PO summary card "Làm mẫu trễ" is always shown and only takes the alert style when the count is above zero.
 
 ### Server events (SSE)
 
@@ -136,7 +140,7 @@ There are two device classes: phones, and everything else (portrait and landscap
 
 Plain CSS repeats the two media queries literally (`styles.css`, `pages/bom/bom.css`); change them together. Do not add a third design. A few `max-md:` / `lg:` / `max-lg:` classes and one BOM query only make the non-phone design fit portrait tablets; otherwise use `flex-wrap` or `auto-fit` grids.
 
-The BOM workbench on a phone works in landscape only: a portrait phone gets a rotate-the-phone screen. It shows either the drawing or the item list (`ViewSwitch`), with the back button, PO number, toolbar and view icons in one row, and the drawing handles touch itself (`touch-action: none`, two-finger zoom in `Stage.tsx`; Safari's `gesture*` events are blocked). Two extra media queries exist for this: portrait phone (`bom.css`) and landscape phone, which hides the header and the menu on that page (`styles.css`). On phones the section menu is a bar fixed to the bottom, the language switcher sits in the user menu, modals are bottom sheets, stat cards sit three to a row, and `TableCard` rows become cards, so every cell except the first and the actions needs `data-label`. Elsewhere a table wider than its card scrolls sideways with the first column pinned.
+The BOM workbench on a phone works in landscape only: a portrait phone gets a rotate-the-phone screen. It shows either the drawing or the item list (`ViewSwitch`), with the back button, PO number, toolbar and view icons in one row, and the drawing handles touch itself (`touch-action: none`, two-finger zoom in `Stage.tsx`; Safari's `gesture*` events are blocked). Two extra media queries exist for this: portrait phone (`bom.css`) and landscape phone, which hides the header and the menu on that page (`styles.css`). On phones the section menu is a bar fixed to the bottom, the language switcher sits in the user menu, modals are bottom sheets, stat cards sit three to a row (the PO detail summary is two to a row below `lg` and on phones, with the status-mix card on its own row), and `TableCard` rows become cards, so every cell except the first and the actions needs `data-label`. Elsewhere a table wider than its card scrolls sideways with the first column pinned.
 
 ### Translations
 
