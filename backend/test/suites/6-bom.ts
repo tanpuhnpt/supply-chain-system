@@ -331,9 +331,17 @@ test('tiến độ giai đoạn làm mẫu (Gantt): chỉ dòng đang làm mẫu
   assert.equal((await api('GET', `/pos/${po.id}/timeline`, kho)).status, 403);
   assert.equal((await api('GET', `/pos/${po.id}/timeline`, b2)).status, 404);
 
+  // Thẻ trang danh sách đếm trên mọi PO đang mở (không theo bộ lọc), nên so với số trước đó
+  const latePos = async () => (await api('GET', '/pos/stats?q=PO-TL', admin)).data.stage_late_po_count as number;
+  const latePosBefore = await latePos();
   // Giai đoạn trễ: đếm ở thẻ chỉ số, báo một lần cho người liên quan; đổi ngày dự kiến kết thúc thì báo lại
   assert.equal((await put([row('mold_shipping', -6, -2, -6), row('trial_run', -3, 4, -3)])).status, 200);
   assert.equal((await api('GET', `/pos/${po.id}/summary`, admin)).data.stage_late_count, 1);
+  assert.equal(await latePos(), latePosBefore + 1);
+  // PO đã đóng không được đếm
+  assert.equal((await api('PATCH', `/pos/${po.id}`, admin, { status: 'closed' })).status, 200);
+  assert.equal(await latePos(), latePosBefore);
+  assert.equal((await api('PATCH', `/pos/${po.id}`, admin, { status: 'open' })).status, 200);
   const { checkLateStages } = await import('../../src/stageAlerts.js');
   const lateNotes = async () =>
     ((await api('GET', '/notifications?group=sample', admin)).data.items as Row[]).filter((n) =>
@@ -357,6 +365,7 @@ test('tiến độ giai đoạn làm mẫu (Gantt): chỉ dòng đang làm mẫu
   // Xong giai đoạn thì hết trễ
   assert.equal((await put([row('mold_shipping', -6, -1, -6, 0), row('trial_run', -3, 4, -3)])).status, 200);
   assert.equal((await api('GET', `/pos/${po.id}/summary`, admin)).data.stage_late_count, 0);
+  assert.equal(await latePos(), latePosBefore);
 
   // Dòng chuyển sang trạng thái khác: dữ liệu giữ nguyên nhưng không sửa được nữa
   assert.equal((await api('PATCH', `/lines/${line.id}`, admin, { status: 'in_production' })).status, 200);

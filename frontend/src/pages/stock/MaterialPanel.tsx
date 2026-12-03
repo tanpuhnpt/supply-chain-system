@@ -15,9 +15,14 @@ export function ScanButton({ onCode }: { onCode: (code: string) => void }) {
   const [scanning, setScanning] = useState(false);
   return (
     <>
-      <button className="phone:w-full" onClick={() => setScanning(true)}>
-        <Icon name="scan" />
-        {tx('Quét QR')}
+      {/* Điện thoại: nút tròn nổi ngay trên menu đáy, cuộn tới đâu cũng bấm được */}
+      <button
+        className="phone:fixed phone:right-4 phone:bottom-[calc(5rem+env(safe-area-inset-bottom))] phone:z-30 phone:size-14 phone:p-0 phone:shadow-pop"
+        title={tx('Quét QR')}
+        onClick={() => setScanning(true)}
+      >
+        <Icon name="scan" className="phone:size-6" />
+        <span className="phone:sr-only">{tx('Quét QR')}</span>
       </button>
       {scanning && (
         <Suspense fallback={null}>

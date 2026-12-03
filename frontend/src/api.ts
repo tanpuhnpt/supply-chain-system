@@ -102,6 +102,9 @@ export const MANUAL_STATUSES: LineStatus[] = ['pending', 'inquiry', 'prototyping
 export const fmtDate = (s?: string | null) =>
   s ? new Date(s).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 export const fmtMoney = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** Số tiền cho thẻ số liệu: từ một triệu trở lên viết gọn (125M, 1.25B) để không bị ngắt giữa số. */
+export const fmtMoneyShort = (n?: number | null) =>
+  Math.abs(Number(n || 0)) < 1e6 ? fmtMoney(n) : Number(n).toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 /** Đơn giá giữ tới 4 chữ số lẻ. */
 export const fmtPrice = (n?: number | null) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
 /** Ngày "YYYY-MM-DD" (cột `date`) hoặc mốc thời gian → "dd/mm/yyyy"; không có thì "—". */

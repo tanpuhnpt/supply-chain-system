@@ -1,6 +1,6 @@
 /* Trang PO: bộ lọc dòng, menu trạng thái, thẻ chỉ số (kèm biểu đồ phân bố trạng thái) và hộp đổi ngưỡng cảnh báo. */
 import { useState } from 'react';
-import { patch, toggleItem, STATUS_LABEL, fmtMoney } from '../../api';
+import { patch, toggleItem, STATUS_LABEL, fmtMoney, fmtMoneyShort } from '../../api';
 import type { LineStatus, Po, PoLine, PoSummary } from '../../types';
 import { useAuth } from '../../auth';
 import { useI18n, type Tx } from '../../i18n';
@@ -9,9 +9,8 @@ import {
   ErrorMsg,
   Modal,
   ModalFooter,
-  Progress,
   StatCard,
-  statRowClass,
+  statGridClass,
   useAction,
   useDismiss,
   chipClass,
@@ -158,7 +157,7 @@ export function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: L
   const summary = parts.map((p) => tx('{status}: {n} dòng ({p}%)', { status: tx(STATUS_LABEL[p.st]), n: p.n, p: pct(p.n) })).join(', ');
   return (
     <section
-      className="flex min-w-0 grow-2! basis-96! items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card max-lg:col-span-2"
+      className="flex min-w-0 grow-2! basis-96! items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3 shadow-card max-lg:col-span-2 phone:col-span-2"
       aria-label={tx('Phân bố trạng thái')}
       data-status-mix
     >
@@ -215,24 +214,17 @@ export function Cards({
   const isAdmin = useAuth().role === 'admin';
   if (!s) return null;
   return (
-    <div className={statRowClass + ' max-lg:grid max-lg:grid-cols-2 max-lg:*:basis-auto phone:grid-cols-2'}>
-      <StatCard label={tx('Tổng tiền')} value={fmtMoney(s.total_amount)} icon="money" tone="teal">
+    <div className={statGridClass}>
+      <StatCard
+        label={tx('Tổng tiền')}
+        value={<span title={fmtMoney(s.total_amount)}>{fmtMoneyShort(s.total_amount)}</span>}
+        icon="money"
+        tone="teal"
+      >
         <span className="block text-xs text-mute">{tx('theo số lượng hợp đồng')}</span>
       </StatCard>
-      <StatCard
-        label={tx('Tỷ lệ giao hàng')}
-        icon="truck"
-        tone="sky"
-        value={
-          <>
-            {Math.round(s.delivered_ratio * 100)}%{' '}
-            <span className="text-xs font-normal text-mute phone:block phone:text-[11px] phone:leading-tight">
-              {tx('{a}/{b} dòng giao đủ', { a: s.delivered_count, b: s.line_count })}
-            </span>
-          </>
-        }
-      >
-        <Progress value={s.delivered_count} max={s.line_count} label={tx('Tỷ lệ giao hàng')} />
+      <StatCard label={tx('Tỷ lệ giao hàng')} icon="truck" tone="sky" value={`${Math.round(s.delivered_ratio * 100)}%`}>
+        <span className="block text-xs text-mute">{tx('theo tổng số vật tư')}</span>
       </StatCard>
       <StatCard label={tx('Sắp đến hạn')} value={s.due_soon_count} icon="clock" tone="amber" onClick={isAdmin ? onEditWarning : undefined}>
         <span className="block text-xs text-mute">{tx('vật tư')}</span>
@@ -242,7 +234,7 @@ export function Cards({
         label={tx('Làm mẫu trễ')}
         value={s.stage_late_count}
         icon="alert"
-        tone="amber"
+        tone="coral"
         alert={s.stage_late_count > 0}
         onClick={onOpenGantt}
       >

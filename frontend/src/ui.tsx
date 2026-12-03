@@ -547,17 +547,29 @@ export function Tabs<K extends string>({
   value,
   onChange,
   className = 'mb-3',
+  icons,
 }: {
   tabs: readonly (readonly [K, string])[];
   value: K;
   onChange: (k: K) => void;
   className?: string;
+  /** Có biểu tượng: điện thoại xếp một hàng cuộn ngang, biểu tượng nằm trên chữ. Không có: điện thoại xếp lưới. */
+  icons?: Record<K, IconName>;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  /* Thẻ đang chọn có thể nằm ngoài phần đang thấy (chọn từ nơi khác): cuộn hàng thẻ tới nó. */
+  useEffect(() => {
+    if (icons) box.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [value, icons]);
   return (
     <div
+      ref={box}
       className={
         className +
-        ' flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card phone:grid phone:w-full phone:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] phone:rounded-3xl phone:*:px-2 phone:*:leading-tight phone:*:whitespace-normal'
+        ' flex w-fit max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 shadow-card phone:w-full phone:rounded-3xl phone:*:leading-tight ' +
+        (icons
+          ? 'phone:[scrollbar-width:none] phone:*:min-w-[4.75rem] phone:*:grow phone:*:flex-col phone:*:gap-0.5 phone:*:rounded-2xl phone:*:px-2.5 phone:*:py-1.5 phone:*:text-xs'
+          : 'phone:grid phone:grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] phone:*:px-2 phone:*:whitespace-normal')
       }
     >
       {tabs.map(([k, label]) => (
@@ -570,6 +582,7 @@ export function Tabs<K extends string>({
             'min-h-9 shrink-0 px-4 whitespace-nowrap touch:min-h-11 ' + (value === k ? '' : 'bg-transparent text-body hover:bg-soft')
           }
         >
+          {icons && <Icon name={icons[k]} size={18} className="hidden phone:block" />}
           {label}
         </button>
       ))}
@@ -747,7 +760,7 @@ const STAT_TONE = {
   coral: 'bg-orange-100 text-orange-800',
 };
 
-/** Thẻ số liệu gọn: biểu tượng màu bên trái (điện thoại: phía trên); nhãn, số lớn và phần phụ (`children`) bên phải.
+/** Thẻ số liệu gọn: biểu tượng màu bên trái; nhãn, số lớn và phần phụ (`children`) bên phải.
     `alert` = đỏ (vượt ngưỡng). Có `onClick` thì cả thẻ là nút (nút lọc thì `pressed` = đang lọc); khi đó `children` chỉ được là chữ. */
 export const StatCard = ({
   label,
@@ -771,7 +784,7 @@ export const StatCard = ({
   className?: string;
 }) => {
   const box =
-    'flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3 shadow-card phone:flex-col phone:items-start phone:justify-start phone:gap-1.5 phone:px-2.5 phone:py-2.5 ' +
+    'flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3 shadow-card phone:not-in-[.stat-trio]:gap-2 phone:not-in-[.stat-trio]:px-2.5 phone:in-[.stat-trio]:gap-1.5 phone:in-[.stat-trio]:px-2 ' +
     (alert ? 'border-danger/30 bg-danger-soft ' : 'border-line bg-white ') +
     className;
   const Part = onClick ? 'span' : 'div'; // bên trong nút chỉ được dùng thẻ chữ
@@ -779,7 +792,7 @@ export const StatCard = ({
     <>
       <span
         className={
-          'inline-flex size-10 shrink-0 items-center justify-center rounded-xl phone:size-7 phone:rounded-lg ' +
+          'inline-flex size-10 shrink-0 items-center justify-center rounded-xl phone:not-in-[.stat-trio]:size-9 phone:in-[.stat-trio]:size-7 phone:in-[.stat-trio]:rounded-lg ' +
           (alert ? 'bg-white text-danger' : STAT_TONE[tone])
         }
       >
@@ -789,13 +802,7 @@ export const StatCard = ({
         <Part className={'block text-xs font-medium phone:text-[11px] phone:leading-tight ' + (alert ? 'text-danger' : 'text-mute')}>
           {label}
         </Part>
-        {/* Điện thoại ba thẻ một hàng: số co theo bề ngang màn hình, số quá dài thì xuống dòng thay vì tràn thẻ */}
-        <Part
-          className={
-            'block text-xl leading-tight font-bold wrap-break-word tabular-nums phone:text-[clamp(.875rem,4.2vw,1.25rem)] phone:wrap-anywhere ' +
-            (alert ? 'text-danger' : '')
-          }
-        >
+        <Part className={'block text-xl leading-tight font-bold wrap-break-word tabular-nums ' + (alert ? 'text-danger' : '')}>
           {value}
         </Part>
         {children && <Part className="mt-0.5 block phone:leading-tight phone:*:text-[11px]">{children}</Part>}
@@ -820,10 +827,16 @@ export const StatCard = ({
   );
 };
 
-/** Hàng các thẻ số liệu. Điện thoại: luôn ba thẻ một hàng. Thiết bị còn lại: chia đều bề ngang, thiếu chỗ thì xuống hàng
-    và thẻ cuối giãn cho kín hàng. */
-export const statRowClass = 'mb-3 flex flex-wrap gap-3 *:flex-[1_1_12rem] phone:grid phone:grid-cols-3 phone:gap-2';
-export const StatGrid = ({ children }: { children: ReactNode }) => <div className={statRowClass}>{children}</div>;
+/** Hàng các thẻ số liệu. Điện thoại và khi hẹp hơn `lg`: hai thẻ một hàng, thẻ lẻ cuối chiếm cả hàng. Rộng hơn:
+    chia đều bề ngang, thiếu chỗ thì xuống hàng và thẻ cuối giãn cho kín hàng. */
+export const statGridClass =
+  'mb-3 flex flex-wrap gap-3 *:flex-[1_1_12rem] phone:grid phone:grid-cols-2 phone:gap-2 max-lg:grid max-lg:grid-cols-2 ' +
+  'max-lg:*:basis-auto max-lg:[&>*:last-child:nth-child(odd)]:col-span-2';
+/** `trio` (trang Kho): điện thoại ba thẻ một hàng, thẻ thu gọn hơn. */
+const statTrioClass = 'stat-trio mb-3 flex flex-wrap gap-3 *:flex-[1_1_12rem] phone:grid phone:grid-cols-3 phone:gap-1.5';
+export const StatGrid = ({ children, trio }: { children: ReactNode; trio?: boolean }) => (
+  <div className={trio ? statTrioClass : statGridClass}>{children}</div>
+);
 
 /** Phần tử tự xử lý cú bấm; `data-no-row-click` đánh dấu ô trong dòng không kích hoạt dòng. */
 const OWN_CLICK = 'a, button, input, select, textarea, label, [data-no-row-click]';
@@ -888,6 +901,8 @@ export const iconButtonClass = 'size-9 shrink-0 bg-transparent p-0 text-mute hov
 export const rowIconClass =
   'inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-transparent p-0 text-brand hover:bg-brand-soft hover:text-brand-strong hover:no-underline touch:size-11';
 
+/** Hàng nút lọc: điện thoại luôn một hàng, tràn thì vuốt ngang. */
+export const chipRowClass = 'phone:w-full phone:flex-nowrap phone:overflow-x-auto phone:[scrollbar-width:none] phone:*:shrink-0';
 /** Nút lọc dạng viên thuốc (chọn một trong nhiều). */
 export const chipClass = (active: boolean) =>
   'min-h-8 rounded-full border px-3 py-1 text-[13px] whitespace-nowrap touch:min-h-11 ' +

@@ -13,6 +13,7 @@ import {
   SearchInput,
   TableCard,
   chipClass,
+  chipRowClass,
   rowClick,
   rowIconClass,
   usePaged,
@@ -67,7 +68,7 @@ export default function DocumentsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <div className="flex flex-wrap gap-1.5 phone:order-last phone:w-full">
+            <div className={'flex flex-wrap gap-1.5 phone:order-last ' + chipRowClass}>
               {FILTERS.map(([k, label]) => (
                 <button key={k} className={chipClass(type === k)} aria-pressed={type === k} onClick={() => setType(k)}>
                   {tx(label)}

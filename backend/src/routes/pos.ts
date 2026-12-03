@@ -97,30 +97,40 @@ function poSqlWhere(req: { query: Record<string, unknown>; user: AuthUser }): Pr
   return Prisma.join(and, ' AND ');
 }
 
-/** Số liệu trên toàn bộ PO khớp bộ lọc (không chỉ trang đang tải). */
+/** Số liệu trên toàn bộ PO khớp bộ lọc (không chỉ trang đang tải). Riêng `open_*`, `due_soon_count` và `stage_late_po_count`
+    (các thẻ của trang danh sách) tính trên mọi PO đang mở trong phạm vi được xem, không phụ thuộc bộ lọc. */
 posRouter.get(
   '/stats',
   wrap(async (req, res) => {
     const where = poWhere(req);
-    const [po_count, open_count, unassigned_count, [s]] = await Promise.all([
+    const allOpen = poSqlWhere({ user: req.user, query: { status: 'open' } });
+    const [po_count, unassigned_count, [late], [s], [open]] = await Promise.all([
       prisma.purchaseOrder.count({ where }),
-      prisma.purchaseOrder.count({ where: { AND: [where, { status: 'open' }] } }),
       prisma.purchaseOrder.count({ where: { AND: [where, { assignments: { none: {} } }] } }),
       prisma.$queryRaw<Row[]>`
+        SELECT COUNT(DISTINCT sl.po_id) AS po_count FROM po_line_stages s JOIN po_lines sl ON sl.id = s.po_line_id
+        WHERE ${STAGE_LATE} AND sl.po_id IN (SELECT p.id FROM purchase_orders p WHERE ${allOpen})`,
+      prisma.$queryRaw<Row[]>`
         SELECT COUNT(*) AS line_count,
-          COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
-          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
-          COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count
+          COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count
         FROM po_lines l WHERE l.po_id IN (SELECT p.id FROM purchase_orders p WHERE ${poSqlWhere(req)})`,
+      prisma.$queryRaw<Row[]>`
+        SELECT (SELECT COUNT(*) FROM purchase_orders p WHERE ${allOpen}) AS po_count,
+          COUNT(*) AS line_count,
+          COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
+          COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count
+        FROM po_lines l WHERE l.po_id IN (SELECT p.id FROM purchase_orders p WHERE ${allOpen})`,
     ]);
     res.json({
       po_count,
-      open_count,
+      open_count: num(open.po_count),
+      open_line_count: num(open.line_count),
+      open_delivered_count: num(open.delivered_count),
       unassigned_count,
       line_count: num(s.line_count),
-      delivered_count: num(s.delivered_count),
       overdue_count: num(s.overdue_count),
-      due_soon_count: num(s.due_soon_count),
+      due_soon_count: num(open.due_soon_count),
+      stage_late_po_count: num(late.po_count),
     });
   }),
 );

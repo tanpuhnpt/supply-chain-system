@@ -4,7 +4,7 @@ import { fmtDay } from '../../api';
 import type { Po, PoLine } from '../../types';
 import { msg, useI18n } from '../../i18n';
 import { Icon, type IconName } from '../../icons';
-import { Modal, Person, iconButtonClass } from '../../ui';
+import { Modal, iconButtonClass } from '../../ui';
 
 /** Các bước thanh toán của một dòng, theo thứ tự. */
 export const PAYMENT_FLAGS = [
@@ -130,9 +130,7 @@ export function OverviewList({ po, className }: { po: Po; className: string }) {
       <Info label={tx('Khách hàng')}>{po.customer || '—'}</Info>
       <Info label={tx('Trạng thái')}>{po.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Info>
       <Info label={tx('Người phụ trách')}>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {po.assignees.length ? po.assignees.map((a) => <Person key={a.id} name={a.full_name} />) : tx('Chưa giao')}
-        </span>
+        <span>{po.assignees.length ? po.assignees.map((a) => a.full_name).join(', ') : tx('Chưa giao')}</span>
       </Info>
       <Info label={tx('Ngày tạo')}>{fmtDay(po.created_at)}</Info>
       <Info label={tx('Cảnh báo trước hạn')}>{tx('{n} ngày', { n: po.due_warning_days })}</Info>
