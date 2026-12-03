@@ -337,8 +337,8 @@ export default function PoDetail() {
               <tr>
                 <th>{tx('Mã dòng')}</th>
                 <th>{tx('Vật tư / Nhà cung cấp')}</th>
-                <th>{tx('Đã nhận / HĐ')}</th>
-                <th className="text-right!">{tx('Đơn giá')}</th>
+                <th>{tx('Đã nhận / Hợp đồng')}</th>
+                <th>{tx('Đơn giá')}</th>
                 <th>{tx('Lịch giao')}</th>
                 <th>{tx('Trạng thái')}</th>
                 <th>{tx('Thanh toán')}</th>
@@ -369,7 +369,7 @@ export default function PoDetail() {
                         {source && <div className="text-xs text-body">{source}</div>}
                       </div>
                     </td>
-                    <td data-label={tx('Đã nhận / HĐ')}>
+                    <td data-label={tx('Đã nhận / Hợp đồng')}>
                       <div className="w-28">
                         <div className="mb-1 tabular-nums">
                           <strong>{l.received_qty}</strong> / {l.contract_qty} <span className="text-xs text-mute">{l.unit}</span>
@@ -384,7 +384,7 @@ export default function PoDetail() {
                         </Meta>
                       </div>
                     </td>
-                    <td className="text-right whitespace-nowrap tabular-nums" data-label={tx('Đơn giá')}>
+                    <td className="whitespace-nowrap tabular-nums" data-label={tx('Đơn giá')}>
                       <div>
                         <div>{fmtPrice(l.unit_price)}</div>
                         <Meta icon="money" label={tx('Thành tiền')} className="text-xs text-mute">

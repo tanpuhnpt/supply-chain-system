@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { get, openPdf, errorText } from '../api';
 import type { Doc, Location, MaterialDetail, StockStats } from '../types';
 import { useAuth } from '../auth';
+import type { IconName } from '../icons';
 import { msg, useI18n, type UiText } from '../i18n';
 import { ErrorMsg, OkMsg, Tabs, textButtonClass, usePhone } from '../ui';
 import { MaterialPanel, ScanButton } from './stock/MaterialPanel';
@@ -22,6 +23,14 @@ const TABS: readonly (readonly [Tab, UiText])[] = [
   ['stocktake', msg('Kiểm kê')],
   ['history', msg('Lịch sử')],
 ];
+
+const TAB_ICONS: Record<Tab, IconName> = {
+  materials: 'stock',
+  inbound: 'download',
+  outbound: 'upload',
+  stocktake: 'check',
+  history: 'clock',
+};
 
 const fetchMaterial = (by: MaterialKey) =>
   get<MaterialDetail>(`/stock/material?${'id' in by ? `id=${by.id}` : `code=${encodeURIComponent(by.code)}`}`);
@@ -125,11 +134,13 @@ export default function StockPage() {
   const scope = material?.id ?? 'all'; // đổi vật tư đang mở thì các biểu mẫu bắt đầu lại
   const formProps = { material, onDone: bump, onLabel: openLabel, onDocument: setDocSource };
   return (
-    <div>
+    // Điện thoại: chừa chỗ cuối trang để nút Quét QR nổi không che nội dung
+    <div className="phone:pb-16">
       {/* Không có tiêu đề trang (giống các trang khác): menu đang chọn cho biết đang ở Kho. Thẻ chức năng và nút quét QR chung một hàng. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Tabs
           className=""
+          icons={TAB_ICONS}
           tabs={tabs}
           value={tab}
           onChange={(t) => {
@@ -137,7 +148,7 @@ export default function StockPage() {
             setTab(t);
           }}
         />
-        <div className="ml-auto phone:order-first phone:w-full">
+        <div className="ml-auto">
           <ScanButton onCode={(code) => openMaterial({ code })} />
         </div>
       </div>

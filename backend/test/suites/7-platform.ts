@@ -113,13 +113,25 @@ test('danh sách chia trang (limit, offset, X-Has-More); thống kê PO tính tr
   const stats = (await api('GET', '/pos/stats', admin)).data;
   const sum = (k: string) => all.reduce((n: number, p: Row) => n + Number(p[k]), 0);
   assert.equal(stats.po_count, all.length);
-  assert.equal(stats.open_count, all.filter((p: Row) => p.status === 'open').length);
+  const openPos = all.filter((p: Row) => p.status === 'open');
+  const openSum = (k: string) => openPos.reduce((n: number, p: Row) => n + Number(p[k]), 0);
+  assert.equal(stats.open_count, openPos.length);
+  assert.equal(stats.open_line_count, openSum('line_count'));
+  assert.equal(stats.open_delivered_count, openSum('delivered_count'));
   assert.equal(stats.unassigned_count, all.filter((p: Row) => !p.assignees.length).length);
   assert.equal(stats.line_count, sum('line_count'));
-  assert.equal(stats.delivered_count, sum('delivered_count'));
   assert.equal(stats.overdue_count, sum('overdue_count'));
   const closed = (await api('GET', '/pos/stats?status=closed', admin)).data;
   assert.equal(closed.po_count, all.filter((p: Row) => p.status === 'closed').length);
+  // Số liệu của PO đang mở không đổi theo bộ lọc
+  for (const k of ['open_count', 'open_line_count', 'due_soon_count', 'stage_late_po_count']) assert.equal(closed[k], stats[k], k);
+  // Người mua hàng được giao tự đóng và mở lại PO; PO đóng thì không còn được đếm
+  const buyer = await loginAs.buyer1();
+  const mine = (await api('GET', '/pos?status=open', buyer)).data[0];
+  const openBefore = (await api('GET', '/pos/stats', buyer)).data.open_count;
+  assert.equal((await api('PATCH', `/pos/${mine.id}`, buyer, { status: 'closed' })).status, 200);
+  assert.equal((await api('GET', '/pos/stats', buyer)).data.open_count, openBefore - 1);
+  assert.equal((await api('PATCH', `/pos/${mine.id}`, buyer, { status: 'open' })).status, 200);
   // Người mua hàng chỉ được tính PO được giao
   const b1 = await loginAs.buyer1();
   assert.equal((await api('GET', '/pos/stats', b1)).data.po_count, (await api('GET', '/pos', b1)).data.length);

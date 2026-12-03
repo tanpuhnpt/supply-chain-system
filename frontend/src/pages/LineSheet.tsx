@@ -48,7 +48,6 @@ type Parsed = { value: SheetValue } | { error: UiText };
 interface Col {
   label: UiText;
   width: number; // px
-  right?: boolean;
   /** Ô sửa được: trường và kiểu; không có thì là ô chỉ xem. */
   field?: SheetField | PaymentStep;
   kind?: Kind;
@@ -66,7 +65,7 @@ const place = (p: PoLine['stock_places'][number]) => (p.position ? `${p.location
 
 const COLS: Col[] = [
   // 物料代码 là cột đầu, đứng yên khi cuộn ngang (vẽ riêng ở dưới)
-  { label: msg('Số theo hợp đồng'), width: 110, right: true, field: 'contract_qty', kind: 'num', view: (l) => l.contract_qty }, // 合同数量
+  { label: msg('Số theo hợp đồng'), width: 140, field: 'contract_qty', kind: 'num', view: (l) => l.contract_qty }, // 合同数量
   {
     label: msg('Tên'),
     width: 200,
@@ -95,19 +94,19 @@ const COLS: Col[] = [
     view: (l) => l.material_spec,
   }, // 规格
   { label: msg('Số bản vẽ'), width: 120, field: 'drawing_no', kind: 'text', view: (l) => l.drawing_no }, // 图号
-  { label: msg('Số lượng/bộ'), width: 100, right: true, field: 'qty_per_set', kind: 'numNull', view: (l) => l.qty_per_set }, // 数量/套
+  { label: msg('Số lượng/bộ'), width: 110, field: 'qty_per_set', kind: 'numNull', view: (l) => l.qty_per_set }, // 数量/套
   { label: msg('Link so sánh giá'), width: 200, field: 'price_compare_url', kind: 'url', view: (l) => l.price_compare_url }, // 比价链接
-  { label: msg('Đơn giá'), width: 110, right: true, field: 'unit_price', kind: 'num', view: (l) => fmtPrice(l.unit_price) }, // 批准单价
-  { label: msg('Số mua dư'), width: 90, right: true, view: (l) => Math.round((l.purchase_qty - l.contract_qty) * 1e4) / 1e4 }, // 采购放量 = Số mua − Số theo hợp đồng
-  { label: msg('Số mua'), width: 90, right: true, field: 'purchase_qty', kind: 'num', view: (l) => l.purchase_qty }, // 采购数量
-  { label: msg('Thành tiền'), width: 120, right: true, view: (l) => fmtMoney(l.contract_qty * l.unit_price) }, // 采购金额 = Số theo hợp đồng × Đơn giá, tính lại ngay khi sửa
+  { label: msg('Đơn giá'), width: 110, field: 'unit_price', kind: 'num', view: (l) => fmtPrice(l.unit_price) }, // 批准单价
+  { label: msg('Số mua dư'), width: 100, view: (l) => Math.round((l.purchase_qty - l.contract_qty) * 1e4) / 1e4 }, // 采购放量 = Số mua − Số theo hợp đồng
+  { label: msg('Số mua'), width: 90, field: 'purchase_qty', kind: 'num', view: (l) => l.purchase_qty }, // 采购数量
+  { label: msg('Thành tiền'), width: 120, view: (l) => fmtMoney(l.contract_qty * l.unit_price) }, // 采购金额 = Số theo hợp đồng × Đơn giá, tính lại ngay khi sửa
   { label: msg('Nhà cung cấp'), width: 170, field: 'supplier_name', kind: 'text', view: (l) => l.supplier_name }, // 批准供应商/执行
   { label: msg('Xác nhận'), width: 80, field: 'is_confirmed', kind: 'check', view: (l) => l.is_confirmed }, // 确认
   { label: msg('Hợp đồng'), width: 90, field: 'contract_done', kind: 'step', view: (l) => l.contract_done }, // 合同下发/已开始生产
   { label: msg('Trả trước'), width: 90, field: 'prepayment_done', kind: 'step', view: (l) => l.prepayment_done }, // 预付款
-  { label: msg('Chu kỳ sản xuất (ngày)'), width: 110, right: true, field: 'lead_time_days', kind: 'int', view: (l) => l.lead_time_days }, // 生产周期(天)
+  { label: msg('Chu kỳ sản xuất (ngày)'), width: 180, field: 'lead_time_days', kind: 'int', view: (l) => l.lead_time_days }, // 生产周期(天)
   { label: msg('Ngày phát hợp đồng'), width: 150, field: 'contract_date', kind: 'date', view: (l) => fmtDay(l.contract_date) }, // 下发合同时间
-  { label: msg('Ngày giao dự kiến'), width: 120, view: (l) => fmtDay(l.expected_date) }, // 预计完成时间
+  { label: msg('Ngày giao dự kiến'), width: 145, view: (l) => fmtDay(l.expected_date) }, // 预计完成时间
   {
     label: msg('Trạng thái'),
     width: 190,
@@ -117,12 +116,12 @@ const COLS: Col[] = [
     lockedWhy: msg('Dòng đã có hàng nhận, hệ thống tự đặt trạng thái theo số đã nhận'),
     view: (l) => l.status,
   }, // 当前状态
-  { label: msg('Ngày hoàn thành thực tế'), width: 150, view: (l) => (l.actual_done_at ? fmtDate(l.actual_done_at) : null) }, // 实际完成时间: lúc nhận đủ hàng
+  { label: msg('Ngày hoàn thành thực tế'), width: 185, view: (l) => (l.actual_done_at ? fmtDate(l.actual_done_at) : null) }, // 实际完成时间: lúc nhận đủ hàng
   { label: msg('Tất toán'), width: 90, field: 'final_payment_done', kind: 'step', view: (l) => l.final_payment_done }, // 订单尾款
   { label: msg('Ghi chú'), width: 200, field: 'note', kind: 'text', view: (l) => l.note }, // 备注
   { label: msg('Vị trí kho'), width: 150, view: (l) => [...new Set(l.stock_places.map((p) => p.location))].join(', ') || null }, // 库存位置
   { label: msg('Chi tiết tồn'), width: 220, view: (l) => l.stock_places.map((p) => `${place(p)}: ${p.qty}`).join('; ') || null }, // 库存详情
-  { label: msg('Số lượng tồn'), width: 100, right: true, view: (l) => l.stock_qty }, // 库存数量
+  { label: msg('Số lượng tồn'), width: 120, view: (l) => l.stock_qty }, // 库存数量
   { label: msg('Key Focus'), width: 90, field: 'is_key_focus', kind: 'check', view: (l) => l.is_key_focus }, // 重点关注
   { label: msg('Lịch sử đổi mã'), width: 200, field: 'code_change_log', kind: 'text', view: (l) => l.code_change_log }, // 代码更换记录
 ];
@@ -265,7 +264,7 @@ function EditCell({
         aria-invalid={!!error || undefined}
         type={kind === 'date' ? 'date' : 'text'}
         inputMode={numeric ? 'decimal' : kind === 'url' ? 'url' : undefined}
-        className={cellBase + (col.right ? ' text-right tabular-nums' : '') + (link ? ' pr-8' : '')}
+        className={cellBase + (numeric ? ' tabular-nums' : '') + (link ? ' pr-8' : '')}
         value={draft ?? saved}
         onFocus={(e) => {
           if (e.target.type === 'text') e.target.select();
@@ -500,7 +499,7 @@ export default function LineSheet({
     return (
       <td
         key={ci}
-        className={'h-8 truncate bg-soft/60 px-2! text-body touch:h-11 ' + (c.right ? 'text-right tabular-nums' : '')}
+        className="h-8 truncate bg-soft/60 px-2! text-body tabular-nums touch:h-11"
         title={c.field ? tx(c.lockedWhy!) : typeof v === 'string' ? v : undefined}
       >
         {c.kind === 'status' ? tx(STATUS_LABEL[v as LineStatus]) : (v ?? <span className="text-mute">—</span>)}
@@ -545,14 +544,7 @@ export default function LineSheet({
               <th className="sticky left-0 z-10 bg-soft! px-2! py-2! phone:static">{tx('Danh mục')}</th>
               <th className="sticky left-(--cat) z-10 bg-soft! px-2! py-2! phone:left-0">{tx('Mã vật tư')}</th>
               {COLS.map((c, i) => (
-                <th
-                  key={i}
-                  className={
-                    'bg-soft! px-2! py-2! whitespace-normal! ' +
-                    (c.right ? 'text-right! ' : '') +
-                    (c.kind === 'check' || c.kind === 'step' ? 'text-center!' : '')
-                  }
-                >
+                <th key={i} className={'bg-soft! px-2! py-2! ' + (c.kind === 'check' || c.kind === 'step' ? 'text-center!' : '')}>
                   {tx(c.label)}
                   {!c.field && <span className="sr-only"> ({tx('chỉ xem')})</span>}
                 </th>

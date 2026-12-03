@@ -126,9 +126,6 @@ function Users() {
         toolbar={
           <>
             <h2>{tx('Người dùng')}</h2>
-            <span className="text-xs text-mute">
-              {tx('{a} đang hoạt động / {b} tài khoản', { a: users.filter((u) => u.is_active).length, b: users.length })}
-            </span>
             <button className="ml-auto" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               {tx('Thêm')}

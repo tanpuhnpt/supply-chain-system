@@ -13,6 +13,7 @@ import {
   StatGrid,
   TableCard,
   chipClass,
+  chipRowClass,
   panelClass,
   rowClick,
   textButtonClass,
@@ -156,7 +157,7 @@ export function Overview({
   return (
     <>
       {stats && (
-        <StatGrid>
+        <StatGrid trio>
           <StatCard label={tx('Số loại vật tư có tồn')} value={stats.material_count} icon="stock" tone="teal" />
           <StatCard
             label={tx('Cảnh báo tồn thấp')}
@@ -166,9 +167,7 @@ export function Overview({
             tone="coral"
             pressed={level === 'low'}
             onClick={() => setLevel(level === 'low' ? '' : 'low')}
-          >
-            <span className="block text-xs text-mute">{level === 'low' ? tx('Đang lọc, bấm để bỏ') : tx('Bấm để lọc')}</span>
-          </StatCard>
+          />
           <StatCard label={tx('Biến động 24 giờ')} value={stats.moves_24h} icon="swap" tone="sky" />
         </StatGrid>
       )}
@@ -206,31 +205,38 @@ export function Balances({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <div className="flex flex-wrap gap-1.5">
-            {SCOPES.map(([k, label]) => {
-              const active = k === 'stocked' ? inStock(level) : level === k;
-              return (
-                <button key={k} className={chipClass(active)} aria-pressed={active} onClick={() => onLevel(k)}>
-                  {tx(label)}
-                </button>
-              );
-            })}
-          </div>
-          {/* Chỉ vật tư trong kho mới lọc được theo mức tồn; bấm lại nút đang chọn để bỏ */}
-          {inStock(level) && (
-            <div role="group" aria-label={tx('Mức tồn')} className="flex flex-wrap gap-1.5 border-l border-line-strong pl-2">
-              {STOCK_LEVELS.map(([k, label]) => (
-                <button
-                  key={k}
-                  className={chipClass(level === k)}
-                  aria-pressed={level === k}
-                  onClick={() => onLevel(level === k ? 'stocked' : k)}
-                >
-                  {tx(label)}
-                </button>
-              ))}
+          {/* Màn rộng: hai nhóm nút là con của thanh công cụ (`contents`); điện thoại: chung một hàng vuốt ngang */}
+          <div className={'contents phone:flex phone:gap-2 ' + chipRowClass}>
+            <div className="flex flex-wrap gap-1.5 phone:flex-nowrap">
+              {SCOPES.map(([k, label]) => {
+                const active = k === 'stocked' ? inStock(level) : level === k;
+                return (
+                  <button key={k} className={chipClass(active)} aria-pressed={active} onClick={() => onLevel(k)}>
+                    {tx(label)}
+                  </button>
+                );
+              })}
             </div>
-          )}
+            {/* Chỉ vật tư trong kho mới lọc được theo mức tồn; bấm lại nút đang chọn để bỏ */}
+            {inStock(level) && (
+              <div
+                role="group"
+                aria-label={tx('Mức tồn')}
+                className="flex flex-wrap gap-1.5 border-l border-line-strong pl-2 phone:flex-nowrap"
+              >
+                {STOCK_LEVELS.map(([k, label]) => (
+                  <button
+                    key={k}
+                    className={chipClass(level === k)}
+                    aria-pressed={level === k}
+                    onClick={() => onLevel(level === k ? 'stocked' : k)}
+                  >
+                    {tx(label)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </>
       }
     >

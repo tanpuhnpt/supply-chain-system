@@ -83,6 +83,7 @@ const PATHS = {
       <path d="M10 10a2.800 2.800 0 0 0 4 4M4 4l16 16" />
     </>
   ),
+  upload: <path d="M12 15V4M7.500 8.500 12 4l4.500 4.500M5 20h14" />,
   download: <path d="M12 4v11m-4.500-4.500L12 15l4.500-4.500M5 20h14" />,
   imageUpload: (
     <>

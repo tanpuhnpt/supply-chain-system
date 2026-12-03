@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { get, post, put, errorText, toggleItem, fmtDay } from '../api';
+import { get, post, put, patch, errorText, toggleItem, fmtDay } from '../api';
 import type { Po, PoRow, User } from '../types';
 import { useAuth } from '../auth';
 import { msg, useI18n } from '../i18n';
@@ -145,11 +145,13 @@ const STATUS_FILTERS = [
 interface PoStats {
   po_count: number;
   open_count: number;
+  open_line_count: number;
+  open_delivered_count: number;
   unassigned_count: number;
   line_count: number;
-  delivered_count: number;
   overdue_count: number;
   due_soon_count: number;
+  stage_late_po_count: number;
 }
 
 export default function PosPage() {
@@ -186,6 +188,30 @@ export default function PosPage() {
     if (isAdmin) void loadBuyers().then(setBuyers);
   }, [isAdmin]);
 
+  const [confirmDialog, confirm] = useConfirm();
+  const [actionError, setActionError] = useState('');
+  /* Đóng hoặc mở lại PO ngay trên bảng. Đóng thì hỏi lại trước; PO đã đóng không sửa được BOM. */
+  const toggleClosed = async (po: PoRow) => {
+    const closing = po.status === 'open';
+    if (
+      closing &&
+      !(await confirm({
+        title: tx('Đóng PO {po}?', { po: po.po_number }),
+        message: tx('PO đã đóng thì không sửa được BOM. Có thể mở lại sau.'),
+        okText: tx('Đóng PO'),
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await patch(`/pos/${po.id}`, { status: closing ? 'closed' : 'open' });
+      setActionError('');
+      setVersion((v) => v + 1);
+    } catch (e) {
+      setActionError(errorText(e));
+    }
+  };
+
   const done = () => {
     if (creating) list.goTo(1); // PO vừa tạo nằm ở trang đầu
     setAssigning(null);
@@ -198,22 +224,24 @@ export default function PosPage() {
     <div>
       {stats && (
         <StatGrid>
-          <StatCard label={tx('PO đang mở')} value={stats.open_count} icon="purchase" tone="teal">
-            <span className="block text-xs text-mute">{tx('trên {n} PO khớp bộ lọc', { n: stats.po_count })}</span>
-          </StatCard>
-          <StatCard label={tx('Dòng đã giao đủ')} value={`${stats.delivered_count}/${stats.line_count}`} icon="truck" tone="sky">
-            <Progress value={stats.delivered_count} max={stats.line_count} label={tx('Tỷ lệ dòng đã giao đủ')} />
-          </StatCard>
+          <StatCard label={tx('PO đang mở')} value={stats.open_count} icon="purchase" tone="teal" />
+          <StatCard
+            label={tx('Dòng đã giao đủ')}
+            value={`${stats.open_delivered_count}/${stats.open_line_count}`}
+            icon="truck"
+            tone="sky"
+          />
           <StatCard label={tx('Dòng sắp đến hạn')} value={stats.due_soon_count} icon="clock" tone="amber" />
-          {/* Điện thoại ẩn thẻ này để ba thẻ còn lại nằm một hàng; tổng số dòng đã có ở thẻ "Dòng đã giao đủ" */}
-          {!isAdmin && (
-            <StatCard className="phone:hidden" label={tx('Tổng dòng vật tư')} value={stats.line_count} icon="layers" tone="coral">
-              <span className="block text-xs text-mute">{tx('cộng trên các PO khớp bộ lọc')}</span>
-            </StatCard>
-          )}
+          <StatCard
+            label={tx('PO làm mẫu trễ')}
+            value={stats.stage_late_po_count}
+            icon="alert"
+            tone="coral"
+            alert={stats.stage_late_po_count > 0}
+          />
         </StatGrid>
       )}
-      <ErrorMsg error={list.error || statsError} />
+      <ErrorMsg error={actionError || list.error || statsError} />
       <TableCard
         footer={<Pagination {...list.pager} />}
         toolbar={
@@ -275,11 +303,14 @@ export default function PosPage() {
                   <Badge tone={p.status === 'open' ? 'info' : 'neutral'}>{p.status === 'open' ? tx('Đang mở') : tx('Đã đóng')}</Badge>
                 </td>
                 <td data-label={tx('Giao hàng')}>
-                  <div className="w-32">
-                    <div className="mb-1 text-xs text-mute tabular-nums">
+                  <div className="w-32 phone:w-auto">
+                    <div className="mb-1 text-xs text-mute tabular-nums phone:mb-0">
                       {tx('{a}/{b} dòng', { a: p.delivered_count, b: p.line_count })}
                     </div>
-                    <Progress value={p.delivered_count} max={p.line_count} label={tx('Giao hàng PO {po}', { po: p.po_number })} />
+                    {/* Điện thoại chỉ ghi số dòng */}
+                    <div className="phone:hidden">
+                      <Progress value={p.delivered_count} max={p.line_count} label={tx('Giao hàng PO {po}', { po: p.po_number })} />
+                    </div>
                   </div>
                 </td>
                 <td data-label={tx('Sắp đến hạn')}>
@@ -319,6 +350,14 @@ export default function PosPage() {
                         <Icon name="users" />
                       </button>
                     )}
+                    <button
+                      className={rowIconClass}
+                      title={p.status === 'open' ? tx('Đóng PO') : tx('Mở lại PO')}
+                      aria-label={p.status === 'open' ? tx('Đóng PO {po}', { po: p.po_number }) : tx('Mở lại PO {po}', { po: p.po_number })}
+                      onClick={() => void toggleClosed(p)}
+                    >
+                      <Icon name={p.status === 'open' ? 'lock' : 'unlock'} />
+                    </button>
                     <Icon name="next" size={16} className="text-mute phone:hidden" />
                   </div>
                 </td>
@@ -336,6 +375,7 @@ export default function PosPage() {
           </tbody>
         </table>
       </TableCard>
+      {confirmDialog}
       {assigning && <AssignModal po={assigning} buyers={buyers} onClose={() => setAssigning(null)} onDone={done} />}
       {creating && <CreateModal buyers={buyers} isAdmin={isAdmin} onClose={() => setCreating(false)} onDone={done} />}
     </div>
