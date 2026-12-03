@@ -8,6 +8,7 @@ import { chipClass, iconButtonClass, linkButtonClass, textButtonClass, useDismis
 import { NOTIFICATION_GROUPS, notificationParts, type NotificationGroup } from './notifications';
 import { useServerEvents } from './serverEvents';
 import UserMenu from './UserMenu';
+import PdfDialog from './PdfDialog';
 import type { Notification, NotificationList, Role, User } from './types';
 import Login from './pages/Login';
 
@@ -267,6 +268,7 @@ function Shell({ user, onLogout, children }: { user: User; onLogout: () => void;
       <main id="noi-dung" className={width + (fill ? 'py-2' : 'py-5 phone:py-4') + ' phone:pb-[calc(5rem+env(safe-area-inset-bottom))]'}>
         <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>{children}</Suspense>
       </main>
+      <PdfDialog />
     </div>
   );
 }

@@ -31,15 +31,35 @@ export const post = <T = unknown>(u: string, b?: unknown) => api<T>('POST', u, b
 export const patch = <T = unknown>(u: string, b: unknown) => api<T>('PATCH', u, b);
 export const put = <T = unknown>(u: string, b: unknown) => api<T>('PUT', u, b);
 
-/** Mở PDF trong thẻ mới: tải blob để hiện lỗi gọn nếu phiên hết hạn hoặc dữ liệu sai. */
+export interface PdfFile {
+  /** Địa chỉ blob; nơi hiển thị thu hồi khi đóng. */
+  url: string;
+  name: string;
+}
+type PdfViewer = (file: PdfFile) => void;
+let viewer: PdfViewer | null = null;
+/** Hộp xem PDF (PdfDialog) đăng ký ở đây; trả về hàm hủy đăng ký. */
+export function setPdfViewer(show: PdfViewer) {
+  viewer = show;
+  return () => {
+    viewer = null;
+  };
+}
+
+/** Xem PDF trong hộp trên trang đang mở. Màn hình cảm ứng (cùng điều kiện `touch` trong styles.css) và trình duyệt
+    không có trình xem PDF thì mở thẻ mới, vì khung nhúng ở đó không hiện được đủ trang.
+    Tải blob trước để hiện lỗi gọn nếu phiên hết hạn hoặc dữ liệu sai. */
 async function showPdf(url: string, init: RequestInit = {}) {
+  const inPage = viewer !== null && navigator.pdfViewerEnabled && !window.matchMedia('(width < 40rem), (pointer: coarse)').matches;
   // Mở thẻ ngay trong lúc người dùng bấm (mở sau khi tải xong dễ bị trình duyệt chặn)
-  const tab = window.open('', '_blank');
+  const tab = inPage ? null : window.open('', '_blank');
   try {
     const res = await send('/api' + url, { credentials: 'same-origin', ...init });
     if (!res.ok) throw await responseError(res);
     const blob = URL.createObjectURL(await res.blob());
-    if (tab) tab.location.href = blob;
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'phieu.pdf';
+    if (inPage && viewer) viewer({ url: blob, name });
+    else if (tab) tab.location.href = blob;
     else if (!window.open(blob, '_blank'))
       throw new UiError(txNow('Trình duyệt chặn mở thẻ mới. Hãy cho phép cửa sổ bật lên rồi bấm "Xem PDF".'));
   } catch (e) {
