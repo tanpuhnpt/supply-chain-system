@@ -1,12 +1,12 @@
 /* Biểu đồ Gantt của một PO: mỗi dòng vật tư một hàng. Thanh mảnh trên cùng là chu kỳ sản xuất (phát hợp đồng → dự kiến hoàn thành);
-   dòng đã có tiến độ làm mẫu có thêm hai làn dự kiến và thực tế, mỗi giai đoạn một đoạn màu (nhập tay); chấm đỏ là bình luận. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { errorText, get, post, put, fmtDate, STATUS_LABEL } from '../../api';
+   dòng đã có tiến độ làm mẫu có thêm một hàng: khối màu mỗi giai đoạn là dự kiến, vạch nét đứt bên dưới là thực tế (nhập tay); chấm đỏ là bình luận. */
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { errorText, get, put, fmtDate, STATUS_LABEL } from '../../api';
 import { pickName, useI18n } from '../../i18n';
 import { Icon } from '../../icons';
 import { MentionText, type Mentionable } from '../../mentions';
 import { useServerEvents } from '../../serverEvents';
-import { ErrorMsg, Modal, ModalFooter, commentClass, panelClass, segmentClass, segmentGroupClass, statusClass } from '../../ui';
+import { ErrorMsg, Modal, ModalFooter, commentClass, panelClass, segmentClass, segmentGroupClass, statusClass, useConfirm } from '../../ui';
 import { actualSpanOf, barOf, dateParts, dayOfTime, rangeOf, spanOf, weekday, type GanttView } from './timeline';
 import type { LineStages, PoComment, PoLine, StageKey, StageRow } from '../../types';
 
@@ -21,7 +21,7 @@ const STAGES: StageKey[] = ['mold_shipping', 'trial_planning', 'trial_run', 'ins
 type Show = 'plan' | 'actual' | 'both';
 /** Màu giai đoạn: một dải teal theo màu thương hiệu, nhạt → đậm theo thứ tự thực hiện, để thấy ngay giai đoạn trước/sau.
     Không dùng đỏ (trễ hạn), cam (sắp đến hạn), xanh lá (đã giao) để khỏi lẫn nghĩa. Chữ: ink trên ba bậc nhạt, trắng trên ba bậc đậm
-    (tương phản ≥ 4.5:1). Dự kiến: nền gần trắng, viền đứt cùng màu bậc; thực tế: nền đặc. */
+    (tương phản ≥ 4.5:1). Dự kiến: nền đặc; thực tế: nền gần trắng, viền đứt cùng màu bậc. */
 const RAMP: Record<StageKey, { fill: string; edge: string; text: string }> = {
   mold_shipping: { fill: 'bg-[#bfeae2]', edge: 'border-[#7fcfc2]', text: 'text-ink' },
   trial_planning: { fill: 'bg-[#8bd8cb]', edge: 'border-[#4fbcab]', text: 'text-ink' },
@@ -30,8 +30,11 @@ const RAMP: Record<StageKey, { fill: string; edge: string; text: string }> = {
   production_check: { fill: 'bg-[#07625a]', edge: 'border-[#064e48]', text: 'text-white' },
   shipment: { fill: 'bg-[#0b3f3b]', edge: 'border-[#062a27]', text: 'text-white' },
 };
-const PLAN_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `bg-page text-ink ${c.edge}`])) as Record<StageKey, string>;
-const ACTUAL_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `${c.fill} ${c.edge} ${c.text}`])) as Record<
+const DASHED_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `bg-page text-ink ${c.edge}`])) as Record<
+  StageKey,
+  string
+>;
+const SOLID_COLOR = Object.fromEntries(Object.entries(RAMP).map(([k, c]) => [k, `${c.fill} ${c.edge} ${c.text}`])) as Record<
   StageKey,
   string
 >;
@@ -128,20 +131,16 @@ function DayComments({
 
 /** Nhập tiến độ các giai đoạn làm mẫu của một dòng (chỉ dòng đang ở trạng thái Đang làm mẫu). */
 type StageDates = Omit<StageRow, 'stage'>;
-const DATE_FIELDS = ['planned_start', 'planned_end', 'actual_start', 'actual_end'] as const;
 function StagesEditor({
   line,
   current,
   onClose,
   onSaved,
-  onChanged,
 }: {
   line: PoLine;
   current: StageRow[];
   onClose: () => void;
   onSaved: () => void;
-  /** Đã ghi qua thao tác nhanh (form vẫn mở): tải lại biểu đồ. */
-  onChanged: () => void;
 }) {
   const { t } = useI18n();
   const [rows, setRows] = useState(
@@ -163,6 +162,7 @@ function StagesEditor({
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDialog, confirm] = useConfirm();
   const set = (s: StageKey, k: keyof StageDates, v: string) => setRows((r) => ({ ...r, [s]: { ...r[s], [k]: v || null } }));
 
   const send = async (stages: StageRow[]) => {
@@ -175,82 +175,93 @@ function StagesEditor({
       setBusy(false);
     }
   };
-  /* Bắt đầu / xong hôm nay: ghi ngay, chỉ cập nhật ngày thực tế của giai đoạn đó trong form (giữ phần đang sửa khác). */
-  const quick = async (s: StageKey, action: 'start' | 'finish') => {
-    setBusy(true);
-    try {
-      const r = await post<{ actual_start: string | null; actual_end: string | null }>(`/lines/${line.id}/stages/${s}/${action}`, {});
-      setRows((cur) => ({ ...cur, [s]: { ...cur[s], actual_start: r.actual_start, actual_end: r.actual_end } }));
-      setError('');
-      onChanged();
-    } catch (e) {
-      setError(errorText(e));
-    }
-    setBusy(false);
+  const clearAll = async () => {
+    const ok = await confirm({
+      title: t('gantt.clearTitle'),
+      message: t('gantt.clearMessage', { code: line.line_code }),
+      okText: t('gantt.clearOk'),
+      danger: true,
+    });
+    if (ok) await send([]);
   };
-  const input = (s: StageKey, k: keyof StageDates, label: string) => (
-    <input type="date" value={rows[s][k] ?? ''} aria-label={label} onChange={(e) => set(s, k, e.target.value)} />
+  /* Bắt đầu / xong hôm nay: chỉ điền vào form, bấm "Lưu" mới ghi (đóng hộp là bỏ). Ngày theo giờ Việt Nam. */
+  const quick = (s: StageKey, action: 'start' | 'finish') =>
+    set(s, action === 'start' ? 'actual_start' : 'actual_end', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }));
+  const input = (s: StageKey, k: keyof StageDates) => (
+    <input
+      type="date"
+      className="w-full min-w-0 px-1.5"
+      value={rows[s][k] ?? ''}
+      aria-label={`${t(STAGE_LABEL[s])}: ${t(k.startsWith('planned') ? 'gantt.stagePlanned' : 'gantt.stageActual')} ${t(k.endsWith('start') ? 'gantt.stageFrom' : 'gantt.stageTo')}`}
+      onChange={(e) => set(s, k, e.target.value)}
+    />
   );
+  /* Hai hàng của mỗi thẻ dùng chung ba cột: tên hàng, từ ngày, đến ngày. Điện thoại: tên hàng nằm riêng một dòng để ô ngày đủ rộng. */
+  const dateGrid = 'grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1.5 phone:grid-cols-2';
 
   return (
-    <Modal title={t('gantt.stagesTitle', { code: line.line_code })} onClose={onClose} wide>
-      <p className="mb-2 text-xs text-mute">{t('gantt.stagesHint')}</p>
-      <div className="max-h-[60vh] overflow-auto">
-        <div className="grid grid-cols-[minmax(7rem,1fr)_repeat(4,auto)_minmax(6.5rem,auto)] items-center gap-x-2 gap-y-1.5">
-          <span />
-          <span className="col-span-2 text-xs font-semibold text-mute">{t('gantt.stagePlanned')}</span>
-          <span className="col-span-2 text-xs font-semibold text-mute">{t('gantt.stageActual')}</span>
-          <span />
-          {STAGES.map((s) => {
+    <>
+      <Modal
+        title={t('gantt.stagesTitle', { code: line.line_code })}
+        // Đang hỏi xác nhận thì Esc chỉ đóng hộp xác nhận
+        onClose={() => !confirmDialog && onClose()}
+        wide="xl"
+      >
+        {/* Thẻ mỗi giai đoạn: hai cột khi đủ rộng, một cột khi hẹp; không bao giờ cuộn ngang */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-2.5">
+          {STAGES.map((s, i) => {
             const name = t(STAGE_LABEL[s]);
+            const action = !rows[s].actual_start ? 'start' : !rows[s].actual_end ? 'finish' : null;
+            const actionText = action === 'start' ? t('gantt.startToday') : t('gantt.finishToday');
             return (
-              <div key={s} className="contents">
-                <span className="text-sm font-medium">{name}</span>
-                {DATE_FIELDS.map((k) => (
-                  <span key={k}>
-                    {input(
-                      s,
-                      k,
-                      `${name}: ${t(k.startsWith('planned') ? 'gantt.stagePlanned' : 'gantt.stageActual')} ${t(k.endsWith('start') ? 'gantt.stageFrom' : 'gantt.stageTo')}`,
-                    )}
+              <section key={s} data-stage={s} className="min-w-0 rounded-2xl border border-line p-2.5">
+                <div className="mb-2 flex min-h-8 items-center gap-2">
+                  {/* Số thứ tự cùng màu với đoạn của giai đoạn trên biểu đồ */}
+                  <span
+                    className={'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ' + SOLID_COLOR[s]}
+                    aria-hidden="true"
+                  >
+                    {i + 1}
                   </span>
-                ))}
-                <span>
-                  {!rows[s].actual_start ? (
+                  <span className="min-w-0 flex-1 text-sm font-semibold">{name}</span>
+                  {action && (
                     <button
-                      className="min-h-8 px-2.5 py-1 text-xs whitespace-nowrap"
+                      className="min-h-8 shrink-0 px-2.5 py-1 text-xs whitespace-nowrap"
                       disabled={busy}
-                      aria-label={`${name}: ${t('gantt.startToday')}`}
-                      onClick={() => void quick(s, 'start')}
+                      aria-label={`${name}: ${actionText}`}
+                      onClick={() => quick(s, action)}
                     >
-                      {t('gantt.startToday')}
+                      {actionText}
                     </button>
-                  ) : !rows[s].actual_end ? (
-                    <button
-                      className="min-h-8 px-2.5 py-1 text-xs whitespace-nowrap"
-                      disabled={busy}
-                      aria-label={`${name}: ${t('gantt.finishToday')}`}
-                      onClick={() => void quick(s, 'finish')}
-                    >
-                      {t('gantt.finishToday')}
-                    </button>
-                  ) : null}
-                </span>
-              </div>
+                  )}
+                </div>
+                <div className={dateGrid}>
+                  <span className="phone:hidden" />
+                  <span className="text-xs text-mute">{t('gantt.stageFrom')}</span>
+                  <span className="text-xs text-mute">{t('gantt.stageTo')}</span>
+                  <span className="text-xs font-semibold text-mute phone:col-span-2">{t('gantt.stagePlanned')}</span>
+                  {input(s, 'planned_start')}
+                  {input(s, 'planned_end')}
+                  <span className="text-xs font-semibold text-mute phone:col-span-2">{t('gantt.stageActual')}</span>
+                  {input(s, 'actual_start')}
+                  {input(s, 'actual_end')}
+                </div>
+              </section>
             );
           })}
         </div>
-      </div>
-      <ErrorMsg error={error} />
-      <ModalFooter>
-        <button disabled={busy} onClick={() => void send([])}>
-          {t('gantt.stagesClear')}
-        </button>
-        <button disabled={busy} onClick={() => void send(STAGES.map((s) => ({ stage: s, ...rows[s] })))}>
-          {t('gantt.stagesSave')}
-        </button>
-      </ModalFooter>
-    </Modal>
+        <ErrorMsg error={error} />
+        <ModalFooter>
+          <button disabled={busy} onClick={() => void clearAll()}>
+            {t('gantt.stagesClear')}
+          </button>
+          <button disabled={busy} onClick={() => void send(STAGES.map((s) => ({ stage: s, ...rows[s] })))}>
+            {t('gantt.stagesSave')}
+          </button>
+        </ModalFooter>
+      </Modal>
+      {confirmDialog}
+    </>
   );
 }
 
@@ -382,7 +393,8 @@ export default function Gantt({
   }
 
   const isWeekend = (day: number) => weekday(day) >= 5;
-  const columnClass = (day: number) => (day === today ? 'bg-brand-soft ' : isWeekend(day) ? 'bg-soft ' : '');
+  /* Hôm nay dùng xanh dương: khác màu thương hiệu, cuối tuần và các màu trạng thái (đỏ, cam, xanh lá). */
+  const columnClass = (day: number) => (day === today ? 'bg-blue-100 ' : isWeekend(day) ? 'bg-soft ' : '');
 
   /* Bình luận của một dòng theo từng ngày. */
   const onDay = (lineId: number, day: number) => dated.filter((c) => c.po_line_id === lineId && c.day === day);
@@ -423,11 +435,11 @@ export default function Gantt({
             {show === 'both' && (
               <span className="flex items-center gap-3 text-xs text-mute" aria-hidden="true">
                 <span className="flex items-center gap-1">
-                  <span className="inline-block h-3 w-5 rounded-sm border-[1.5px] border-dashed border-[#4fbcab] bg-page" />
+                  <span className="inline-block h-3 w-5 rounded-sm border border-[#07625a] bg-[#0a7c72]" />
                   {t('gantt.planLane')}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="inline-block h-3 w-5 rounded-sm border border-[#07625a] bg-[#0a7c72]" />
+                  <span className="inline-block w-5 border-t-[3px] border-dashed border-[#0b3f3b]" />
                   {t('gantt.actualLane')}
                 </span>
               </span>
@@ -489,13 +501,24 @@ export default function Gantt({
                         // Chế độ tuần: chỉ ô thứ Hai có nhãn, nhãn được tràn sang hai ô bên cạnh
                         className={
                           'flex shrink-0 items-center justify-center border-r border-line text-[11px] whitespace-nowrap ' +
-                          (view === 'week' && labelled ? 'relative z-[1] ' : '') +
+                          (view === 'week' && (labelled || day === today) ? 'relative z-[1] ' : '') +
                           columnClass(day) +
-                          (day === today ? 'font-bold text-brand-strong' : isWeekend(day) ? 'text-mute' : 'text-slate-700')
+                          (day === today ? 'font-bold' : isWeekend(day) ? 'text-mute' : 'text-slate-700')
                         }
                         style={{ width: dayWidth }}
                       >
-                        {labelled && <span className={view === 'week' ? 'absolute left-1/2 -translate-x-1/2' : ''}>{dayText(day)}</span>}
+                        {(labelled || day === today) && (
+                          <span
+                            data-today={day === today || undefined}
+                            className={
+                              (view === 'week' ? 'absolute left-1/2 -translate-x-1/2 ' : '') +
+                              (day === today ? 'z-[1] rounded-full bg-blue-600 px-1.5 py-0.5 text-white' : '')
+                            }
+                          >
+                            {/* Chế độ tuần, cột hẹp: hôm nay không phải thứ Hai thì chỉ ghi số ngày */}
+                            {labelled ? dayText(day) : dateParts(day).d}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
@@ -507,7 +530,18 @@ export default function Gantt({
               {/* Lưới nền dùng chung cho mọi hàng */}
               <div className="absolute inset-y-0 flex" style={{ left: LEFT, width }} aria-hidden="true">
                 {columns.map((day) => (
-                  <div key={day} className={'shrink-0 border-r border-line/60 ' + columnClass(day)} style={{ width: dayWidth }} />
+                  <div
+                    key={day}
+                    className={
+                      'shrink-0 border-r border-line/60 ' +
+                      columnClass(day) +
+                      // Vạch dọc giữa cột hôm nay, nằm dưới các thanh và chấm bình luận
+                      (day === today
+                        ? 'relative after:absolute after:inset-y-0 after:left-1/2 after:-ml-px after:w-0.5 after:bg-blue-600'
+                        : '')
+                    }
+                    style={{ width: dayWidth }}
+                  />
                 ))}
               </div>
 
@@ -584,69 +618,91 @@ export default function Gantt({
                           })}
                         />
                       )}
-                      {(['plan', 'actual'] as const)
-                        .filter((lane) => (show === 'both' || show === lane) && stagesOf.has(line.id))
-                        .map((lane) => {
-                          const top = show === 'both' ? (lane === 'plan' ? 20 : 50) : 32;
-                          return (
-                            <div key={lane} data-lane={lane} className="absolute inset-x-0" style={{ top, height: 26 }}>
-                              {stagesOf.get(line.id)!.map((r) => {
-                                const name = t(STAGE_LABEL[r.stage]);
-                                const plan = spanOf(r.planned_start, r.planned_end);
-                                if (lane === 'plan') {
-                                  if (!plan) return null;
-                                  const w = (plan.end - plan.start + 1) * dayWidth;
-                                  return (
-                                    <div
-                                      key={r.stage}
-                                      data-seg="plan"
-                                      data-stage={r.stage}
-                                      title={t('gantt.segPlan', { stage: name, from: fullDate(plan.start), to: fullDate(plan.end) })}
-                                      className={
-                                        'absolute flex h-6 items-center overflow-hidden rounded-md border-[1.5px] border-dashed px-1.5 text-[11px] font-semibold whitespace-nowrap ' +
-                                        PLAN_COLOR[r.stage]
-                                      }
-                                      style={{ left: x(plan.start), width: w }}
-                                    >
-                                      {w >= 90 && name}
-                                    </div>
-                                  );
+                      {/* Cả hai: một hàng, khối đặc là dự kiến, vạch nét đứt ngay dưới là thực tế (phần quá dự kiến màu đỏ).
+                          Chỉ xem một loại: mỗi giai đoạn là một khối có tên (dự kiến đặc, thực tế nét đứt). */}
+                      {(stagesOf.get(line.id) ?? []).map((r) => {
+                        const name = t(STAGE_LABEL[r.stage]);
+                        const plan = spanOf(r.planned_start, r.planned_end);
+                        const a = actualSpanOf(r.actual_start, r.actual_end, today);
+                        const span = (from: number, to: number) => ({ left: x(from), width: (to - from + 1) * dayWidth });
+                        const late = a && plan ? Math.max(0, a.end - plan.end) : 0;
+                        const actualTitle = a
+                          ? [
+                              t('gantt.segActual', {
+                                stage: name,
+                                from: fullDate(a.start),
+                                to: a.running ? t('gantt.segRunning') : fullDate(a.end),
+                              }),
+                              late > 0 ? t('gantt.segLate', { n: late }) : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : '';
+                        const block =
+                          'absolute flex h-6 items-center overflow-hidden rounded-md px-1.5 text-[11px] font-semibold whitespace-nowrap ';
+                        return (
+                          <Fragment key={r.stage}>
+                            {show !== 'actual' && plan && (
+                              <div
+                                data-seg="plan"
+                                data-stage={r.stage}
+                                title={t('gantt.segPlan', { stage: name, from: fullDate(plan.start), to: fullDate(plan.end) })}
+                                className={block + 'border ' + SOLID_COLOR[r.stage]}
+                                style={{ ...span(plan.start, plan.end), top: show === 'both' ? 24 : 32 }}
+                              >
+                                {(plan.end - plan.start + 1) * dayWidth >= 90 && name}
+                              </div>
+                            )}
+                            {show === 'actual' && a && (
+                              <div
+                                data-seg="actual"
+                                data-stage={r.stage}
+                                data-late={late > 0}
+                                title={actualTitle}
+                                className={
+                                  block +
+                                  'border-[1.5px] border-dashed ' +
+                                  DASHED_COLOR[r.stage] +
+                                  (late > 0 ? ' ring-2 ring-danger ring-offset-1' : '')
                                 }
-                                const a = actualSpanOf(r.actual_start, r.actual_end, today);
-                                if (!a) return null;
-                                const w = (a.end - a.start + 1) * dayWidth;
-                                const late = plan ? Math.max(0, a.end - plan.end) : 0;
-                                const title = [
-                                  t('gantt.segActual', {
-                                    stage: name,
-                                    from: fullDate(a.start),
-                                    to: a.running ? t('gantt.segRunning') : fullDate(a.end),
-                                  }),
-                                  late > 0 ? t('gantt.segLate', { n: late }) : '',
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ');
-                                return (
-                                  <div
-                                    key={r.stage}
-                                    data-seg="actual"
-                                    data-stage={r.stage}
-                                    data-late={late > 0}
-                                    title={title}
-                                    className={
-                                      'absolute flex h-6 items-center overflow-hidden rounded-md border px-1.5 text-[11px] font-semibold whitespace-nowrap ' +
-                                      ACTUAL_COLOR[r.stage] +
-                                      (late > 0 ? ' ring-2 ring-danger ring-offset-1' : '')
-                                    }
-                                    style={{ left: x(a.start), width: w }}
-                                  >
-                                    {w >= 90 && name}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        })}
+                                style={{ ...span(a.start, a.end), top: 32 }}
+                              >
+                                {(a.end - a.start + 1) * dayWidth >= 90 && name}
+                              </div>
+                            )}
+                            {show === 'both' && a && (
+                              <div
+                                data-seg="actual"
+                                data-stage={r.stage}
+                                data-late={late > 0}
+                                title={actualTitle}
+                                // Cao hơn nét vẽ để dễ rê chuột; hai vạch đứng ở hai đầu tách các giai đoạn liền nhau
+                                className="absolute h-3"
+                                style={{ ...span(a.start, a.end), top: 52 }}
+                              >
+                                <span className="absolute inset-y-0 left-0 w-0.5 bg-[#0b3f3b]" />
+                                {!a.running && (
+                                  <span className={'absolute inset-y-0 right-0 w-0.5 ' + (late > 0 ? 'bg-danger' : 'bg-[#0b3f3b]')} />
+                                )}
+                                {/* Đoạn trong hạn dự kiến, rồi đoạn quá hạn */}
+                                {(!plan || a.start <= plan.end) && (
+                                  <span
+                                    className="absolute top-1/2 -mt-px border-t-[3px] border-dashed border-[#0b3f3b]"
+                                    style={{ left: 0, width: ((plan ? Math.min(a.end, plan.end) : a.end) - a.start + 1) * dayWidth }}
+                                  />
+                                )}
+                                {plan && late > 0 && (
+                                  <span
+                                    data-late-part
+                                    className="absolute top-1/2 right-0 -mt-px border-t-[3px] border-dashed border-danger"
+                                    style={{ width: (a.end - Math.max(a.start, plan.end + 1) + 1) * dayWidth }}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </Fragment>
+                        );
+                      })}
                       {daysOf(line.id)
                         .filter((day) => day >= start && day <= end)
                         .map((day) => {
@@ -687,7 +743,6 @@ export default function Gantt({
             setEditing(null);
             setReload((n) => n + 1);
           }}
-          onChanged={() => setReload((n) => n + 1)}
         />
       )}
 

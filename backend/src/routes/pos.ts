@@ -657,36 +657,6 @@ linesRouter.put(
   }),
 );
 
-// Thao tác nhanh: bắt đầu hoặc xong một giai đoạn hôm nay (chỉ ghi ngày còn trống; xong thì cũng ghi ngày bắt đầu nếu thiếu)
-linesRouter.post(
-  '/:id/stages/:stage/:action',
-  wrap(async (req, res) => {
-    const id = idParam(req.params.id);
-    const line = await assertLineAccess(req.user, id);
-    const { stage, action } = parse(z.object({ stage: z.enum(STAGES), action: z.enum(['start', 'finish']) }), req.params);
-    const row = await tx(async (db) => {
-      await lockRow(db, 'purchase_orders', Number(line.po_id));
-      await lockRow(db, 'po_lines', id);
-      const cur = await db.poLine.findUniqueOrThrow({ where: { id }, select: { status: true } });
-      if (cur.status !== 'prototyping') throw bad('line_not_prototyping');
-      // Ngày theo giờ Việt Nam (người dùng bấm lúc 6h sáng thì vẫn là hôm nay, không phải hôm qua theo UTC)
-      const today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }));
-      const prev = await db.poLineStage.findUnique({ where: { po_line_id_stage: { po_line_id: id, stage } } });
-      const actual_start = prev?.actual_start ?? today;
-      if (actual_start > today) throw bad('stage_range_invalid'); // ngày bắt đầu nhập trước nằm trong tương lai
-      const actual_end = action === 'finish' ? (prev?.actual_end ?? today) : (prev?.actual_end ?? null);
-      const saved = await db.poLineStage.upsert({
-        where: { po_line_id_stage: { po_line_id: id, stage } },
-        create: { po_line_id: id, stage, actual_start, actual_end },
-        update: { actual_start, actual_end },
-      });
-      await publish(db, { type: 'stages', po: Number(line.po_id), line: id });
-      return saved;
-    });
-    res.json({ stage, actual_start: ymd(row.actual_start), actual_end: ymd(row.actual_end) });
-  }),
-);
-
 linesRouter.get(
   '/:id/history',
   wrap(async (req, res) => {

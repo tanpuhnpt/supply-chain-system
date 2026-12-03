@@ -68,7 +68,7 @@ Dùng Issues trên GitHub cho mọi việc cần làm: lỗi, tính năng mới,
 ## 4. Pull Request
 
 - Mở PR vào `dev`, không vào `main`.
-- Mô tả PR gồm: làm gì, vì sao, cách kiểm tra.
+- Mô tả PR gồm: làm gì, vì sao.
 - Trước khi mở PR, chạy ở máy local:
 
   ```bash
