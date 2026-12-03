@@ -5,7 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'backend/src/generated/**', 'backend/uploads/**', '.claude/**', 'backend/.agents/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', 'backend/src/generated/**', 'backend/uploads/**', '.claude/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

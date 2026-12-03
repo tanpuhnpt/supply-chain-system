@@ -11,8 +11,8 @@ const DEMO_CATEGORIES = {
   c6: { vi: 'Bao bì ngoài', zh: '外包装' },
 }
 
-/** Ba kho dùng cho dữ liệu mẫu. */
-export const LOCATIONS = [
+/** Ba kho tạo sẵn khi seed. */
+const LOCATIONS = [
   { code: 'Supplier', note: 'Hàng đang gửi tại nhà cung cấp, chờ chuyển về' },
   { code: 'Warehouse', note: 'Kho chính tại xưởng: nguyên liệu, phụ kiện, bao bì' },
   { code: 'Office', note: 'Tủ mẫu và vật tư văn phòng' },
@@ -124,16 +124,11 @@ async function reset() {
   await fs.mkdir(config.uploadDir, { recursive: true })
 }
 
-/** `npm run seed`: tài khoản (admin, buyer1, buyer2, kho1), ba kho và dữ liệu giả cỡ nhỏ. `-- --reset` xóa dữ liệu cũ trước. */
+/** `npm run seed`: tài khoản (admin, buyer1, buyer2, kho1) và ba kho. `-- --reset` xóa dữ liệu cũ trước. */
 async function main() {
-  if (process.env.NODE_ENV === 'production') throw new Error('Không chạy seed dữ liệu giả trên production')
+  if (process.env.NODE_ENV === 'production') throw new Error('Không chạy seed trên production: tạo tài khoản mẫu với mật khẩu công khai')
   if (process.argv.includes('--reset')) await reset()
   await seed({ demo: true, samples: false })
-  const { seedBulk } = await import('./seed-bulk.js')
-  console.table(await seedBulk())
-  // Báo luôn các giai đoạn làm mẫu đã trễ, như máy chủ sẽ làm lúc khởi động
-  const { checkLateStages } = await import('../src/stageAlerts.js')
-  console.log(`Giai đoạn làm mẫu trễ đã báo: ${await checkLateStages()}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
