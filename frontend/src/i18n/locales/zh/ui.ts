@@ -501,4 +501,9 @@ export const zhUi = {
   'Chế độ hình ảnh tiêu chuẩn': '标准图片模式',
   'Bật thì ảnh trên phiếu PDF to gấp đôi.': '开启后，PDF 单据中的图片放大一倍。',
   'Thêm dòng': '添加行',
+  'Thu nhỏ': '缩小',
+  'Phóng to': '放大',
+  'Vừa khung': '适合宽度',
+  In: '打印',
+  'Không hiển thị được PDF. Hãy tải xuống để xem.': '无法显示 PDF。请下载后查看。',
 } as const satisfies Record<string, string>;
