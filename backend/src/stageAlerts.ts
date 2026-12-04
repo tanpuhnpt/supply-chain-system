@@ -30,10 +30,14 @@ export async function checkLateStages() {
       FROM po_lines l
       WHERE l.id = s.po_line_id AND s.late_notified_at IS NULL AND ${STAGE_LATE}
       RETURNING s.po_line_id, s.stage, to_char(s.planned_end, 'DD/MM/YYYY') AS planned_end, l.line_code, l.po_id`;
+    // Người nhận theo PO, lấy một lần cho mỗi PO
+    const recipients = new Map<string, Promise<number[]>>();
     for (const r of late) {
+      const key = String(r.po_id);
+      if (!recipients.has(key)) recipients.set(key, poStakeholders(db, r.po_id));
       await notify(
         db,
-        await poStakeholders(db, r.po_id),
+        await recipients.get(key)!,
         'stage_late',
         'po_lines',
         r.po_line_id,

@@ -19,12 +19,12 @@ import {
 } from '../../ui';
 import { type FormProps } from './forms';
 
-export const TYPE_LABEL: Record<StockTransaction['type'], UiText> = {
+const TYPE_LABEL: Record<StockTransaction['type'], UiText> = {
   inbound: msg('Nhập'),
   outbound: msg('Xuất'),
   adjustment: msg('Kiểm kê'),
 };
-export const TYPE_TONE: Record<StockTransaction['type'], Tone> = { inbound: 'ok', outbound: 'info', adjustment: 'warn' };
+const TYPE_TONE: Record<StockTransaction['type'], Tone> = { inbound: 'ok', outbound: 'info', adjustment: 'warn' };
 
 export const RANGES = [
   ['today', msg('Hôm nay')],

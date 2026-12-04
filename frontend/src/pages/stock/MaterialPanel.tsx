@@ -73,7 +73,7 @@ function Threshold({ material, editable, onSaved }: { material: MaterialDetail; 
   );
 }
 
-export type MaterialAction = 'inbound' | 'outbound' | 'stocktake' | 'history';
+type MaterialAction = 'inbound' | 'outbound' | 'stocktake' | 'history';
 
 export function MaterialPanel({
   material,

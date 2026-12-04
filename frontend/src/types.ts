@@ -15,7 +15,7 @@ export interface User {
 
 export type LineStatus = 'pending' | 'inquiry' | 'prototyping' | 'in_production' | 'half_delivery' | 'delivered';
 
-export interface Assignee {
+interface Assignee {
   id: number;
   full_name: string;
 }

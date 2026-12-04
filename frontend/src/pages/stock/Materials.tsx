@@ -21,7 +21,7 @@ import {
 } from '../../ui';
 
 /** Màu hạng 1, 2, 3 trong bảng xuất nhiều. */
-export const RANK_COLORS = ['bg-amber-200 text-amber-950', 'bg-teal-100 text-teal-800', 'bg-sky-100 text-sky-800'];
+const RANK_COLORS = ['bg-amber-200 text-amber-950', 'bg-teal-100 text-teal-800', 'bg-sky-100 text-sky-800'];
 
 /** Bảng xếp hạng vật tư xuất nhiều. Luôn đủ 5 hàng để khung không đổi chiều cao khi dữ liệu ít hay nhiều. */
 /** `collapse`: thu gọn được (điện thoại), chỉ còn tiêu đề; bấm tiêu đề để mở hoặc gọn lại. */
@@ -116,19 +116,19 @@ export function TopUsed({
 
 /** '' = mọi vật tư; 'stocked' = vật tư trong kho (đã có biến động kho hoặc đã đặt ngưỡng); 'unstocked' = các vật tư còn lại;
     'low', 'empty' lọc tiếp trong số vật tư trong kho. */
-export type Level = '' | 'stocked' | 'unstocked' | 'low' | 'empty';
-export const SCOPES: readonly (readonly [Level, UiText])[] = [
+type Level = '' | 'stocked' | 'unstocked' | 'low' | 'empty';
+const SCOPES: readonly (readonly [Level, UiText])[] = [
   ['', msg('Tất cả')],
   ['stocked', msg('Trong kho')],
   ['unstocked', msg('Chưa trong kho')],
 ];
-export const STOCK_LEVELS: readonly (readonly [Level, UiText])[] = [
+const STOCK_LEVELS: readonly (readonly [Level, UiText])[] = [
   ['low', msg('Tồn thấp')],
   ['empty', msg('Hết hàng')],
 ];
-export const inStock = (level: Level) => level === 'stocked' || level === 'low' || level === 'empty';
+const inStock = (level: Level) => level === 'stocked' || level === 'low' || level === 'empty';
 /** Tham số lọc gửi máy chủ (xem GET /stock/balances). */
-export const LEVEL_QUERY: Record<Level, string> = {
+const LEVEL_QUERY: Record<Level, string> = {
   '': '&all=1',
   stocked: '',
   unstocked: '&level=unstocked',
@@ -178,7 +178,7 @@ export function Overview({
   );
 }
 
-export function Balances({
+function Balances({
   initialSearch,
   level,
   onLevel,

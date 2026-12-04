@@ -1,5 +1,5 @@
 /* Tên song ngữ của DỮ LIỆU (nhóm vật tư, cột thông tin…): người dùng nhập cả hai thứ tiếng, khác với chuỗi giao diện. */
-import { DEFAULT_LANG, messages, type Lang, type MessageKey } from './messages';
+import { DEFAULT_LANG, type Lang } from './messages';
 
 export interface LocalizedName {
   vi: string;
@@ -20,6 +20,3 @@ export function bothNames(names: LocalizedName | null | undefined, sep: string):
   if (!vi || !zh || vi === zh) return vi || zh;
   return vi + sep + zh;
 }
-
-/** Chuỗi của một ngôn ngữ cụ thể (dùng khi tạo dữ liệu mặc định, ví dụ tên nhóm mới). */
-export const messageIn = (lang: Lang, key: MessageKey): string => messages[lang][key];

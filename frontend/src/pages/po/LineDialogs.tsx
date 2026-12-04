@@ -124,7 +124,7 @@ export function Comments({
 }
 
 // --- Sửa dòng ------------------------------------------------------------------------
-export interface LineDraft {
+interface LineDraft {
   material_name: string;
   material_spec: string | null;
   material_grade: string | null;

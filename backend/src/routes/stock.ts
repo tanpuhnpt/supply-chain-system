@@ -70,11 +70,13 @@ async function checkMaterialLocation(db: Db, materialId: number, locationId: num
   return m;
 }
 
-const like = likePattern;
-
 /** `?material_id=`: số nguyên dương; giá trị sai trả 400 thay vì lọt xuống SQL. */
 const materialQuery = (query: unknown) =>
   parse(z.object({ material_id: z.coerce.number().int().positive().optional() }), query).material_id;
+
+/** Tổng tồn của vật tư `m` ở mọi chỗ, và điều kiện "chạm ngưỡng tồn thấp" (có ngưỡng và tổng tồn không vượt ngưỡng). */
+const MATERIAL_TOTAL = Prisma.sql`(SELECT COALESCE(SUM(x.qty), 0) FROM inventory_balances x WHERE x.material_id = m.id)`;
+const IS_LOW = Prisma.sql`(m.min_qty IS NOT NULL AND ${MATERIAL_TOTAL} <= m.min_qty)`;
 
 /** Kho chỉ cần dòng PO tồn tại (không đọc dữ liệu PO); các vai trò khác phải được giao PO đó. */
 const lineForStock = (user: AuthUser, lineId: number, db: Db) =>
@@ -87,7 +89,7 @@ stockRouter.get(
   wrap(async (req, res) => {
     const where: Prisma.Sql[] = [Prisma.sql`l.status <> 'delivered'`, Prisma.sql`p.status = 'open'`];
     if (req.query.q) {
-      const s = like(req.query.q);
+      const s = likePattern(req.query.q);
       where.push(Prisma.sql`(l.line_code ILIKE ${s} OR m.code ILIKE ${s} OR m.name ILIKE ${s} OR p.po_number ILIKE ${s})`);
     }
     const materialId = materialQuery(req.query);
@@ -156,17 +158,14 @@ stockRouter.get(
       req.query.level === 'unstocked' ? Prisma.sql`NOT ${stocked}` : req.query.all === '1' ? Prisma.sql`TRUE` : stocked,
     ];
     if (req.query.q) {
-      const s = like(req.query.q);
+      const s = likePattern(req.query.q);
       where.push(Prisma.sql`(m.code ILIKE ${s} OR m.name ILIKE ${s} OR loc.code ILIKE ${s} OR b.position ILIKE ${s})`);
     }
     const materialId = materialQuery(req.query);
     if (materialId) where.push(Prisma.sql`m.id = ${materialId}`);
     // low: vật tư có tổng tồn chạm ngưỡng; empty: chỗ đang hết hàng (lọc trên máy chủ để đúng khi chia trang)
-    if (req.query.level === 'low') {
-      where.push(
-        Prisma.sql`m.min_qty IS NOT NULL AND (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) <= m.min_qty`,
-      );
-    } else if (req.query.level === 'empty') where.push(stocked, Prisma.sql`COALESCE(b.qty, 0) = 0`);
+    if (req.query.level === 'low') where.push(IS_LOW);
+    else if (req.query.level === 'empty') where.push(stocked, Prisma.sql`COALESCE(b.qty, 0) = 0`);
     const page = pageOf(req.query, 1000);
     const from = Prisma.sql`
      FROM materials m
@@ -178,7 +177,7 @@ stockRouter.get(
       SELECT m.id AS material_id, m.code AS material_code, m.name AS material_name, m.unit,
          b.location_id, loc.code AS location_code, b.position, COALESCE(b.qty, 0) AS qty,
          m.min_qty,
-         (SELECT COALESCE(SUM(qty), 0) FROM inventory_balances x WHERE x.material_id = m.id) AS total_qty,
+         ${MATERIAL_TOTAL} AS total_qty,
          (COALESCE(b.qty, 0) = 0 AND ${stocked}) AS is_empty
        ${from}
        ORDER BY m.code, loc.code, b.position NULLS FIRST LIMIT ${page.take} OFFSET ${page.offset}`,
@@ -191,15 +190,14 @@ stockRouter.get(
 stockRouter.get(
   '/stats',
   wrap(async (_req, res) => {
-    const [mats] = await prisma.$queryRaw<Row[]>`SELECT COUNT(DISTINCT material_id) AS n FROM inventory_balances WHERE qty > 0`;
-    const [low] = await prisma.$queryRaw<Row[]>`
-    SELECT COUNT(*) AS n FROM materials m
-     WHERE m.min_qty IS NOT NULL
-       AND (SELECT COALESCE(SUM(qty),0) FROM inventory_balances b WHERE b.material_id = m.id) <= m.min_qty`;
-    const moves24 = await prisma.stockTransaction.count({ where: { created_at: { gt: new Date(Date.now() - 24 * 3600 * 1000) } } });
-    const top5 = await prisma.$queryRaw<Row[]>`
+    const [[mats], [low], moves24, top5] = await Promise.all([
+      prisma.$queryRaw<Row[]>`SELECT COUNT(DISTINCT material_id) AS n FROM inventory_balances WHERE qty > 0`,
+      prisma.$queryRaw<Row[]>`SELECT COUNT(*) AS n FROM materials m WHERE ${IS_LOW}`,
+      prisma.stockTransaction.count({ where: { created_at: { gt: new Date(Date.now() - 24 * 3600 * 1000) } } }),
+      prisma.$queryRaw<Row[]>`
     SELECT m.code, m.name, SUM(-t.qty_delta) AS used FROM stock_transactions t JOIN materials m ON m.id = t.material_id
-     WHERE t.type = 'outbound' GROUP BY m.code, m.name ORDER BY used DESC LIMIT 5`;
+     WHERE t.type = 'outbound' GROUP BY m.code, m.name ORDER BY used DESC LIMIT 5`,
+    ]);
     res.json({ material_count: mats.n, low_count: low.n, moves_24h: moves24, top5 });
   }),
 );
@@ -215,7 +213,7 @@ stockRouter.get(
     if (range === 'today') where.push(Prisma.sql`t.created_at >= CURRENT_DATE`);
     else if (iv) where.push(Prisma.sql`t.created_at > now() - ${iv}::interval`);
     if (req.query.q) {
-      const s = like(req.query.q);
+      const s = likePattern(req.query.q);
       where.push(Prisma.sql`(m.code ILIKE ${s} OR m.name ILIKE ${s} OR t.note ILIKE ${s} OR t.position ILIKE ${s})`);
     }
     const materialId = materialQuery(req.query);

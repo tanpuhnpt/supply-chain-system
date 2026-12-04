@@ -20,9 +20,9 @@ export interface SyncSummary {
   renamed: number;
   removed: string[];
 }
-export type GenerateResult = SyncSummary | { issues: Issue[] };
+type GenerateResult = SyncSummary | { issues: Issue[] };
 
-export interface RemoteHooks {
+interface RemoteHooks {
   /** Trạng thái hiện tại cần lưu. */
   getState: () => BomState;
   onStatus: (kind: SaveStatus) => void;

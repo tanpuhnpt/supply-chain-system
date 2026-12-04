@@ -3,7 +3,7 @@
    Sự kiện chỉ báo "cái gì vừa đổi"; nơi nhận tự gọi lại API. `sync`: vừa nối (lại), có thể đã lọt sự kiện, nên tải lại. */
 import { useEffect, useRef } from 'react';
 
-export type ServerEvent =
+type ServerEvent =
   | { type: 'sync' }
   | { type: 'notifications' }
   | { type: 'bom'; po: number; origin: string | null }

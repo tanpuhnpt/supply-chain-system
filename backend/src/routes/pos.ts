@@ -251,8 +251,7 @@ posRouter.patch(
       await lockRow(db, 'purchase_orders', id);
       const cur = await db.purchaseOrder.findUnique({ where: { id } });
       if (!cur) throw notFound('po_not_found');
-      const updated = await db.purchaseOrder.update({ where: { id }, data: b });
-      return updated;
+      return db.purchaseOrder.update({ where: { id }, data: b });
     });
     res.json(row);
   }),
@@ -404,16 +403,18 @@ posRouter.get(
   wrap(async (req, res) => {
     const poId = idParam(req.params.id);
     await assertPoAccess(req.user, poId);
-    const [s] = await prisma.$queryRaw<Row[]>`
+    const [[s], byStatus, { due_warning_days }] = await Promise.all([
+      prisma.$queryRaw<Row[]>`
     SELECT COUNT(*) AS line_count,
        COUNT(*) FILTER (WHERE l.status = 'delivered') AS delivered_count,
        COUNT(*) FILTER (WHERE ${OVERDUE}) AS overdue_count,
        COUNT(*) FILTER (WHERE ${DUE_SOON}) AS due_soon_count,
        COALESCE(SUM(l.contract_qty * l.unit_price), 0) AS total_amount,
        (SELECT COUNT(*) FROM po_line_stages s JOIN po_lines sl ON sl.id = s.po_line_id WHERE sl.po_id = ${poId} AND ${STAGE_LATE}) AS stage_late_count
-     FROM po_lines l WHERE l.po_id = ${poId}`;
-    const byStatus = await prisma.poLine.groupBy({ by: ['status'], where: { po_id: poId }, _count: { _all: true } });
-    const { due_warning_days } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { due_warning_days: true } });
+     FROM po_lines l WHERE l.po_id = ${poId}`,
+      prisma.poLine.groupBy({ by: ['status'], where: { po_id: poId }, _count: { _all: true } }),
+      prisma.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { due_warning_days: true } }),
+    ]);
     const lines = num(s.line_count);
     const delivered = num(s.delivered_count);
     const overdue = num(s.overdue_count);

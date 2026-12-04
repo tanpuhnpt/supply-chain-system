@@ -89,7 +89,7 @@ const lineSchema = z.object({
 const docTypeEnum = z.enum(['inbound', 'outbound', 'stocktake', 'mixed']);
 const docSchema = z.object({
   doc_type: docTypeEnum,
-  doc_date: isoDate.refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'date_invalid').optional(),
+  doc_date: isoDate.optional(),
   partner_name: z.string().trim().max(300).optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
   standard_images: z.boolean().optional(), // ảnh trên phiếu to gấp đôi
@@ -237,7 +237,7 @@ documentsRouter.post(
   wrap(async (req, res) => {
     const created = await tx(async (db) => {
       const { lines, doc_date, ...data } = await prepare(db, req.body);
-      const doc = await db.document.create({
+      return db.document.create({
         data: {
           ...data,
           doc_no: await nextDocNo(db, doc_date),
@@ -246,7 +246,6 @@ documentsRouter.post(
           lines: { create: lines },
         },
       });
-      return doc;
     });
     // Tạo sẵn tệp PDF; lỗi ở bước này không hủy phiếu đã lưu (tải phiếu sẽ tạo lại)
     await loadDoc(Number(created.id))

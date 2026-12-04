@@ -24,13 +24,13 @@ export interface ConfirmOptions {
   hideCancel?: boolean;
 }
 
-export interface CommitOptions {
+interface CommitOptions {
   save?: boolean;
   view?: boolean;
 }
 
 /** null: sửa được; busy: đang sinh/cập nhật dòng vật tư (tạm không cho sửa). */
-export type BomLock = null | 'busy';
+type BomLock = null | 'busy';
 
 export interface Bom {
   state: BomState;
@@ -54,10 +54,10 @@ export interface Bom {
   openSettings: () => void;
 }
 
-export type DialogState = { type: 'settings' };
+type DialogState = { type: 'settings' };
 
 /** Số lần cần vẽ lại: `data` (danh sách bên phải, hộp thoại…) và `view` (khu vẽ). */
-export interface Revs {
+interface Revs {
   data: number;
   view: number;
 }

@@ -19,10 +19,10 @@ import {
 import type { User } from '../generated/prisma/client.js';
 
 export const authRouter = Router();
+export const usersRouter = Router();
 
 /** Hash bcrypt (cost 10, như mật khẩu thật) của một chuỗi ngẫu nhiên, chỉ để so khi tên đăng nhập không tồn tại. */
 const DUMMY_HASH = bcrypt.hashSync(Math.random().toString(36), 10);
-export const usersRouter = Router();
 
 type PublicUserSource = Omit<Pick<User, 'id' | 'full_name' | 'username' | 'role' | 'is_active'>, 'id'> & { id: number | bigint };
 const publicUser = (u: PublicUserSource) => ({
@@ -111,10 +111,9 @@ usersRouter.post(
     if (b.role === 'admin') throw bad('admin_not_grantable');
     const user = await tx(async (db) => {
       if (await db.user.findUnique({ where: { username: b.username } })) throw bad('username_taken');
-      const created = await db.user.create({
+      return db.user.create({
         data: { full_name: b.full_name, username: b.username, password_hash: await bcrypt.hash(b.password, 10), role: b.role },
       });
-      return created;
     });
     res.status(201).json(publicUser(user));
   }),

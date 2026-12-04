@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { get, post, put, patch, errorText, toggleItem, fmtDay } from '../api';
+import { get, post, put, patch, errorText, toggleItem, fmtDay, whileActive } from '../api';
 import type { Po, PoRow, User } from '../types';
 import { useAuth } from '../auth';
 import { msg, useI18n } from '../i18n';
@@ -30,9 +30,9 @@ import {
 } from '../ui';
 
 /** Người mua hàng đang hoạt động (được giao PO). Chỉ Admin gọi được. */
-export const loadBuyers = () => get<User[]>('/users').then((u) => u.filter((x) => x.role === 'purchaser' && x.is_active));
+const loadBuyers = () => get<User[]>('/users').then((u) => u.filter((x) => x.role === 'purchaser' && x.is_active));
 
-export function AssignModal({ po, buyers, onClose, onDone }: { po: Po; buyers: User[]; onClose: () => void; onDone: () => void }) {
+function AssignModal({ po, buyers, onClose, onDone }: { po: Po; buyers: User[]; onClose: () => void; onDone: () => void }) {
   const { tx } = useI18n();
   const [ids, setIds] = useState(po.assignees.map((a) => a.id));
   const { error, busy, run } = useAction();
@@ -171,19 +171,7 @@ export default function PosPage() {
 
   const query = `q=${encodeURIComponent(search)}${status ? `&status=${status}` : ''}${unassigned ? '&unassigned=1' : ''}`;
   const list = usePaged<PoRow>(`/pos?${query}`, version); // mới tạo xếp trước (máy chủ sắp theo ngày tạo)
-  useEffect(() => {
-    let alive = true;
-    get<PoStats>(`/pos/stats?${query}`)
-      .then((s) => {
-        if (alive) setStats(s);
-      })
-      .catch((e) => {
-        if (alive) setStatsError(errorText(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [query, version]);
+  useEffect(() => whileActive(get<PoStats>(`/pos/stats?${query}`), setStats, (e) => setStatsError(errorText(e))), [query, version]);
   useEffect(() => {
     if (isAdmin) void loadBuyers().then(setBuyers);
   }, [isAdmin]);
