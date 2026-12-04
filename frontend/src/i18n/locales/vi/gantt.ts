@@ -43,7 +43,7 @@ export const viGantt = {
   'gantt.stage.mold_shipping': 'Vận chuyển khuôn',
   'gantt.stage.trial_planning': 'Kiểm tra + sắp xếp thử khuôn',
   'gantt.stage.trial_run': 'Thử khuôn',
-  'gantt.stage.insert_making': 'Chế tạo insert',
+  'gantt.stage.insert_making': 'Chế tạo miếng ghép',
   'gantt.stage.production_check': 'Sản xuất + chạy rà + kiểm tra',
   'gantt.stage.shipment': 'Xuất hàng',
 } as const;

@@ -12,7 +12,7 @@ export const STAGE_NAME_VI: Record<Stage, string> = {
   mold_shipping: 'Vận chuyển khuôn',
   trial_planning: 'Kiểm tra + sắp xếp thử khuôn',
   trial_run: 'Thử khuôn',
-  insert_making: 'Chế tạo insert',
+  insert_making: 'Chế tạo miếng ghép',
   production_check: 'Sản xuất + chạy rà + kiểm tra',
   shipment: 'Xuất hàng',
 };
