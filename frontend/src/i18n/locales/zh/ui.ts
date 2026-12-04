@@ -76,7 +76,7 @@ export const zhUi = {
   'Vận chuyển khuôn': '模具发运',
   'Kiểm tra + sắp xếp thử khuôn': '检查+试模安排',
   'Thử khuôn': '试模',
-  'Chế tạo insert': '制作镶件',
+  'Chế tạo miếng ghép': '制作镶件',
   'Sản xuất + chạy rà + kiểm tra': '生产+过程磨合+检验',
   'Xuất hàng': '出货',
   'Giao hàng PO {po}': 'PO {po} 交货进度',

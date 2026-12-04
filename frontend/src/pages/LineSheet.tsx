@@ -1,5 +1,6 @@
 /* Chế độ "Bảng tính" ở trang theo dõi đơn hàng: mọi dòng vật tư thành một lưới ô như Excel, sửa ngay tại ô.
-   Thứ tự cột theo bảng theo dõi người dùng đưa (tên gốc tiếng Trung ghi cạnh từng cột bên dưới); cột Danh mục đứng đầu,
+   Thứ tự cột theo bảng theo dõi người dùng đưa (tên gốc tiếng Trung ghi cạnh từng cột bên dưới), riêng các cột tick
+   (Xác nhận, ba bước thanh toán, Key Focus) gom liền nhau ngay trước Lịch sử đổi mã; cột Danh mục đứng đầu,
    các dòng cùng danh mục được xếp liền nhau và gộp chung một ô Danh mục.
    Sửa ô chỉ đổi trên màn hình (ô nền vàng = chưa lưu); bấm "Lưu" thì mọi thay đổi gửi một lượt (PATCH /pos/:id/lines,
    một transaction: lỗi một dòng thì không dòng nào được ghi). Cùng quy tắc với modal "Sửa dòng":
@@ -101,9 +102,6 @@ const COLS: Col[] = [
   { label: msg('Số mua'), width: 90, field: 'purchase_qty', kind: 'num', view: (l) => l.purchase_qty }, // 采购数量
   { label: msg('Thành tiền'), width: 120, view: (l) => fmtMoney(l.contract_qty * l.unit_price) }, // 采购金额 = Số theo hợp đồng × Đơn giá, tính lại ngay khi sửa
   { label: msg('Nhà cung cấp'), width: 170, field: 'supplier_name', kind: 'text', view: (l) => l.supplier_name }, // 批准供应商/执行
-  { label: msg('Xác nhận'), width: 80, field: 'is_confirmed', kind: 'check', view: (l) => l.is_confirmed }, // 确认
-  { label: msg('Hợp đồng'), width: 90, field: 'contract_done', kind: 'step', view: (l) => l.contract_done }, // 合同下发/已开始生产
-  { label: msg('Trả trước'), width: 90, field: 'prepayment_done', kind: 'step', view: (l) => l.prepayment_done }, // 预付款
   { label: msg('Chu kỳ sản xuất (ngày)'), width: 180, field: 'lead_time_days', kind: 'int', view: (l) => l.lead_time_days }, // 生产周期(天)
   { label: msg('Ngày phát hợp đồng'), width: 150, field: 'contract_date', kind: 'date', view: (l) => fmtDay(l.contract_date) }, // 下发合同时间
   { label: msg('Ngày giao dự kiến'), width: 145, view: (l) => fmtDay(l.expected_date) }, // 预计完成时间
@@ -117,13 +115,16 @@ const COLS: Col[] = [
     view: (l) => l.status,
   }, // 当前状态
   { label: msg('Ngày hoàn thành thực tế'), width: 185, view: (l) => (l.actual_done_at ? fmtDate(l.actual_done_at) : null) }, // 实际完成时间: lúc nhận đủ hàng
-  { label: msg('Tất toán'), width: 90, field: 'final_payment_done', kind: 'step', view: (l) => l.final_payment_done }, // 订单尾款
   { label: msg('Ghi chú'), width: 200, field: 'note', kind: 'text', view: (l) => l.note }, // 备注
   { label: msg('Vị trí kho'), width: 150, view: (l) => [...new Set(l.stock_places.map((p) => p.location))].join(', ') || null }, // 库存位置
   { label: msg('Chi tiết tồn'), width: 220, view: (l) => l.stock_places.map((p) => `${place(p)}: ${p.qty}`).join('; ') || null }, // 库存详情
   { label: msg('Số lượng tồn'), width: 120, view: (l) => l.stock_qty }, // 库存数量
+  { label: msg('Xác nhận'), width: 80, field: 'is_confirmed', kind: 'check', view: (l) => l.is_confirmed }, // 确认
+  { label: msg('Hợp đồng'), width: 90, field: 'contract_done', kind: 'step', view: (l) => l.contract_done }, // 合同下发/已开始生产
+  { label: msg('Trả trước'), width: 90, field: 'prepayment_done', kind: 'step', view: (l) => l.prepayment_done }, // 预付款
+  { label: msg('Tất toán'), width: 90, field: 'final_payment_done', kind: 'step', view: (l) => l.final_payment_done }, // 订单尾款
   { label: msg('Key Focus'), width: 90, field: 'is_key_focus', kind: 'check', view: (l) => l.is_key_focus }, // 重点关注
-  { label: msg('Lịch sử đổi mã'), width: 200, field: 'code_change_log', kind: 'text', view: (l) => l.code_change_log }, // 代码更换记录
+  { label: msg('Lịch sử đổi mã'), width: 260, field: 'code_change_log', kind: 'text', view: (l) => l.code_change_log }, // 代码更换记录
 ];
 const CAT_WIDTH = 140; // 类别: cột Danh mục, đứng yên ở mép trái
 const FIRST_WIDTH = 130; // 物料代码: cột Mã vật tư, đứng yên ngay sau Danh mục

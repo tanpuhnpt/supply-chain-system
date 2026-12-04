@@ -36,7 +36,7 @@ const STAGE_NAMES = new Set<string>([
   msg('Vận chuyển khuôn'),
   msg('Kiểm tra + sắp xếp thử khuôn'),
   msg('Thử khuôn'),
-  msg('Chế tạo insert'),
+  msg('Chế tạo miếng ghép'),
   msg('Sản xuất + chạy rà + kiểm tra'),
   msg('Xuất hàng'),
 ]);
