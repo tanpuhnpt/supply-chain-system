@@ -114,7 +114,7 @@ The frontend shares one `EventSource` (`serverEvents.ts`, `useServerEvents`), cl
 
 ### Documents and uploads
 
-Documents cannot be edited. PDFs are rendered with pdfkit using a font that covers Vietnamese and Chinese. PDFs and images are stored under `UPLOAD_DIR` (default `backend/uploads`), which must be backed up with the database.
+Documents cannot be edited. PDFs are rendered with pdfkit using a font that covers Vietnamese and Chinese. The frontend shows every PDF (saved or preview) in `PdfDialog.tsx`, drawn with pdf.js (`pdfjs.ts`, loaded on first open) so phones and TVs need no browser PDF viewer; `showPdf` in `api.ts` opens a new tab only when that dialog is not mounted. PDFs and images are stored under `UPLOAD_DIR` (default `backend/uploads`), which must be backed up with the database.
 
 ### Keep in sync by hand
 
