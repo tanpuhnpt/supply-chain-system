@@ -71,13 +71,15 @@ export default function PoDetail() {
       .then(setLines)
       .catch((e) => setError(errorText(e)));
   };
+  const loadSummary = () =>
+    void get<PoSummary>(`/pos/${id}/summary`)
+      .then(setSummary)
+      .catch(() => {});
   const loadAll = () => {
     get<Po>(`/pos/${id}`)
       .then(setPo)
       .catch((e) => setError(errorText(e)));
-    get<PoSummary>(`/pos/${id}/summary`)
-      .then(setSummary)
-      .catch(() => {});
+    loadSummary();
     void loadLines();
   };
   useEffect(() => {
@@ -89,10 +91,7 @@ export default function PoDetail() {
   /* Có bình luận mới: chỉ cập nhật số bình luận, không thay dữ liệu khác của dòng đang xem hay đang sửa. */
   useServerEvents((e) => {
     // Tiến độ làm mẫu đổi: chỉ cần tải lại thẻ chỉ số (Gantt tự tải lại phần của nó)
-    if (e.type === 'sync' || (e.type === 'stages' && e.po === Number(id)))
-      get<PoSummary>(`/pos/${id}/summary`)
-        .then(setSummary)
-        .catch(() => {});
+    if (e.type === 'sync' || (e.type === 'stages' && e.po === Number(id))) loadSummary();
     if (e.type !== 'sync' && !(e.type === 'comments' && e.po === Number(id))) return;
     void get<PoLine[]>(`/pos/${id}/lines`)
       .then((all) => {
@@ -151,8 +150,8 @@ export default function PoDetail() {
     );
   if (!po) return <p className="text-mute">{tx('Đang tải…')}</p>;
 
-  /* Bước thanh toán tick hoặc bỏ tick tự do và ghi ngay: đổi trên màn hình trước rồi mới gửi; lỗi thì tải lại dòng từ máy chủ. */
-  const togglePayment = async (line: PoLine, key: PaymentFlag) => {
+  /* Bước thanh toán và Key Focus bật/tắt tự do và ghi ngay: đổi trên màn hình trước rồi mới gửi; lỗi thì tải lại dòng từ máy chủ. */
+  const toggleFlag = async (line: PoLine, key: PaymentFlag | 'is_key_focus') => {
     const value = !line[key];
     setLines((all) => all.map((l) => (l.id === line.id ? { ...l, [key]: value } : l)));
     try {
@@ -186,9 +185,7 @@ export default function PoDetail() {
       });
       setSheetChanges({});
       await loadLines();
-      get<PoSummary>(`/pos/${id}/summary`)
-        .then(setSummary)
-        .catch(() => {});
+      loadSummary();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -199,17 +196,14 @@ export default function PoDetail() {
     if (await confirm({ title: tx('Hủy thay đổi'), message: tx('Bỏ mọi thay đổi chưa lưu trong bảng tính?'), okText: tx('Hủy thay đổi') }))
       setSheetChanges({});
   };
-  /* Key Focus: bật/tắt ngay trên màn hình rồi mới gửi. */
-  const toggleKeyFocus = async (line: PoLine) => {
-    const value = !line.is_key_focus;
-    setLines((all) => all.map((l) => (l.id === line.id ? { ...l, is_key_focus: value } : l)));
-    try {
-      await patch(`/lines/${line.id}`, { is_key_focus: value });
-    } catch (e) {
-      setError(errorText(e));
-      void loadLines();
-    }
-  };
+  const emptyText = filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào');
+  const loadingView = <p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>;
+  /* Các nút lọc nhanh bật/tắt một điều kiện; `count` lấy từ thẻ chỉ số. */
+  const quickFilters = [
+    { key: 'overdue', icon: 'alert', label: tx('Quá hạn'), count: summary?.overdue_count },
+    { key: 'dueSoon', icon: 'clock', label: tx('Sắp đến hạn'), count: summary?.due_soon_count },
+    { key: 'keyFocus', icon: 'star', label: 'Key Focus', count: undefined },
+  ] as const;
 
   return (
     <div>
@@ -240,32 +234,18 @@ export default function PoDetail() {
             counts={summary?.by_status ?? null}
             onChange={(statuses) => setFilter({ ...filter, statuses })}
           />
-          <button
-            className={chipClass(filter.overdue) + ' gap-1 phone:min-w-11'}
-            aria-pressed={filter.overdue}
-            onClick={() => setFilter({ ...filter, overdue: !filter.overdue })}
-          >
-            <Icon name="alert" size={14} />
-            <span className="phone:sr-only">{tx('Quá hạn')}</span>
-            {summary && <span className="tabular-nums opacity-70">{summary.overdue_count}</span>}
-          </button>
-          <button
-            className={chipClass(filter.dueSoon) + ' gap-1 phone:min-w-11'}
-            aria-pressed={filter.dueSoon}
-            onClick={() => setFilter({ ...filter, dueSoon: !filter.dueSoon })}
-          >
-            <Icon name="clock" size={14} />
-            <span className="phone:sr-only">{tx('Sắp đến hạn')}</span>
-            {summary && <span className="tabular-nums opacity-70">{summary.due_soon_count}</span>}
-          </button>
-          <button
-            className={chipClass(filter.keyFocus) + ' gap-1 phone:min-w-11'}
-            aria-pressed={filter.keyFocus}
-            onClick={() => setFilter({ ...filter, keyFocus: !filter.keyFocus })}
-          >
-            <Icon name="star" size={14} filled={filter.keyFocus} />
-            <span className="phone:sr-only">Key Focus</span>
-          </button>
+          {quickFilters.map(({ key, icon, label, count }) => (
+            <button
+              key={key}
+              className={chipClass(filter[key]) + ' gap-1 phone:min-w-11'}
+              aria-pressed={filter[key]}
+              onClick={() => setFilter({ ...filter, [key]: !filter[key] })}
+            >
+              <Icon name={icon} size={14} filled={key === 'keyFocus' && filter.keyFocus} />
+              <span className="phone:sr-only">{label}</span>
+              {count !== undefined && <span className="tabular-nums opacity-70">{count}</span>}
+            </button>
+          ))}
           {filtered && (
             <button className={linkButtonClass + ' text-[13px] touch:min-h-11'} onClick={() => setFilter(NO_FILTER)}>
               <Icon name="close" size={14} />
@@ -305,7 +285,7 @@ export default function PoDetail() {
       </div>
       <ErrorMsg error={error} />
       {mode === 'sheet' ? (
-        <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
+        <Suspense fallback={loadingView}>
           <LineSheet
             lines={visible}
             changes={sheetChanges}
@@ -313,12 +293,12 @@ export default function PoDetail() {
             onSaveAll={() => void saveSheet()}
             onDiscard={() => void discardSheet()}
             saving={sheetSaving}
-            onTogglePayment={togglePayment}
-            emptyText={filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')}
+            onTogglePayment={toggleFlag}
+            emptyText={emptyText}
           />
         </Suspense>
       ) : mode === 'gantt' ? (
-        <Suspense fallback={<p className="py-10 text-center text-mute">{tx('Đang tải…')}</p>}>
+        <Suspense fallback={loadingView}>
           <Gantt
             key={po.id}
             poId={po.id}
@@ -423,7 +403,7 @@ export default function PoDetail() {
                       <span className={statusClass(l.status)}>{tx(STATUS_LABEL[l.status])}</span>
                     </td>
                     <td data-no-row-click data-label={tx('Thanh toán')} className="cursor-default">
-                      <PaymentSteps line={l} onToggle={(k) => void togglePayment(l, k)} />
+                      <PaymentSteps line={l} onToggle={(k) => void toggleFlag(l, k)} />
                     </td>
                     <td data-no-row-click className="cursor-default">
                       <div className="flex items-center justify-end gap-0.5 phone:w-full">
@@ -432,7 +412,7 @@ export default function PoDetail() {
                           aria-pressed={l.is_key_focus}
                           title={l.is_key_focus ? tx('Bỏ Key Focus') : tx('Đánh dấu Key Focus')}
                           aria-label={tx('Key Focus của dòng {line}', { line: l.line_code })}
-                          onClick={() => void toggleKeyFocus(l)}
+                          onClick={() => void toggleFlag(l, 'is_key_focus')}
                         >
                           <Icon name="star" filled={l.is_key_focus} />
                         </button>
@@ -453,9 +433,7 @@ export default function PoDetail() {
                   </tr>
                 );
               })}
-              {visible.length === 0 && (
-                <EmptyRow cols={8}>{filtered || search ? tx('Không có dòng khớp bộ lọc') : tx('Không có dòng nào')}</EmptyRow>
-              )}
+              {visible.length === 0 && <EmptyRow cols={8}>{emptyText}</EmptyRow>}
             </tbody>
           </table>
         </TableCard>

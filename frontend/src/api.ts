@@ -21,6 +21,19 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 export const api = async <T>(method: string, url: string, body?: unknown): Promise<T> => (await request<T>(method, url, body)).data;
 export const get = <T>(u: string) => api<T>('GET', u);
 
+/** Dùng trong useEffect: đợi `load` rồi gọi `onData` (lỗi: `onError`, không có thì bỏ qua), trừ khi effect đã dọn
+    (tham số đổi, rời trang) để kết quả cũ không ghi đè kết quả mới. Trả hàm dọn của effect. */
+export function whileActive<T>(load: Promise<T>, onData: (data: T) => void, onError?: (e: unknown) => void) {
+  let active = true;
+  load.then(
+    (data) => active && onData(data),
+    (e) => active && onError?.(e),
+  );
+  return () => {
+    active = false;
+  };
+}
+
 /** Một trang của danh sách dài: máy chủ đặt header X-Has-More = 1 khi còn dòng sau trang này, và X-Total-Count
     (số dòng khớp bộ lọc) ở các danh sách phân trang theo số trang. */
 export async function getPage<T>(url: string, limit: number): Promise<{ items: T[]; hasMore: boolean; total: number }> {

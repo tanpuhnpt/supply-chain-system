@@ -1,6 +1,6 @@
 /* Trang Kho: biểu mẫu nhập kho, xuất kho và kiểm kê của vật tư đang mở. */
 import { useEffect, useState } from 'react';
-import { get, getPage, post, STATUS_LABEL } from '../../api';
+import { get, getPage, post, STATUS_LABEL, whileActive } from '../../api';
 import type { Balance, LineStatus, Location, Material, MaterialDetail, MaterialLine, ReceivableLine } from '../../types';
 import { useI18n } from '../../i18n';
 import { Icon } from '../../icons';
@@ -25,15 +25,15 @@ export type DocSource = import('../documents/CreateDoc').DocSource;
 export const add = (a: number, b: number) => Number((a + b).toFixed(6));
 
 /** So tên vị trí cụ thể như máy chủ: không phân biệt hoa thường, khoảng trắng thừa. */
-export const samePosition = (a: string, b: string) => {
+const samePosition = (a: string, b: string) => {
   const norm = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
   return norm(a) === norm(b);
 };
 
 /** Khung biểu mẫu nhập, xuất, kiểm kê: đủ rộng để xếp ô thành hai cột, đỡ phải cuộn. */
-export const formClass = panelClass + ' max-w-4xl p-5 phone:p-4';
+const formClass = panelClass + ' max-w-4xl p-5 phone:p-4';
 /** Hàng nút của biểu mẫu: điện thoại thì nút giãn hết bề ngang cho dễ bấm. */
-export const formActionsClass = 'mt-3 flex flex-wrap gap-2 phone:*:flex-[1_1_12rem]';
+const formActionsClass = 'mt-3 flex flex-wrap gap-2 phone:*:flex-[1_1_12rem]';
 /** `material`: vật tư đang mở; các biểu mẫu chỉ hiện dữ liệu của vật tư đó. */
 export interface FormProps {
   material: MaterialDetail | null;
@@ -43,7 +43,7 @@ export interface FormProps {
 }
 
 /** Số dòng PO gợi ý mỗi lần tìm ở ô "Dòng PO chờ nhận". */
-export const LINE_STEP = 50;
+const LINE_STEP = 50;
 
 export function Inbound({ locations, material, onDone, onLabel, onDocument }: FormProps & { locations: Location[] }) {
   const { tx } = useI18n();
@@ -61,33 +61,21 @@ export function Inbound({ locations, material, onDone, onLabel, onDocument }: Fo
   const [done, setDone] = useState<{ txnId: number; materialId: number } | null>(null);
   const [stock, setStock] = useState<MaterialDetail | null>(null); // tồn hiện tại của vật tư thuộc dòng đang chọn
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    getPage<ReceivableLine>(
-      `/stock/receivable-lines?q=${encodeURIComponent(search)}${material ? `&material_id=${material.id}` : ''}`,
-      LINE_STEP,
-    )
-      .then((r) => {
-        if (alive) setFound(r);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [search, version]);
+  useEffect(
+    () =>
+      whileActive(
+        getPage<ReceivableLine>(
+          `/stock/receivable-lines?q=${encodeURIComponent(search)}${material ? `&material_id=${material.id}` : ''}`,
+          LINE_STEP,
+        ),
+        setFound,
+      ),
+    [search, version],
+  );
   const remaining = line ? add(line.contract_qty, -line.received_qty) : 0;
   useEffect(() => {
-    let alive = true;
     setStock(null);
-    if (line)
-      void get<MaterialDetail>(`/stock/material?id=${line.material_id}`)
-        .then((m) => {
-          if (alive) setStock(m);
-        })
-        .catch(() => {});
-    return () => {
-      alive = false;
-    };
+    if (line) return whileActive(get<MaterialDetail>(`/stock/material?id=${line.material_id}`), setStock);
   }, [line?.material_id, version]);
   const location = locations.find((l) => l.id === f.location_id);
   const place = f.position.trim();
@@ -226,17 +214,8 @@ export function Outbound({ material, onDone, onDocument }: FormProps) {
     void load();
   }, []);
   useEffect(() => {
-    let alive = true;
     setLines([]);
-    if (f.material_id)
-      void get<MaterialLine[]>(`/stock/material-lines?material_id=${f.material_id}`)
-        .then((r) => {
-          if (alive) setLines(r);
-        })
-        .catch(() => {});
-    return () => {
-      alive = false;
-    };
+    if (f.material_id) return whileActive(get<MaterialLine[]>(`/stock/material-lines?material_id=${f.material_id}`), setLines);
   }, [f.material_id]);
   const key = (b: { material_id: number | null; location_id: number | null; position: string | null }) =>
     JSON.stringify([b.material_id, b.location_id, b.position]);
@@ -332,17 +311,8 @@ export function Stocktake({ locations, material, onDone }: Pick<FormProps, 'mate
     void getPage<Material>('/catalog/materials?received=1', 1000).then(setMaterials);
   }, []);
   useEffect(() => {
-    let alive = true;
     setDetail(null);
-    if (f.material_id)
-      void get<MaterialDetail>(`/stock/material?id=${f.material_id}`)
-        .then((m) => {
-          if (alive) setDetail(m);
-        })
-        .catch(() => {});
-    return () => {
-      alive = false;
-    };
+    if (f.material_id) return whileActive(get<MaterialDetail>(`/stock/material?id=${f.material_id}`), setDetail);
   }, [f.material_id, version]);
   const places = detail?.balances.filter((b) => b.location_id === f.location_id && b.qty !== 0) ?? [];
   // undefined = chưa chọn chỗ; null = hàng chưa ghi vị trí

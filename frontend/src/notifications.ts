@@ -26,7 +26,7 @@ const PATTERNS: [string, RegExp, UiText, string[]][] = [
 ];
 
 /** Một đoạn của câu thông báo; `keep`: mã (dòng, PO, vật tư) không được xuống dòng ở giữa, kể cả tại dấu gạch nối. */
-export interface NotificationPart {
+interface NotificationPart {
   text: string;
   keep: boolean;
 }

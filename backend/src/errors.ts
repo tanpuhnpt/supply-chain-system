@@ -88,7 +88,7 @@ export const ERRORS = {
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;
-export type ErrorParams = Record<string, string | number>;
+type ErrorParams = Record<string, string | number>;
 
 export const isErrorCode = (v: string): v is ErrorCode => Object.hasOwn(ERRORS, v);
 

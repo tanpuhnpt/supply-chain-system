@@ -36,7 +36,7 @@ export type SheetField =
   | 'status'
   | 'is_confirmed'
   | 'is_key_focus';
-export type PaymentStep = 'contract_done' | 'prepayment_done' | 'final_payment_done';
+type PaymentStep = 'contract_done' | 'prepayment_done' | 'final_payment_done';
 export type SheetValue = string | number | boolean | null;
 /** Thay đổi chưa lưu: id dòng → các trường đã sửa. */
 export type SheetChanges = Record<number, Partial<Record<SheetField, SheetValue>>>;

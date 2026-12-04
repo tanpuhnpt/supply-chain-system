@@ -2,7 +2,7 @@
    Phiếu kiểm kê và phiếu tổng hợp không chia thùng, không có dòng tay. Phiếu kiểm kê chỉ mở từ lịch sử kho với các
    dòng đã chọn; ba loại còn lại soạn được cả từ phân hệ Chứng từ. */
 import { useEffect, useState } from 'react';
-import { get, getPage, post, errorText, fmtDate, previewPdf, uploadDocImage } from '../../api';
+import { get, getPage, post, errorText, fmtDate, previewPdf, uploadDocImage, whileActive } from '../../api';
 import { useAuth } from '../../auth';
 import { msg, useI18n } from '../../i18n';
 import type { Doc, DocType, StockTransaction } from '../../types';
@@ -97,18 +97,17 @@ function TransactionPicker({
   const [search, setSearch] = useState('');
   const [{ items: rows, hasMore }, setFound] = useState<{ items: StockTransaction[]; hasMore: boolean }>({ items: [], hasMore: false });
   const mixed = docType === 'mixed'; // mọi loại giao dịch: hiện thêm cột loại và dấu của số lượng
-  useEffect(() => {
-    let alive = true;
-    void getPage<StockTransaction>(
-      `/stock/transactions?${mixed ? '' : `type=${docType}&`}range=${range}&q=${encodeURIComponent(search)}`,
-      PICKER_LIMIT,
-    ).then((r) => {
-      if (alive) setFound(r);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [docType, range, search]);
+  useEffect(
+    () =>
+      whileActive(
+        getPage<StockTransaction>(
+          `/stock/transactions?${mixed ? '' : `type=${docType}&`}range=${range}&q=${encodeURIComponent(search)}`,
+          PICKER_LIMIT,
+        ),
+        setFound,
+      ),
+    [docType, range, search],
+  );
   return (
     <>
       <div className={rowClass + ' flex-wrap'}>

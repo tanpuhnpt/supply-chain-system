@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../../icons';
 import { Modal, iconButtonClass } from '../../ui';
 
 /** Các bước thanh toán của một dòng, theo thứ tự. */
-export const PAYMENT_FLAGS = [
+const PAYMENT_FLAGS = [
   ['contract_done', msg('Hợp đồng'), 'document'],
   ['prepayment_done', msg('Trả trước'), 'money'],
   ['final_payment_done', msg('Tất toán'), 'seal'],
@@ -86,7 +86,7 @@ export const Meta = ({
   </span>
 );
 
-export const Info = ({ label, children }: { label: string; children: ReactNode }) => (
+const Info = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex min-w-0 items-center gap-1.5">
     <dt className="shrink-0">{label}:</dt>
     <dd className="min-w-0 font-medium wrap-break-word text-ink">{children}</dd>
@@ -122,7 +122,7 @@ export function Overview({ po }: { po: Po }) {
   );
 }
 
-export function OverviewList({ po, className }: { po: Po; className: string }) {
+function OverviewList({ po, className }: { po: Po; className: string }) {
   const { tx } = useI18n();
   return (
     <dl className={className}>

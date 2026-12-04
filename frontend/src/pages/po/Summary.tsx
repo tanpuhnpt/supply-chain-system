@@ -34,7 +34,7 @@ export const passes = (l: PoLine, f: LineFilter) =>
   ((!f.overdue && !f.dueSoon) || (f.overdue && l.is_overdue) || (f.dueSoon && l.is_due_soon)) &&
   (!f.keyFocus || l.is_key_focus);
 
-export const Swatch = ({ status }: { status: string }) => (
+const Swatch = ({ status }: { status: string }) => (
   <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: STATUS_FILL[status] }} />
 );
 
@@ -96,17 +96,7 @@ export function StatusMenu({
 
 /** Biểu đồ tròn (dạng vành khuyên) phân bố trạng thái: mỗi trạng thái một cung theo số dòng, giữa vòng là tổng số dòng.
     Giữa hai cung có khe 2px màu nền; trạng thái không được chọn khi đang lọc thì mờ đi. */
-export function Donut({
-  parts,
-  total,
-  selected,
-  tx,
-}: {
-  parts: { st: LineStatus; n: number }[];
-  total: number;
-  selected: LineStatus[];
-  tx: Tx;
-}) {
+function Donut({ parts, total, selected, tx }: { parts: { st: LineStatus; n: number }[]; total: number; selected: LineStatus[]; tx: Tx }) {
   const R = 38;
   const C = 2 * Math.PI * R;
   const gap = parts.length > 1 ? 1.6 : 0; // khe giữa các cung, theo đơn vị của viewBox (≈2px ở cỡ hiển thị)
@@ -149,7 +139,7 @@ export function Donut({
 
 /** Thẻ phân bố trạng thái: biểu đồ tròn và chú thích tỷ lệ; bấm một mục chú thích để lọc theo trạng thái đó.
     Rộng gấp đôi thẻ số liệu, thiếu chỗ thì chiếm cả hàng; chú thích tự chia cột để tên trạng thái dài không bị cắt. */
-export function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStatus[]; onToggle: (st: LineStatus) => void }) {
+function StatusMix({ s, selected, onToggle }: { s: PoSummary; selected: LineStatus[]; onToggle: (st: LineStatus) => void }) {
   const { tx } = useI18n();
   const total = s.line_count;
   const parts = STATUSES.map((st) => ({ st, n: s.by_status[st] ?? 0 })).filter((p) => p.n > 0);
@@ -312,5 +302,5 @@ export function DueWarningModal({ po, onClose, onSaved }: { po: Po; onClose: () 
 }
 
 /** Nút tròn − / + cạnh ô số. */
-export const stepButtonClass =
+const stepButtonClass =
   'size-10 shrink-0 rounded-full bg-soft p-0 text-ink hover:bg-brand-soft hover:text-brand-strong disabled:opacity-40';

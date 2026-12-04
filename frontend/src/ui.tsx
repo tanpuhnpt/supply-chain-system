@@ -10,7 +10,7 @@ import {
   type InputHTMLAttributes,
 } from 'react';
 import { Link } from 'react-router-dom';
-import { errorText, getPage } from './api';
+import { errorText, getPage, whileActive } from './api';
 import { useI18n } from './i18n';
 import { Icon, type IconName } from './icons';
 
@@ -221,7 +221,7 @@ export function useAction() {
 }
 
 /** Số dòng mỗi trang của các danh sách. */
-export const PAGE_SIZE = 10;
+const PAGE_SIZE = 10;
 
 /** Điều kiện `phone:` trong styles.css (chép nguyên văn), cho chỗ phải đổi bố cục bằng JS chứ không chỉ bằng CSS. */
 const PHONE_QUERY = '(width < 40rem), (pointer: coarse) and (height < 32rem)';
@@ -246,24 +246,21 @@ export function usePaged<T>(url: string, refresh?: unknown) {
   const [data, setData] = useState<{ items: T[]; total: number; loaded: boolean }>({ items: [], total: 0, loaded: false });
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    getPage<T>(`${url}${url.includes('?') ? '&' : '?'}offset=${(page - 1) * PAGE_SIZE}`, PAGE_SIZE)
-      .then(({ items, total }) => {
-        if (!alive) return;
-        setData({ items, total, loaded: true });
-        setError('');
-        // Số dòng giảm (xóa, đổi phân công…) làm trang đang xem không còn: lùi về trang cuối
-        const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
-        if (page > last) setAt({ url, page: last });
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [url, page, refresh, version]);
+  useEffect(
+    () =>
+      whileActive(
+        getPage<T>(`${url}${url.includes('?') ? '&' : '?'}offset=${(page - 1) * PAGE_SIZE}`, PAGE_SIZE),
+        ({ items, total }) => {
+          setData({ items, total, loaded: true });
+          setError('');
+          // Số dòng giảm (xóa, đổi phân công…) làm trang đang xem không còn: lùi về trang cuối
+          const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+          if (page > last) setAt({ url, page: last });
+        },
+        (e) => setError(errorText(e)),
+      ),
+    [url, page, refresh, version],
+  );
   const goTo = (n: number) => setAt({ url, page: n });
   return {
     ...data,
@@ -629,29 +626,6 @@ export const PageHeader = ({
   </div>
 );
 
-/** Thẻ trắng chứa một khối nội dung; có `title` thì kèm đầu thẻ. */
-export const Card = ({
-  title,
-  actions,
-  children,
-  className = '',
-}: {
-  title?: string;
-  actions?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) => (
-  <section className={panelClass + ' ' + className}>
-    {title && (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <h2>{title}</h2>
-        {actions}
-      </div>
-    )}
-    {children}
-  </section>
-);
-
 /** Thẻ chứa bảng: `toolbar` là hàng lọc/tìm phía trên bảng, `footer` nằm dưới bảng.
     Điện thoại mỗi dòng thành một thẻ: mỗi ô cần `data-label` là tên cột (xem .ui-cards trong styles.css). */
 export const TableCard = ({ toolbar, footer, children }: { toolbar?: ReactNode; footer?: ReactNode; children: ReactNode }) => (
@@ -893,7 +867,7 @@ export const textButtonClass =
 export const rowLinkClass =
   'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-medium whitespace-nowrap hover:bg-brand-soft hover:no-underline touch:min-h-11';
 /** Nút quay về (liên kết chỉ có mũi tên, viền tròn). */
-export const backLinkClass =
+const backLinkClass =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-body shadow-card transition-colors hover:border-brand hover:bg-soft hover:text-ink hover:no-underline touch:size-11';
 /** Nút chỉ có biểu tượng. */
 export const iconButtonClass = 'size-9 shrink-0 bg-transparent p-0 text-mute hover:bg-soft hover:text-ink touch:size-11';

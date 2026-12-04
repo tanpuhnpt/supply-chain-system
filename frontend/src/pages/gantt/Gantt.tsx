@@ -1,7 +1,7 @@
 /* Biểu đồ Gantt của một PO: mỗi dòng vật tư một hàng. Thanh mảnh trên cùng là chu kỳ sản xuất (phát hợp đồng → dự kiến hoàn thành);
    dòng đã có tiến độ làm mẫu có thêm một hàng: khối màu mỗi giai đoạn là dự kiến, vạch nét đứt bên dưới là thực tế (nhập tay); chấm đỏ là bình luận. */
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { errorText, get, put, fmtDate, STATUS_LABEL } from '../../api';
+import { errorText, get, put, fmtDate, STATUS_LABEL, whileActive } from '../../api';
 import { pickName, useI18n } from '../../i18n';
 import { Icon } from '../../icons';
 import { MentionText, type Mentionable } from '../../mentions';
@@ -291,40 +291,32 @@ export default function Gantt({
   const [reload, setReload] = useState(0);
 
   // `lines` được tải lại sau khi gửi bình luận nên bình luận cũng được tải lại theo
-  useEffect(() => {
-    let alive = true;
-    get<PoComment[]>(`/pos/${poId}/comments`)
-      .then((c) => {
-        if (alive) {
+  useEffect(
+    () =>
+      whileActive(
+        get<PoComment[]>(`/pos/${poId}/comments`),
+        (c) => {
           setComments(c);
           setError('');
-        }
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [poId, lines]);
+        },
+        (e) => setError(errorText(e)),
+      ),
+    [poId, lines],
+  );
 
   // Tiến độ giai đoạn làm mẫu; tải lại khi dòng đổi hoặc sau khi lưu
-  useEffect(() => {
-    let alive = true;
-    get<LineStages[]>(`/pos/${poId}/timeline`)
-      .then((r) => {
-        if (alive) {
+  useEffect(
+    () =>
+      whileActive(
+        get<LineStages[]>(`/pos/${poId}/timeline`),
+        (r) => {
           setStagesOf(new Map(r.map((x) => [x.po_line_id, x.stages])));
           setError('');
-        }
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [poId, lines, reload]);
+        },
+        (e) => setError(errorText(e)),
+      ),
+    [poId, lines, reload],
+  );
 
   // Người khác sửa tiến độ làm mẫu của PO này, hoặc vừa nối lại: tải lại
   useServerEvents((e) => {

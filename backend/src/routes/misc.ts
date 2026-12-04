@@ -35,8 +35,7 @@ async function withTargets(user: AuthUser, items: Notification[]) {
   });
 }
 
-// `limit`: số thông báo mới nhất cần lấy; `has_more` cho biết còn cái cũ hơn. `unread` đếm trên toàn bộ.
-/** Nhóm thông báo để lọc trong khung thông báo (frontend: NOTIFICATION_GROUPS trong App.tsx). */
+/** Nhóm thông báo để lọc trong khung thông báo (frontend: NOTIFICATION_GROUPS trong notifications.ts). */
 const NOTIFICATION_GROUPS = {
   comment: ['comment', 'comment_mention', 'comment_reply'],
   assign: ['po_assigned'],
@@ -45,6 +44,7 @@ const NOTIFICATION_GROUPS = {
   stock: ['low_stock'],
 } as const;
 
+// `limit`: số thông báo mới nhất cần lấy; `has_more` cho biết còn cái cũ hơn. `unread` đếm trên toàn bộ.
 miscRouter.get(
   '/notifications',
   wrap(async (req, res) => {

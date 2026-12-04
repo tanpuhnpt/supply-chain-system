@@ -66,7 +66,7 @@ export async function pruneOldRows() {
   return { notifications: count };
 }
 
-export async function runMaintenance() {
+async function runMaintenance() {
   return { bomImages: await cleanBomImages(), documentImages: await cleanDocumentImages(), ...(await pruneOldRows()) };
 }
 
